@@ -191,9 +191,10 @@ test("open completion controls are visually empty and only completed records sho
       await expect(
         page.locator(".meeting-table .meeting-linked-cell .meeting-route"),
       ).toHaveText(["İş oluştur", "Takip oluştur"]);
+      // Start the meeting and edit it: two symbols without words.
       await expect(
         page.locator(".meeting-table .row-end-actions button"),
-      ).toHaveText([""]);
+      ).toHaveText(["", ""]);
     }
     for (const action of await actions.all()) {
       await expect(action).toHaveAttribute("aria-label", /.+/);

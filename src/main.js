@@ -1548,8 +1548,9 @@ export async function startMainApp() {
         : esc(text);
     return `<span class="waiting-last-date" title="${record.lastFollowUpDate ? esc(record.lastFollowUpDate) : "Henüz takip kaydı yok"}">${content}</span>`;
   }
-  // A linked flow is its status box with its date underneath; a missing one is its create button. Several
-  // linked records fold into one summary box that opens the meeting's panel.
+  // Linked records fold into one box ("1 iş · açık", "3 iş · 1 açık") that
+  // opens the meeting's panel at that list; a missing one is its create
+  // button.
   function meetingLinkedCell(record, type) {
     const linked = meetingTargets(record).filter((item) => item.type === type);
     if (!linked.length && !active(record))
@@ -1560,25 +1561,27 @@ export async function startMainApp() {
       return `<td class="meeting-linked-cell" data-route="${type}"><div class="meeting-linked-row"><button type="button" class="meeting-route" data-action="meeting-route" data-route="${type}" data-id="${esc(record.id)}" title="${caption}" aria-label="${esc(record.title)}: ${caption.toLocaleLowerCase("tr-TR")}">${icon(daily ? "list" : "clock")}<span>${caption}</span></button></div></td>`;
     }
     const dateOf = (target) => (daily ? target.dueDate : target.nextFollowUpDate);
-    if (linked.length > 1) {
-      const open = linked.filter((target) => active(target));
-      const noun = daily ? "iş" : "takip";
-      const label = open.length
+    const open = linked.filter((target) => active(target));
+    const noun = daily ? "iş" : "takip";
+    const single = linked.length === 1;
+    const label = single
+      ? `1 ${noun} · ${open.length ? "açık" : "kapalı"}`
+      : open.length
         ? `${linked.length} ${noun} · ${open.length} açık`
         : `${linked.length} ${noun} · hepsi kapalı`;
-      const nearest = open
-        .map(dateOf)
-        .filter(Boolean)
-        .sort()[0];
-      const caption = daily ? "En yakın teslim" : "En yakın takip";
-      return `<td class="meeting-linked-cell" data-route="${type}"><div class="meeting-linked-row"><button type="button" class="meeting-linked-summary${open.length ? "" : " is-closed"}" data-action="meeting-linked-summary" data-id="${esc(record.id)}" data-route="${type}" aria-haspopup="dialog" aria-controls="meeting-record-panel" aria-label="${esc(record.title)}: bağlı ${linked.length} ${noun}, ${open.length} açık; ayrıntıları aç">${icon(daily ? "list" : "clock")}<span>${label}</span></button></div>${nearest ? `<div class="meeting-linked-date${nearest < today() ? " is-late" : ""}">${caption}: ${esc(formatDate(nearest))}</div>` : ""}</td>`;
-    }
-    const target = linked[0];
-    const date = dateOf(target);
-    const dateCaption = daily ? "İş teslimi" : "Sonraki takip";
-    const late = date && active(target) && date < today();
-    const kind = daily ? "iş" : "takip";
-    return `<td class="meeting-linked-cell" data-route="${type}"><div class="meeting-linked-row">${statusBadge(target, { sourceId: record.id, targetId: target.id, caption: `${record.title}: ${kind} durumunu değiştir` })}</div>${date ? `<div class="meeting-linked-date${late ? " is-late" : ""}">${dateCaption}: ${esc(formatDate(date))}</div>` : ""}</td>`;
+    const nearest = open
+      .map(dateOf)
+      .filter(Boolean)
+      .sort()[0];
+    const late = nearest && open.length && nearest < today();
+    const caption = single
+      ? daily
+        ? "İş teslimi"
+        : "Sonraki takip"
+      : daily
+        ? "En yakın teslim"
+        : "En yakın takip";
+    return `<td class="meeting-linked-cell" data-route="${type}"><div class="meeting-linked-row"><button type="button" class="meeting-linked-summary${open.length ? "" : " is-closed"}" data-action="meeting-linked-summary" data-id="${esc(record.id)}" data-route="${type}" aria-haspopup="dialog" aria-controls="meeting-record-panel" aria-label="${esc(record.title)}: bağlı ${linked.length} ${noun}, ${open.length} açık; ayrıntıları aç">${icon(daily ? "list" : "clock")}<span>${label}</span></button></div>${nearest ? `<div class="meeting-linked-date${late ? " is-late" : ""}">${caption}: ${esc(formatDate(nearest))}</div>` : ""}</td>`;
   }
   // Each meeting is one line however long its decision or linked names get;
   // the decision previews from its own symbol like a note, and everything

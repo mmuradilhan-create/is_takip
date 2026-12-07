@@ -1191,6 +1191,7 @@ export async function startMainApp() {
       waiting: targets.filter((item) => item.type === "waiting"),
     };
     const both = byType.daily.length > 0 && byType.waiting.length > 0;
+    if (!compact && targets.length) return meetingFormLinked(record, byType);
     const routeButton = (type, target, text, extraClass = "") =>
       `<button type="button" class="meeting-route${target ? " linked-action-control" : ""}${extraClass}${compact ? (both ? " route-text-action" : " row-icon-action") : ""}" data-action="${target ? "open-linked-action" : "meeting-route"}" data-route="${type}" data-id="${esc(record.id)}"${target ? ` data-target-id="${esc(target.id)}"` : ""} aria-label="${esc(record.title)}: ${esc(text.toLocaleLowerCase("tr-TR"))}" title="${esc(text)}">${compact ? `${icon(type === "daily" ? "list" : "clock")}${both ? `<span>${esc(text)}</span>` : ""}` : esc(text)}</button>`;
     return `<div class="meeting-route-actions${both ? " has-both" : ""}${targets.length > 2 ? " has-many" : ""}">${[
@@ -1226,6 +1227,34 @@ export async function startMainApp() {
       .join(
         "",
       )}${!compact && !both ? `<button type="button" class="meeting-route" data-action="meeting-route-both" data-id="${esc(record.id)}">Her ikisi de</button>` : ""}</div>`;
+  }
+
+  // In the form, linked records read as rows like a goal's daily works:
+  // kind, name and status, each opening its record; a missing kind keeps
+  // its create button underneath.
+  function meetingFormLinked(record, byType) {
+    const rows = ["daily", "waiting"]
+      .flatMap((type) => byType[type])
+      .map((target) => {
+        const daily = target.type === "daily";
+        const open = daily ? "İşi aç" : "Takibi aç";
+        const date = daily ? target.dueDate : target.nextFollowUpDate;
+        const late = date && active(target) && date < today();
+        const closed = target.status === "completed" || target.status === "cancelled";
+        return `<li><button type="button" class="meeting-form-linked linked-action-control${closed ? " is-closed" : ""}" data-action="open-linked-action" data-route="${target.type}" data-id="${esc(record.id)}" data-target-id="${esc(target.id)}" aria-label="${esc(target.title)}: ${open.toLocaleLowerCase("tr-TR")}" title="${open}: ${esc(target.title)}">${icon(daily ? "list" : "clock")}<span class="meeting-form-linked-title">${esc(target.title)}</span>${date ? `<span class="meeting-form-linked-date${late ? " is-late" : ""}">${esc(formatDate(date))}</span>` : ""}<span class="meeting-form-linked-status status-${esc(statusForDisplay(target.status, target.type))}"><span class="dot"></span>${esc(statusLabel(target.type, target.status))}</span></button></li>`;
+      })
+      .join("");
+    const missing = ["daily", "waiting"]
+      .filter((type) => !byType[type].length)
+      .map(
+        (type) =>
+          `<button type="button" class="meeting-route" data-action="meeting-route" data-route="${type}" data-id="${esc(record.id)}" aria-label="${esc(record.title)}: ${type === "daily" ? "ben yapacağım" : "başkasından bekliyorum"}" title="${type === "daily" ? "Ben yapacağım" : "Başkasından bekliyorum"}">${type === "daily" ? "Ben yapacağım" : "Başkasından bekliyorum"}</button>`,
+      )
+      .join("");
+    const both = missing
+      ? `<button type="button" class="meeting-route" data-action="meeting-route-both" data-id="${esc(record.id)}">Her ikisi de</button>`
+      : "";
+    return `<ul class="meeting-form-linked-list">${rows}</ul>${missing ? `<div class="meeting-route-actions">${missing}${both}</div>` : ""}`;
   }
 
   function lifecycleDateControl(record) {
@@ -1519,8 +1548,7 @@ export async function startMainApp() {
         : esc(text);
     return `<span class="waiting-last-date" title="${record.lastFollowUpDate ? esc(record.lastFollowUpDate) : "Henüz takip kaydı yok"}">${content}</span>`;
   }
-  // A linked flow is its status box with a small square button that opens
-  // it, and its date underneath; a missing one is its create button. Several
+  // A linked flow is its status box with its date underneath; a missing one is its create button. Several
   // linked records fold into one summary box that opens the meeting's panel.
   function meetingLinkedCell(record, type) {
     const linked = meetingTargets(record).filter((item) => item.type === type);
@@ -1550,8 +1578,7 @@ export async function startMainApp() {
     const dateCaption = daily ? "İş teslimi" : "Sonraki takip";
     const late = date && active(target) && date < today();
     const kind = daily ? "iş" : "takip";
-    const open = daily ? "İşi aç" : "Takibi aç";
-    return `<td class="meeting-linked-cell" data-route="${type}"><div class="meeting-linked-row">${statusBadge(target, { sourceId: record.id, targetId: target.id, caption: `${record.title}: ${kind} durumunu değiştir` })}<button type="button" class="meeting-open linked-action-control" data-action="open-linked-action" data-route="${type}" data-id="${esc(record.id)}" data-target-id="${esc(target.id)}" data-record-link-tooltip="${open}: ${esc(target.title)}" aria-label="${esc(record.title)}: ${open.toLocaleLowerCase("tr-TR")}">${icon("arrow")}</button></div>${date ? `<div class="meeting-linked-date${late ? " is-late" : ""}">${dateCaption}: ${esc(formatDate(date))}</div>` : ""}</td>`;
+    return `<td class="meeting-linked-cell" data-route="${type}"><div class="meeting-linked-row">${statusBadge(target, { sourceId: record.id, targetId: target.id, caption: `${record.title}: ${kind} durumunu değiştir` })}</div>${date ? `<div class="meeting-linked-date${late ? " is-late" : ""}">${dateCaption}: ${esc(formatDate(date))}</div>` : ""}</td>`;
   }
   // Each meeting is one line however long its decision or linked names get;
   // the decision previews from its own symbol like a note, and everything
@@ -2939,7 +2966,7 @@ export async function startMainApp() {
     ].find((element) => element.dataset.id === context.sourceId);
     const trigger = [
       ...(sourceRow?.querySelectorAll(
-        ":is(.meeting-route, .meeting-open)[data-route]",
+        ".meeting-route[data-route]",
       ) || []),
     ].find((element) => element.dataset.route === context.routeType);
     (
@@ -3627,6 +3654,44 @@ export async function startMainApp() {
     onError: (message) => toast(message, true),
     onMessage: (message) => toast(message),
   });
+  function deleteFollowUpEntry(id, entryId, expectedEntry) {
+    try {
+      const record = state.records.find((item) => item.id === id);
+      const updated = removeFollowUp(record, entryId, {
+        updatedAt: new Date().toISOString(),
+        expectedEntry,
+      });
+      const saved = saveRecords(
+        state.records.map((item) =>
+          item.id === id ? createRecord(updated) : item,
+        ),
+        "Takip kaydı silme",
+      );
+      if (saved) toast("Takip kaydı silindi.");
+      return saved;
+    } catch (error) {
+      toast(error.message || "Takip kaydı silinemedi.", true);
+      return false;
+    }
+  }
+  // The waiting panel's history deletes the same way the follow-up window
+  // does: one confirmation, then one Undo step.
+  async function confirmDeleteFollowUp(id, entryId, trigger) {
+    const entry = state.records
+      .find((item) => item.id === id)
+      ?.followUpLog?.find((item) => item.id === entryId);
+    if (!entry) return false;
+    const expectedEntry = JSON.parse(JSON.stringify(entry));
+    const confirmed = await confirmAction({
+      root: app,
+      title: "Takip kaydını sil",
+      message: `${new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "long", year: "numeric" }).format(new Date(`${entry.date}T12:00:00`))} tarihli takip kaydı silinecek. Geri al ile geri getirebilirsin.`,
+      confirmLabel: "Sil",
+      danger: true,
+      trigger,
+    });
+    return confirmed ? deleteFollowUpEntry(id, entryId, expectedEntry) : false;
+  }
   waitingFollowUps = createWaitingFollowUpUI({
     root: app,
     getRecords: () => state.records,
@@ -3676,26 +3741,7 @@ export async function startMainApp() {
         return false;
       }
     },
-    onDelete: (id, entryId, expectedEntry) => {
-      try {
-        const record = state.records.find((item) => item.id === id);
-        const updated = removeFollowUp(record, entryId, {
-          updatedAt: new Date().toISOString(),
-          expectedEntry,
-        });
-        const saved = saveRecords(
-          state.records.map((item) =>
-            item.id === id ? createRecord(updated) : item,
-          ),
-          "Takip kaydı silme",
-        );
-        if (saved) toast("Takip kaydı silindi.");
-        return saved;
-      } catch (error) {
-        toast(error.message || "Takip kaydı silinemedi.", true);
-        return false;
-      }
-    },
+    onDelete: deleteFollowUpEntry,
     onError: (message) => toast(message, true),
   });
   goalTransfers = createGoalTransferUI({
@@ -3738,6 +3784,9 @@ export async function startMainApp() {
       active(record) ? lifecycleDateControl(record) : "",
     onEdit: (id) => openEditor(id, "", "", "daily", { keepRecordPanel: true }),
     onFollowUp: (id) => waitingFollowUps?.open(id),
+    onEditFollowUp: (id, entryId) =>
+      waitingFollowUps?.open(id, { editEntryId: entryId }),
+    onDeleteFollowUp: confirmDeleteFollowUp,
     onRoute: openPanelRoute,
     onCreateDaily: (id) => createWaitingDaily(id, { keepRecordPanel: true }),
     onOpenDaily: (dailyId, waitingId) => {

@@ -178,7 +178,7 @@ export function createRecordNoteUI({
       .map((item) => {
         const decision = item.kind === "decision";
         const done = decision && decisionDone(item, records);
-        return `<li class="is-${item.kind}${done ? " is-done" : ""}"><span class="record-items-mark" aria-label="${decision ? (done ? "Yapıldı" : "Yapılmadı") : "Not"}">${decision ? (done ? "☑" : "☐") : "•"}</span><span>${escapeHtml(item.text)}</span></li>`;
+        return `<li class="is-${item.kind}${done ? " is-done" : ""}"><span class="record-items-mark${decision ? (done ? " is-check is-done" : " is-check") : " is-dot"}" role="img" aria-label="${decision ? (done ? "Yapıldı" : "Yapılmadı") : "Not"}">${decision && done ? '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>' : ""}</span><span>${escapeHtml(item.text)}</span></li>`;
       })
       .join("")}</ul>`;
   }

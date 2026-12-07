@@ -196,16 +196,16 @@ test("one meeting can create a daily action and an external follow-up only on sa
       form(page).locator(
         '[data-action="open-linked-action"][data-route="daily"]',
       ),
-    ).toContainText("İşi aç");
+    ).toHaveAttribute("title", /^İşi aç: /);
     await expect(
       form(page).locator(
         '[data-action="open-linked-action"][data-route="waiting"]',
       ),
-    ).toContainText("Takibi aç");
+    ).toHaveAttribute("title", /^Takibi aç: /);
     const link = form(page).locator(
       `[data-action="open-linked-action"][data-route="${type}"]`,
     );
-    await expect(link).toContainText(caption);
+    await expect(link).toHaveAttribute("title", new RegExp(`^${caption}: `));
     await link.click();
     const target = targets(current, sourceId).find(
       (item) => item.type === type,

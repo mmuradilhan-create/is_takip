@@ -316,7 +316,7 @@ test("selected yearly goals and plain daily records have no filler while meeting
     .locator(".record-decision-trigger")
     .hover();
   await expect(page.locator("#record-note-body")).toHaveText(
-    "☐Paylaşılan gerçek toplantı kararı.",
+    "Paylaşılan gerçek toplantı kararı.",
   );
   await page.mouse.move(2, 2);
   await expect(

@@ -77,10 +77,10 @@ test("several works fold into a summary box in the list and are each managed in 
       '.meeting-linked-cell[data-route="daily"] .meeting-linked-date',
     ),
   ).toHaveClass(/is-late/);
-  // A single follow-up keeps its status box and arrow.
-  await expect(
-    row.locator('.meeting-linked-cell[data-route="waiting"] .meeting-open'),
-  ).toHaveAttribute("data-target-id", "w1");
+  // A single follow-up is its status box alone, without an open arrow.
+  const single = row.locator('.meeting-linked-cell[data-route="waiting"]');
+  await expect(single.locator(".status-trigger")).toHaveCount(1);
+  await expect(single.locator("button")).toHaveCount(1);
   // The summary opens the panel at the works.
   await summary.click();
   const panel = page.locator("#meeting-record-panel");
@@ -141,13 +141,14 @@ test("the meeting form opens each of several linked works by name", async ({
       '.meeting-table tr[data-record-row][data-id="m1"] .record-edit-trigger',
     )
     .click();
-  const routes = page.locator("#editor .meeting-route-actions > button");
-  await expect(routes).toHaveText([
-    "İşi aç: Test planı",
-    "İşi aç: Numune topla",
-    "İşi aç: Eski rapor",
-    "Takibi aç",
+  const routes = page.locator("#editor .meeting-form-linked");
+  await expect(routes.locator(".meeting-form-linked-title")).toHaveText([
+    "Test planı",
+    "Numune topla",
+    "Eski rapor",
+    /./,
   ]);
+  await expect(routes.nth(3)).toHaveAttribute("data-route", "waiting");
   await routes.nth(1).click();
   await expect(page.locator('#editor [name="id"]')).toHaveValue("d2");
 });

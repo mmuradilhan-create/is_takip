@@ -125,3 +125,48 @@ test("a saved follow-up is deleted after a confirmation as one Undo step and the
   expect(restored.nextFollowUpDate).toBe("2026-11-20");
   expect(restored.latestUpdate).toBe("Numune istendi");
 });
+
+test("the waiting panel's history edits an entry in the follow-up window and deletes one after a confirmation", async ({
+  page,
+}) => {
+  await seed(page);
+  await page.locator('tr[data-record-row][data-id="topic"] .task-name').click();
+  const panel = page.locator("#waiting-record-panel");
+  const entry = (id) => panel.locator(`li[data-followup-id="${id}"]`);
+  await entry("older").hover();
+  await entry("older").getByRole("button", { name: /takibini düzenle$/ }).click();
+  const dialog = page.locator("#waiting-followup-dialog");
+  await expect(dialog).toBeVisible();
+  const fields = dialog.locator('[data-followup-edit="older"]');
+  await expect(fields.locator('[name="editFollowUpDate"]')).toBeFocused();
+  await fields.locator('[name="editFollowUpNote"]').fill("E-postayla soruldu");
+  await dialog
+    .getByRole("button", { name: "Değişiklikleri kaydet", exact: true })
+    .click();
+  await expect
+    .poll(async () => (await stored(page)).followUpLog[0].note)
+    .toBe("E-postayla soruldu");
+  await dialog
+    .locator('.modal-header [data-action="waiting-followup-close"]')
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(entry("older")).toContainText("E-postayla soruldu");
+  // Deleting asks once and is one Undo step.
+  await entry("newer").hover();
+  await entry("newer").getByRole("button", { name: /takibini sil$/ }).click();
+  const confirm = page
+    .getByRole("alertdialog")
+    .or(page.locator(".app-confirm-dialog"));
+  await expect(confirm.first()).toContainText("17 Kasım 2026");
+  await confirm
+    .first()
+    .getByRole("button", { name: "Sil", exact: true })
+    .click();
+  await expect(entry("newer")).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  expect((await stored(page)).followUpLog.map((item) => item.id)).toEqual([
+    "older",
+  ]);
+  await page.getByRole("button", { name: "Geri al", exact: true }).click();
+  await expect(entry("newer")).toHaveCount(1);
+});

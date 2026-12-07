@@ -85,16 +85,10 @@ test("meeting rows keep two even lines; the decision symbol previews the items a
       }),
     );
   expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1.5);
-  // A small square opens the linked work directly.
-  await row("long").locator('.meeting-open[data-route="daily"]').click();
-  await expect(page.locator('#editor [name="id"]')).toHaveValue("long-work");
-  await page
-    .locator("#editor")
-    .getByRole("button", { name: "Vazgeç", exact: true })
-    .click();
+  // The linked work is its status box alone; there is no open arrow.
   await expect(
-    row("long").locator('.meeting-open[data-route="daily"]'),
-  ).toBeFocused();
+    row("long").locator('.meeting-linked-cell[data-route="daily"] button'),
+  ).toHaveCount(1);
   await expect(row("empty").locator(".meeting-linked-date")).toHaveClass(
     /is-late/,
   );
@@ -118,9 +112,12 @@ test("meeting rows keep two even lines; the decision symbol previews the items a
     "Toplantı maddeleri · 0/2",
   );
   await expect(page.locator("#record-note-body li")).toHaveText([
-    /^☐Kelepçe kompleleri/,
-    "☐Tedarikçi ile test tarihleri netleştirilecek.",
+    /^Kelepçe kompleleri/,
+    "Tedarikçi ile test tarihleri netleştirilecek.",
   ]);
+  await expect(
+    page.locator('#record-note-body .record-items-mark[aria-label="Yapılmadı"]'),
+  ).toHaveCount(2);
   await page.mouse.move(2, 2);
   await expect(bubble).toBeHidden();
   await symbol("empty").hover();

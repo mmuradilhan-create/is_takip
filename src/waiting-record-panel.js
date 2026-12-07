@@ -68,6 +68,8 @@ export function createWaitingRecordPanel({
   renderDateControl = null,
   onEdit = () => {},
   onFollowUp = () => {},
+  onEditFollowUp = null,
+  onDeleteFollowUp = null,
   onRoute = () => {},
   onCreateDaily = null,
   onOpenDaily = () => {},
@@ -141,10 +143,25 @@ export function createWaitingRecordPanel({
       : `<span class="waiting-record-muted">${esc(empty)}</span>`;
   }
 
+  function historyTools(entry) {
+    const label = esc(historyDate(entry.date));
+    const edit =
+      typeof onEditFollowUp === "function"
+        ? `<button type="button" class="waiting-record-history-tool" data-action="waiting-record-history-edit" data-entry-id="${esc(entry.id)}" aria-label="${label} takibini düzenle">Düzenle</button>`
+        : "";
+    const remove =
+      typeof onDeleteFollowUp === "function"
+        ? `<button type="button" class="waiting-record-history-tool is-delete" data-action="waiting-record-history-delete" data-entry-id="${esc(entry.id)}" aria-label="${label} takibini sil">Sil</button>`
+        : "";
+    return edit || remove
+      ? `<span class="waiting-record-history-tools">${edit}${remove}</span>`
+      : "";
+  }
+
   function historyMarkup(record, entries) {
     return `<section class="waiting-record-history" aria-label="Takip geçmişi"><div class="waiting-record-section-heading"><div class="waiting-record-section-title"><h3>Takip geçmişi</h3><span class="waiting-record-history-count" aria-label="${entries.length} kayıt">${entries.length}</span></div>${CLOSED.has(record.status) ? "" : `<button type="button" class="btn small waiting-record-followup" data-action="waiting-record-followup" data-id="${esc(record.id)}">${checkIcon}<span>Takip ettim</span></button>`}</div>${
       entries.length
-        ? `<ol>${entries.map((entry) => `<li data-followup-id="${esc(entry.id)}"><time datetime="${esc(entry.date)}">${esc(historyDate(entry.date))}</time><p class="waiting-record-history-note${entry.note ? "" : " waiting-record-muted"}">${esc(entry.note || "Sonuç notu eklenmemiş.")}</p>${entry.nextFollowUpDate ? `<p class="waiting-record-planned">Sonraki takip: ${esc(historyDate(entry.nextFollowUpDate))}</p>` : ""}</li>`).join("")}</ol>`
+        ? `<ol>${entries.map((entry) => `<li data-followup-id="${esc(entry.id)}"><div class="waiting-record-history-heading"><time datetime="${esc(entry.date)}">${esc(historyDate(entry.date))}</time>${historyTools(entry)}</div><p class="waiting-record-history-note${entry.note ? "" : " waiting-record-muted"}">${esc(entry.note || "Sonuç notu eklenmemiş.")}</p>${entry.nextFollowUpDate ? `<p class="waiting-record-planned">Sonraki takip: ${esc(historyDate(entry.nextFollowUpDate))}</p>` : ""}</li>`).join("")}</ol>`
         : '<p class="waiting-record-muted waiting-record-empty">Henüz takip kaydı yok.</p>'
     }</section>`;
   }
@@ -454,6 +471,8 @@ export function createWaitingRecordPanel({
         "waiting-record-create-daily",
         "waiting-record-open-daily",
         "waiting-record-unlink-daily",
+        "waiting-record-history-edit",
+        "waiting-record-history-delete",
       ].includes(action)
     )
       return;
@@ -468,6 +487,16 @@ export function createWaitingRecordPanel({
       void changeDailyLink("unlink", control.dataset.id).catch((error) =>
         onError(error instanceof Error ? error.message : String(error)),
       );
+      return;
+    }
+    if (action === "waiting-record-history-delete") {
+      const record = find(selectedId);
+      if (record?.type === "waiting")
+        void Promise.resolve(
+          onDeleteFollowUp?.(record.id, control.dataset.entryId, control),
+        ).catch((error) =>
+          onError(error instanceof Error ? error.message : String(error)),
+        );
       return;
     }
     try {
@@ -509,7 +538,9 @@ export function createWaitingRecordPanel({
               ? onOpenDaily(control.dataset.id, record.id)
               : action === "waiting-record-route"
                 ? onRoute(record.id, "daily")
-                : onFollowUp(record.id),
+                : action === "waiting-record-history-edit"
+                  ? onEditFollowUp?.(record.id, control.dataset.entryId)
+                  : onFollowUp(record.id),
       );
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));

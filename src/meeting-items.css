@@ -412,6 +412,125 @@
 }
 
 .record-items-mark {
-  color: #6f9762;
-  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+}
+
+.record-items-mark.is-check {
+  width: 12px;
+  height: 12px;
+  margin-top: 3px;
+  border: 1.5px solid #a9bf9f;
+  border-radius: 3px;
+}
+
+.record-items-mark.is-check.is-done {
+  border-color: #6f9762;
+  background: #6f9762;
+  color: #fff;
+}
+
+.record-items-mark svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.record-items-mark.is-dot {
+  width: 5px;
+  height: 5px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: #b8c6b0;
+}
+
+/* In the meeting form, linked records are rows: kind, name, date, status. */
+.meeting-form-linked-list {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meeting-form-linked {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) max-content max-content;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  margin: 0;
+  padding: 5px 8px 5px 10px;
+  border: 1px solid #dbe5d4;
+  border-radius: 6px;
+  background: var(--theme-surface, #fff);
+  color: var(--theme-ink, #33503d);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+
+.meeting-form-linked:hover {
+  border-color: #b4cba9;
+  background: var(--theme-hover, #f4f8f0);
+}
+
+.meeting-form-linked:focus-visible {
+  outline: 2px solid var(--theme-accent, #80b8a6);
+  outline-offset: 1px;
+}
+
+.meeting-form-linked > svg {
+  width: 14px;
+  height: 14px;
+  color: #7e9175;
+}
+
+.meeting-form-linked-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meeting-form-linked.is-closed .meeting-form-linked-title {
+  color: #8a9883;
+  text-decoration: line-through;
+  text-decoration-color: #b9c4b3;
+}
+
+.meeting-form-linked-date {
+  color: var(--theme-muted, #788a70);
+  font-size: 11px;
+}
+
+.meeting-form-linked-date.is-late {
+  color: #a34a3a;
+}
+
+.meeting-form-linked-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--status-paper, #edf1ec);
+  color: var(--status-ink, #58685d);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.meeting-form-linked-status > .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
 }

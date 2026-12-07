@@ -219,7 +219,10 @@ export function createWaitingFollowUpUI({
     target?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
-  function open(id, { focusNextDate = false, focusHistory = false } = {}) {
+  function open(
+    id,
+    { focusNextDate = false, focusHistory = false, editEntryId = "" } = {},
+  ) {
     if (destroyed) return;
     try {
       const record = find(id);
@@ -228,7 +231,8 @@ export function createWaitingFollowUpUI({
       if (dialog.open) {
         if (recordId !== id)
           throw new Error("Açık takip taslağını önce kaydet veya kapat.");
-        if (focusHistory) focusHistorySection();
+        if (editEntryId) startEdit(editEntryId);
+        else if (focusHistory) focusHistorySection();
         else focusField(focusNextDate);
         return;
       }
@@ -242,7 +246,10 @@ export function createWaitingFollowUpUI({
       render(record);
       dialog.showModal();
       dialog.querySelector(".modal-body").scrollTop = 0;
-      if (focusHistory) focusHistorySection();
+      if (editEntryId) {
+        startEdit(editEntryId);
+        entryNode(editEntryId)?.scrollIntoView({ block: "nearest" });
+      } else if (focusHistory) focusHistorySection();
       else if (!CLOSED.has(record.status)) focusField(focusNextDate);
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));

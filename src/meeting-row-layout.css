@@ -80,35 +80,6 @@
   margin-top: 3px;
 }
 
-/* A small square beside the status box opens the linked work. */
-.meeting-table .meeting-open {
-  display: inline-grid;
-  flex: 0 0 30px;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--theme-border, #d2decc);
-  border-radius: 6px;
-  background: var(--theme-surface, #fff);
-  color: var(--theme-accent, #52734d);
-  cursor: pointer;
-}
-
-.meeting-table .meeting-open:hover {
-  background: var(--theme-hover, #f0f6eb);
-}
-
-.meeting-table .meeting-open svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 
 .meeting-table .meeting-linked-date.is-late {
   color: #a3261d;

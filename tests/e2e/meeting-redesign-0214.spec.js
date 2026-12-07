@@ -433,14 +433,12 @@ test("meeting tables show derived source summaries beside independent route cont
     row(page, "none").locator(".status-col > .status-trigger"),
   ).toHaveText("Açık");
   await expect(
-    row(page, "both").locator(".status-col > .status-summary"),
+    row(page, "both").locator(".status-col > :is(.status-summary, .status-trigger)"),
   ).toHaveText("Açık");
+  // A linked meeting's worked-out status can still be set by hand.
   await expect(
     row(page, "both").locator(".status-col > .status-trigger"),
-  ).toHaveCount(0);
-  await expect(
-    row(page, "both").locator(".status-col > .status-summary"),
-  ).not.toHaveAttribute("data-action");
+  ).toHaveAttribute("data-action", "status-menu");
   await expect(
     page.locator(".meeting-title-state, .meeting-archive-control"),
   ).toHaveCount(0);

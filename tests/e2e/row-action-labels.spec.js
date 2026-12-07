@@ -97,7 +97,7 @@ test("a meeting with two routes names and opens each exact destination without c
     await expect(routes.nth(0)).toHaveAccessibleName(/ayrıntıları aç$/);
     await expect(routes.nth(1)).toHaveAccessibleName(/ayrıntıları aç$/);
     await expect(
-      row(page, "dual").locator(".status-col > .status-summary"),
+      row(page, "dual").locator(".status-col > :is(.status-summary, .status-trigger)"),
     ).toHaveText("Açık");
     await expect(page.locator(".meeting-table > thead th")).toHaveText([
       "Aksiyon / Karar",

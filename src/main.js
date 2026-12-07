@@ -1136,8 +1136,10 @@ export async function startMainApp() {
       caption = `${r.title}: durumu değiştir`,
     } = {},
   ) {
+    // A meeting with linked works shows its worked-out status, and can still
+    // be set by hand.
     if (r.type === "meeting" && !targetId && meetingTargets(r).length)
-      return statusSummary(effectiveRecord(r), true);
+      r = { ...r, status: effectiveRecord(r).status };
     return `<button type="button" class="badge status-trigger status-${esc(statusForDisplay(r.status, r.type))}" data-action="status-menu" data-id="${esc(sourceId)}"${targetId ? ` data-target-id="${esc(targetId)}"` : ""} aria-label="${esc(caption)}" aria-haspopup="menu" aria-controls="status-menu" aria-expanded="false" title="${esc(cancelNote(r))}Durumu değiştir"><span class="dot"></span>${esc(statusLabel(r.type, r.status))}</button>`;
   }
   /** "İptal nedeni: …" for a cancelled record that has one, for tooltips. */
@@ -1230,8 +1232,8 @@ export async function startMainApp() {
   }
 
   // In the form, linked records read as rows like a goal's daily works:
-  // kind, name and status, each opening its record; a missing kind keeps
-  // its create button underneath.
+  // kind, name and status, each opening its record. More are added from the
+  // meeting's panel.
   function meetingFormLinked(record, byType) {
     const rows = ["daily", "waiting"]
       .flatMap((type) => byType[type])
@@ -1244,17 +1246,7 @@ export async function startMainApp() {
         return `<li><button type="button" class="meeting-form-linked linked-action-control${closed ? " is-closed" : ""}" data-action="open-linked-action" data-route="${target.type}" data-id="${esc(record.id)}" data-target-id="${esc(target.id)}" aria-label="${esc(target.title)}: ${open.toLocaleLowerCase("tr-TR")}" title="${open}: ${esc(target.title)}">${icon(daily ? "list" : "clock")}<span class="meeting-form-linked-title">${esc(target.title)}</span>${date ? `<span class="meeting-form-linked-date${late ? " is-late" : ""}">${esc(formatDate(date))}</span>` : ""}<span class="meeting-form-linked-status status-${esc(statusForDisplay(target.status, target.type))}"><span class="dot"></span>${esc(statusLabel(target.type, target.status))}</span></button></li>`;
       })
       .join("");
-    const missing = ["daily", "waiting"]
-      .filter((type) => !byType[type].length)
-      .map(
-        (type) =>
-          `<button type="button" class="meeting-route" data-action="meeting-route" data-route="${type}" data-id="${esc(record.id)}" aria-label="${esc(record.title)}: ${type === "daily" ? "ben yapacağım" : "başkasından bekliyorum"}" title="${type === "daily" ? "Ben yapacağım" : "Başkasından bekliyorum"}">${type === "daily" ? "Ben yapacağım" : "Başkasından bekliyorum"}</button>`,
-      )
-      .join("");
-    const both = missing
-      ? `<button type="button" class="meeting-route" data-action="meeting-route-both" data-id="${esc(record.id)}">Her ikisi de</button>`
-      : "";
-    return `<ul class="meeting-form-linked-list">${rows}</ul>${missing ? `<div class="meeting-route-actions">${missing}${both}</div>` : ""}`;
+    return `<ul class="meeting-form-linked-list">${rows}</ul>`;
   }
 
   function lifecycleDateControl(record) {
@@ -3011,28 +3003,73 @@ export async function startMainApp() {
     }
     if (applyRecordStatus(id, status)) onDone?.();
   }
+  /**
+   * A meeting's status can always be set by hand. Closing one with unticked
+   * decisions or open works asks once; a linked meeting then keeps the
+   * chosen status until everything is done, which closes it again.
+   */
+  async function applyMeetingStatus(record, status) {
+    const trigger = statusMenuTrigger;
+    closeStatusMenu();
+    let targets;
+    let decisions;
+    try {
+      targets = linkedActions(record.id, state.records);
+      decisions = openDecisions(record, state.records).length;
+    } catch (error) {
+      toast(error.message, true);
+      return false;
+    }
+    const current = effectiveRecord(record).status;
+    if (current === status && (status !== "completed" || !targets.length))
+      return false;
+    const works = targets.filter((target) => active(target)).length;
+    if (status === "completed" && (decisions || works)) {
+      const waiting = [
+        works ? `${works} bağlı kayıt açık` : "",
+        decisions ? `${decisions} karar tiklenmedi` : "",
+      ]
+        .filter(Boolean)
+        .join(", ");
+      const confirmed = await confirmAction({
+        root: app,
+        title: "Toplantıyı kapat",
+        message: `Bu toplantıda ${waiting}. Yine de kapatılsın mı?`,
+        confirmLabel: "Kapat",
+        trigger,
+      });
+      if (!confirmed) return false;
+    }
+    const latest = state.records.find((item) => item.id === record.id);
+    if (!latest) return false;
+    const changed = {
+      ...latest,
+      status,
+      ...(targets.length ? { statusByHand: true } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    try {
+      return Boolean(
+        saveRecords(
+          state.records.map((item) => (item.id === record.id ? changed : item)),
+          "Durum güncelleme",
+        ),
+      );
+    } catch (error) {
+      toast(error.message, true);
+      return false;
+    }
+  }
   function applyRecordStatus(id, status, outcome = "") {
     const record = state.records.find((r) => r.id === id);
     if (record?.type === "meeting") {
-      try {
-        if (linkedActions(record.id, state.records).length) {
-          closeStatusMenu();
-          return;
-        }
-        const open = openDecisions(record, state.records).length;
-        if (status === "completed" && open) {
-          closeStatusMenu();
-          toast(
-            `Toplantıda tiklenmemiş ${open} karar var. Kapatmak için önce kararları tikle.`,
-            true,
-          );
-          return;
-        }
-      } catch (error) {
-        closeStatusMenu();
-        toast(error.message, true);
-        return;
-      }
+      if (
+        !isStatusSelectable(record.type, status) ||
+        !Object.hasOwn(statusesForType(record.type, [record.status]), status)
+      )
+        return false;
+      void applyMeetingStatus(record, status);
+      return false;
     }
     if (
       !record ||
@@ -3120,9 +3157,8 @@ export async function startMainApp() {
     }
     if (
       record.type === "meeting" &&
-      ((targets.length && !trigger.dataset.targetId) ||
-        (trigger.dataset.targetId &&
-          !targets.some((target) => target.id === trigger.dataset.targetId)))
+      trigger.dataset.targetId &&
+      !targets.some((target) => target.id === trigger.dataset.targetId)
     )
       return;
     if (targets.length && trigger.dataset.targetId)

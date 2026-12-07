@@ -58,7 +58,7 @@ const closePanel = async (page) => {
     await panel(page).getByRole("button", { name: "Kapat", exact: true }).first().click();
 };
 const sourceStatus = (page, id) =>
-  row(page, id).locator(".meeting-source-status-col > .status-summary");
+  row(page, id).locator(".meeting-source-status-col > :is(.status-summary, .status-trigger)");
 const menu = (page) => page.locator("#status-menu");
 const group = (page, name) =>
   menu(page).getByRole("group", { name, exact: true });
@@ -194,7 +194,7 @@ test("a linked meeting exposes independent job and follow-up badges and changes 
     row(page, "dual").locator(
       '.meeting-source-status-col [data-action="status-menu"]',
     ),
-  ).toHaveCount(0);
+  ).toHaveCount(1);
   expect(after.odak.history).toHaveLength(1);
   await expect(page.locator("#editor")).not.toBeVisible();
   await expect(page).toHaveURL(url);
@@ -291,7 +291,7 @@ test("closing the last target closes the linked meeting in the same transaction 
   await expect(sourceStatus(page, "completion")).toHaveText("Kapandı");
   await expect(sourceStatus(page, "completion")).toHaveJSProperty(
     "tagName",
-    "SPAN",
+    "BUTTON",
   );
   expect(await saved(page)).toBe(afterBothTargets);
   await page.reload();

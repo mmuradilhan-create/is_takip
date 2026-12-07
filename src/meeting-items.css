@@ -357,6 +357,19 @@
   font-size: 10.5px;
 }
 
+/* In a list row the ring stays inside the chip and the row's edge. */
+.meeting-live-chip {
+  overflow: visible;
+  padding-left: 3px;
+}
+
+.meeting-live-chip .meeting-live-dot {
+  flex-basis: 7px;
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 2px #f8e1dc;
+}
+
 .meeting-live-chip:hover {
   text-decoration: underline;
 }

@@ -117,7 +117,7 @@ test("a meeting's items are ticked, written, edited, turned into a work and hold
   await expect(items).toHaveCount(3);
 });
 
-test("a meeting without linked works cannot be closed by hand while a decision is open", async ({
+test("closing a meeting by hand while a decision is open asks once", async ({
   page,
 }) => {
   await seed(page, [
@@ -138,10 +138,17 @@ test("a meeting without linked works cannot be closed by hand while a decision i
     .locator("#status-menu")
     .locator('[data-status="completed"]')
     .click();
-  await expect(page.locator("#toast")).toContainText(
-    "tiklenmemiş 1 karar",
-  );
+  const confirm = page.locator(".app-confirm-dialog");
+  await expect(confirm).toContainText("1 karar tiklenmedi");
+  await confirm.getByRole("button", { name: "Vazgeç", exact: true }).click();
   expect((await stored(page)).status).toBe("in_progress");
+  await row.locator(".status-trigger").click();
+  await page
+    .locator("#status-menu")
+    .locator('[data-status="completed"]')
+    .click();
+  await confirm.getByRole("button", { name: "Kapat", exact: true }).click();
+  await expect.poll(async () => (await stored(page)).status).toBe("completed");
 });
 
 test("meeting mode: one meeting is live, writes from the panel's bottom line and from the widget", async ({
@@ -224,4 +231,52 @@ test("meeting mode: one meeting is live, writes from the panel's bottom line and
   await panel.getByRole("button", { name: "Toplantıyı başlat" }).click();
   await expect(shell).toHaveAttribute("data-view", "meeting");
   await expect(card.locator(".wb-meeting-title")).toHaveText("Haftalık");
+});
+
+test("a linked meeting's status is set by hand and kept until everything is done", async ({
+  page,
+}) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Toplantı denemesi",
+      status: "in_progress",
+      meetingItems: [{ id: "a", kind: "decision", text: "Karar", done: false }],
+    }),
+    make({
+      id: "w1",
+      type: "daily",
+      title: "Bağlı iş",
+      status: "completed",
+      sourceFields: { __followupSource: { recordId: "m1", type: "meeting" } },
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  const row = page.locator('.meeting-table tr[data-record-row][data-id="m1"]');
+  const status = row.locator(".meeting-source-status-col > .status-trigger");
+  await expect(status).toHaveText("Açık");
+  await status.click();
+  await page.locator('#status-menu [data-status="completed"]').click();
+  const confirm = page.locator(".app-confirm-dialog");
+  await expect(confirm).toContainText("1 karar tiklenmedi");
+  await confirm.getByRole("button", { name: "Kapat", exact: true }).click();
+  await expect.poll(async () => (await stored(page)).status).toBe("completed");
+  expect((await stored(page)).statusByHand).toBe(true);
+  // Reopened by hand, then the last decision ticked: it closes by itself.
+  await page.locator('[data-action="list-scope"][data-scope="all"]').click();
+  await status.click();
+  await page.locator('#status-menu [data-status="in_progress"]').click();
+  await expect.poll(async () => (await stored(page)).status).toBe(
+    "in_progress",
+  );
+  await row.locator(".meeting-title").click();
+  await page
+    .locator("#meeting-record-panel .meeting-item")
+    .getByRole("checkbox")
+    .click();
+  await expect.poll(async () => (await stored(page)).status).toBe("completed");
+  expect(Object.hasOwn(await stored(page), "statusByHand")).toBe(false);
 });

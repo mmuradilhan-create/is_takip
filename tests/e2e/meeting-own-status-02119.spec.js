@@ -447,16 +447,15 @@ test("linked route closure and reopening derive the meeting summary with one ato
     .getByRole("button", { name: "Kapat", exact: true })
     .click();
   await expect(ownStatus(page, "derived-source")).toHaveText("Açık");
+  // A linked meeting's worked-out status can still be set by hand.
   await expect(ownStatus(page, "derived-source")).toHaveJSProperty(
     "tagName",
-    "SPAN",
+    "BUTTON",
   );
-  await expect(ownStatus(page, "derived-source")).not.toHaveAttribute(
+  await expect(ownStatus(page, "derived-source")).toHaveAttribute(
     "data-action",
+    "status-menu",
   );
-  await expect(
-    row(page, "derived-source").locator("td.status-col > .status-trigger"),
-  ).toHaveCount(0);
   await row(page, "derived-source").locator(".record-edit-trigger").click();
   await expect(form(page).locator('[name="status"]')).toBeDisabled();
   await expect(form(page).locator('[name="status"]')).toHaveValue(
@@ -515,11 +514,11 @@ test("linked route closure and reopening derive the meeting summary with one ato
   await expect(ownStatus(page, "derived-source")).toHaveText("Kapandı");
   await row(page, "derived-source").locator(".task-name").click();
   await expect(
-    panel(page).locator(".meeting-record-summary .status-summary"),
+    panel(page).locator(".meeting-record-summary :is(.status-summary, .status-trigger)"),
   ).toHaveText("Kapandı");
   await expect(
     panel(page).locator(".meeting-record-summary .status-trigger"),
-  ).toHaveCount(0);
+  ).toHaveCount(1);
   await panel(page).getByRole("button", { name: "Kapat", exact: true }).click();
   await scope(page, "all");
 
@@ -649,7 +648,7 @@ test("existing daily work and waiting topics attach to their meeting with exact 
     expect(current.odak.history).toHaveLength(snapshots.length);
     snapshots.push(await saved(page));
     await expect(
-      panel(page).locator(".meeting-record-summary .status-summary"),
+      panel(page).locator(".meeting-record-summary :is(.status-summary, .status-trigger)"),
     ).toHaveText("Açık");
   }
   const openDaily = panel(page).locator(
@@ -1084,7 +1083,7 @@ test("meeting source status, routes and pencil share compact left-aligned column
           "layout-linked",
         );
         await expect(
-          panel(page).locator(".meeting-record-summary .status-summary"),
+          panel(page).locator(".meeting-record-summary :is(.status-summary, .status-trigger)"),
         ).toHaveText("Açık");
         const bounds = await panel(page).boundingBox();
         expect(bounds.x).toBeGreaterThanOrEqual(0);

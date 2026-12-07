@@ -174,3 +174,44 @@ test("a meeting's minutes are dropped when it becomes another type", () => {
     /başlangıç zamanı/,
   );
 });
+
+test("a meeting status set by hand stands until everything is done", () => {
+  let record = addMeetingItem(meeting(), { text: "Karar", id: "a" });
+  const open = [record, work("w1")];
+  // Closed by hand with a work still open: the work's change keeps it closed.
+  const closed = { ...record, status: "completed", statusByHand: true };
+  let after = syncActionLinks(open, [closed, work("w1")]);
+  assert.equal(after[0].status, "completed");
+  assert.equal(resolveActionSource(after[0], after).status, "completed");
+  after = syncActionLinks(after, [after[0], work("w1", "planned")]);
+  assert.equal(after[0].status, "completed");
+  // Reopened by hand once everything is done: it stays open until the next
+  // change finds everything done again.
+  const doneRecords = [
+    toggleMeetingItem(record, "a", { now: NOW }),
+    work("w1", "completed"),
+  ];
+  const projected = syncActionLinks(open, doneRecords);
+  assert.equal(projected[0].status, "completed");
+  const reopened = {
+    ...projected[0],
+    status: "in_progress",
+    statusByHand: true,
+  };
+  after = syncActionLinks(projected, [reopened, projected[1]]);
+  assert.equal(after[0].status, "in_progress");
+  assert.equal(resolveActionSource(after[0], after).status, "in_progress");
+  // A new tick on a done meeting closes it and gives the status back.
+  const added = addMeetingItem(after[0], { text: "Yeni", id: "b" });
+  const ticked = toggleMeetingItem(added, "b", { now: NOW });
+  const closedAgain = syncActionLinks(after, [ticked, after[1]]);
+  assert.equal(closedAgain[0].status, "completed");
+  assert.equal(Object.hasOwn(closedAgain[0], "statusByHand"), false);
+  // The flag survives a store round trip, and only true is kept.
+  const [saved] = validateStore({ version: 1, records: [reopened] }).records;
+  assert.equal(saved.statusByHand, true);
+  assert.equal(
+    Object.hasOwn(createRecord({ ...record, statusByHand: "evet" }), "statusByHand"),
+    false,
+  );
+});

@@ -290,6 +290,10 @@ export function createRecord(input = {}) {
       throw new Error("Toplantı başlangıç zamanı geçersiz.");
     record.liveSince = live;
   }
+  // A meeting whose status was chosen by hand keeps it until everything it
+  // waits for is done.
+  if (type === "meeting" && input.statusByHand === true)
+    record.statusByHand = true;
   if (Object.hasOwn(input, "focusDate")) {
     if (input.focusDate !== null && typeof input.focusDate !== "string")
       throw new Error("Odak tarihi geçerli bir tarih veya boş olmalıdır.");

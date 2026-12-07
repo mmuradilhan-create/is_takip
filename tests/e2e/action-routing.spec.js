@@ -82,11 +82,23 @@ async function openSource(page, id) {
 
 async function routeDraft(page, id, type) {
   await openSource(page, id);
-  await form(page)
-    .locator(
-      `[data-action="meeting-route"][data-id="${id}"][data-route="${type}"]`,
-    )
-    .click();
+  const fromForm = form(page).locator(
+    `[data-action="meeting-route"][data-id="${id}"][data-route="${type}"]`,
+  );
+  if (await fromForm.count()) await fromForm.click();
+  else {
+    // Once something is linked, more are added from the meeting's panel.
+    await page
+      .locator("#editor")
+      .getByRole("button", { name: "Vazgeç", exact: true })
+      .click();
+    await row(page, id).locator(".meeting-title").click();
+    await page
+      .locator(
+        `#meeting-record-panel .meeting-record-create[data-route="${type}"]`,
+      )
+      .click();
+  }
   await expect(form(page).locator('select[name="type"]')).toHaveValue(type);
   await openCreationExtras(page);
 }
@@ -447,7 +459,7 @@ test("daily and waiting actions keep their own context while the meeting closes 
     .click();
   await expect(
     row(page, "authority").locator(
-      ".meeting-source-status-col > .status-summary",
+      ".meeting-source-status-col > :is(.status-summary, .status-trigger)",
     ),
   ).toHaveText("Kapandı");
   await expect(

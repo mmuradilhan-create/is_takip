@@ -322,14 +322,14 @@ test("linked meetings derive their read-only source status from target lifecycle
   await closePanel();
   await expect(
     row(page, context.id).locator(
-      ".meeting-source-status-col > .status-summary",
+      ".meeting-source-status-col > :is(.status-summary, .status-trigger)",
     ),
   ).toHaveText("Açık");
   await expect(
     row(page, context.id).locator(
       '.meeting-source-status-col [data-action="status-menu"]',
     ),
-  ).toHaveCount(0);
+  ).toHaveCount(1);
   await openPanel();
   await waitingStatus().click();
   await expect(
@@ -405,7 +405,7 @@ test("linked meetings derive their read-only source status from target lifecycle
   await closePanel();
   await expect(
     row(page, context.id).locator(
-      ".meeting-source-status-col > .status-summary",
+      ".meeting-source-status-col > :is(.status-summary, .status-trigger)",
     ),
   ).toHaveText("Açık");
   expect(await records(page)).toEqual([

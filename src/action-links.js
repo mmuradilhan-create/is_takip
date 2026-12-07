@@ -110,16 +110,23 @@ function projectMeeting(source, index) {
   if (!targets.length) return source;
   // A meeting closes once its works are closed and every decision is done.
   const decisionsDone = !openDecisions(source, index.byId).length;
-  const status =
-    decisionsDone && targets.every((target) => CLOSED.has(target.status))
-      ? "completed"
-      : "in_progress";
+  const done =
+    decisionsDone && targets.every((target) => CLOSED.has(target.status));
+  // A status chosen by hand stands until everything is done, which closes
+  // the meeting and gives the status back to its works and decisions.
+  if (source.statusByHand) {
+    if (!done || source.status === "completed") return source;
+    const { statusByHand: _byHand, ...rest } = source;
+    return { ...rest, status: "completed" };
+  }
+  const status = done ? "completed" : "in_progress";
   return source.status === status ? source : { ...source, status };
 }
 
 /** Read linked status without migrating or rewriting saved meeting context. */
 export function resolveActionSource(source, records) {
-  if (!source || source.type !== "meeting") return source;
+  if (!source || source.type !== "meeting" || source.statusByHand)
+    return source;
   const index = indexRecords(records);
   checkPath(source.id, index);
   return projectMeeting(source, index);
@@ -182,6 +189,13 @@ export function syncActionLinks(before, after) {
     const source = index.byId.get(id);
     if (!source) continue;
     checkPath(id, index);
+    // The hand that set this meeting's status in this change is respected.
+    const beforeSource = previous.get(id);
+    if (
+      source.statusByHand &&
+      (!beforeSource?.statusByHand || beforeSource.status !== source.status)
+    )
+      continue;
     const projected = projectMeeting(source, index);
     if (projected !== source) replacements.set(id, projected);
   }

@@ -1,0 +1,417 @@
+/*
+ * A meeting's minutes: decisions with a tick, notes as plain lines, written
+ * in the meeting's panel. While a meeting is going on (meeting mode) the
+ * panel is wider and the writing line sits on top.
+ */
+.meeting-items {
+  min-width: 0;
+}
+
+.meeting-item-list {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meeting-item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) max-content;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 6px;
+}
+
+.meeting-item:hover,
+.meeting-item:focus-within {
+  background: var(--theme-hover, #f4f8f0);
+}
+
+.meeting-item-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 2px 0 0 2px;
+  padding: 0;
+  border: 1.5px solid #a9bf9f;
+  border-radius: 4px;
+  background: var(--theme-surface, #fff);
+  color: transparent;
+}
+
+.meeting-item-check svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.meeting-item-check:hover {
+  border-color: #6f9762;
+}
+
+.meeting-item-check[aria-checked="true"] {
+  border-color: #6f9762;
+  background: #6f9762;
+  color: #fff;
+}
+
+.meeting-item-check:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.meeting-item-bullet {
+  justify-self: center;
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: #b8c6b0;
+}
+
+.meeting-item-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.meeting-item-text {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 22px;
+  margin: 0;
+  padding: 1px 0;
+  border: 0;
+  background: transparent;
+  color: var(--theme-ink, #33503d);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.meeting-item.is-note .meeting-item-text {
+  color: var(--theme-muted, #66765e);
+}
+
+.meeting-item.is-done .meeting-item-text {
+  color: #8a9883;
+  text-decoration: line-through;
+  text-decoration-color: #b9c4b3;
+}
+
+.meeting-item-edit {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 24px;
+  margin: 0;
+  padding: 2px 6px;
+  border: 1px solid #a9c19e;
+  border-radius: 5px;
+  background: var(--theme-surface, #fff);
+  color: var(--theme-ink, #33503d);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.55;
+  resize: none;
+  overflow: hidden;
+}
+
+.meeting-item-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-self: start;
+  max-width: 100%;
+  min-height: 22px;
+  margin: 0;
+  padding: 2px 7px;
+  border: 1px solid #d6e2cf;
+  border-radius: 11px;
+  background: #f7faf3;
+  color: #4f6e46;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.meeting-item-target:hover {
+  border-color: #b4cba9;
+  background: #eef5e7;
+}
+
+.meeting-item-target svg {
+  flex: 0 0 11px;
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.meeting-item-target span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meeting-item-target small {
+  flex: 0 0 auto;
+  color: #7b8b73;
+  font-size: 10px;
+}
+
+.meeting-item-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Tools show on the item being pointed at or worked on. */
+@media (hover: hover) {
+  .meeting-item:not(:hover, :focus-within) .meeting-item-tools {
+    opacity: 0;
+  }
+}
+
+.meeting-item-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #7e9175;
+}
+
+.meeting-item-tool:hover {
+  background: #e9f1e3;
+  color: #3e6a49;
+}
+
+.meeting-item-tool[data-action="meeting-item-delete"]:hover {
+  background: #f8ebe8;
+  color: #a2493c;
+}
+
+.meeting-item-tool svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.meeting-item-form {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 10px;
+}
+
+.meeting-item-form input {
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
+.meeting-item-kind-toggle {
+  min-width: 52px;
+  min-height: 32px;
+  margin: 0;
+  padding: 4px 9px;
+  border: 1px solid #d3dfcc;
+  border-radius: 6px;
+  background: #f6f9f2;
+  color: #4b6b45;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.meeting-item-kind-toggle.is-note {
+  background: var(--theme-surface, #fff);
+  color: #6f7f67;
+}
+
+.meeting-item-kind-toggle:hover {
+  border-color: #b4cba9;
+}
+
+.meeting-item-add {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 11px;
+}
+
+:is(
+  .meeting-item-check,
+  .meeting-item-text,
+  .meeting-item-target,
+  .meeting-item-tool,
+  .meeting-item-kind-toggle,
+  .meeting-live-toggle,
+  .meeting-live-chip
+):focus-visible {
+  outline: 2px solid var(--theme-accent, #80b8a6);
+  outline-offset: 1px;
+}
+
+/* Meeting mode: the writing line stays at the bottom of the panel. */
+.meeting-items.is-live .meeting-item-form {
+  position: sticky;
+  z-index: 1;
+  bottom: -14px;
+  margin: 10px -4px 0;
+  padding: 8px 4px 12px;
+  background: var(--theme-surface, #fff);
+  box-shadow: 0 -8px 10px -8px rgb(40 60 40 / 18%);
+}
+
+.meeting-record-summary:has(.meeting-live-toggle) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.meeting-live-toggle {
+  display: inline-flex;
+  margin-left: auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+
+.meeting-live-toggle svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.meeting-live-badge,
+.meeting-live-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #a34a3a;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.meeting-live-badge time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.meeting-live-dot {
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d0604c;
+  box-shadow: 0 0 0 3px #f8e1dc;
+}
+
+#meeting-record-panel[data-live] {
+  width: 680px;
+}
+
+.meeting-live-chip {
+  min-height: 20px;
+  margin: 0 8px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 10.5px;
+}
+
+.meeting-live-chip:hover {
+  text-decoration: underline;
+}
+
+.meeting-table .meeting-date {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+/* The decision symbol in a list carries its progress. */
+.record-decision-trigger:has(.record-decision-count) {
+  width: auto;
+  gap: 3px;
+  padding-right: 5px;
+}
+
+.record-decision-count {
+  color: #6f8566;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.record-decision-trigger.is-complete .record-decision-count {
+  color: #4c7d45;
+}
+
+.record-items-preview {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.record-items-preview > li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.record-items-preview > li.is-note {
+  color: #6f7f67;
+}
+
+.record-items-preview > li.is-done > span:last-child {
+  color: #8a9883;
+  text-decoration: line-through;
+}
+
+.record-items-mark {
+  color: #6f9762;
+  text-align: center;
+}

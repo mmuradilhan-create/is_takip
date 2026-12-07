@@ -620,6 +620,7 @@ export function createRecordCreationUI({
     sourceId = "",
     forceNewSourceAction = false,
     navigateAfterCreate = false,
+    meetingItemId = "",
     values = {},
   } = {}) {
     if (destroyed) return;
@@ -634,6 +635,7 @@ export function createRecordCreationUI({
         sourceId,
         forceNewSourceAction,
         navigateAfterCreate,
+        meetingItemId,
         locked: Boolean(parentId || goalParentId || sourceId),
       };
       currentType = type;
@@ -882,6 +884,9 @@ export function createRecordCreationUI({
       options: {
         sourceId: context.sourceId,
         ...(context.forceNewSourceAction ? { forceNewSourceAction: true } : {}),
+        ...(context.meetingItemId
+          ? { meetingItemId: context.meetingItemId }
+          : {}),
         numeric: Boolean(current.elements.numeric?.checked),
         meetingRoute,
         routeDrafts,

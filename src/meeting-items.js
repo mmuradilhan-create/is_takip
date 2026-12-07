@@ -302,3 +302,14 @@ export function liveMeeting(records) {
     ) || null
   );
 }
+
+/** "12 dk", "1 sa 5 dk" since a meeting went live. */
+export function liveDuration(since, now = new Date()) {
+  const minutes = Math.max(
+    0,
+    Math.floor((now.getTime() - new Date(since).getTime()) / 60000),
+  );
+  if (minutes < 60) return `${minutes} dk`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)} sa${rest ? ` ${rest} dk` : ""}`;
+}

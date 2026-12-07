@@ -1,4 +1,5 @@
 import { createRecordNoteEditor } from "./record-note-editor.js";
+import { decisionDone, meetingItemsOf } from "./meeting-items.js";
 
 const escapeHtml = (value) =>
   String(value ?? "").replace(
@@ -18,7 +19,6 @@ const decisionIcon =
 const closeIcon =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
 const noteText = (record) => String(record?.description ?? "");
-const decisionText = (record) => String(record?.decision ?? "").trim();
 const triggerSelector =
   '[data-action="record-note"], [data-action="waiting-history"], [data-action="meeting-decision"]';
 const kindFor = (control) =>
@@ -33,9 +33,9 @@ const eligible = (record, kind = "note") =>
       Array.isArray(record.followUpLog) &&
       record.followUpLog.length > 0
     : kind === "decision"
-      ? record?.type === "meeting" && Boolean(decisionText(record))
+      ? record?.type === "meeting" && meetingItemsOf(record).length > 0
       : Boolean(record && noteText(record).trim());
-const headings = { note: "Not", decision: "Alınan karar" };
+const headings = { note: "Not", decision: "Toplantı maddeleri" };
 const historyFormatter = new Intl.DateTimeFormat("tr-TR", {
   day: "numeric",
   month: "long",
@@ -73,6 +73,7 @@ function historyMarkup(record) {
 export function createRecordNoteUI({
   root = document.querySelector("#app"),
   getRecord,
+  getRecords = () => [],
   onSaveNote,
   onError = () => {},
 } = {}) {
@@ -152,7 +153,34 @@ export function createRecordNoteUI({
   function decisionButton(record) {
     if (record?.type !== "meeting") return "";
     const empty = !eligible(record, "decision");
-    return `<button type="button" class="record-note-trigger record-decision-trigger${empty ? " is-empty" : ""}" data-action="meeting-decision" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(record.title)}: ${empty ? "karar ekle" : "kararı düzenle"}" aria-haspopup="dialog" aria-controls="record-note-popover record-note-editor" aria-expanded="false"${empty ? ' title="Karar ekle"' : ""}>${decisionIcon}</button>`;
+    const { total, done } = progress(record);
+    const count = total
+      ? `<span class="record-decision-count">${done}/${total}</span>`
+      : "";
+    const state = total ? `, ${done} / ${total} karar yapıldı` : "";
+    return `<button type="button" class="record-note-trigger record-decision-trigger${empty ? " is-empty" : ""}${total && done === total ? " is-complete" : ""}" data-action="meeting-decision" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(record.title)}: ${empty ? "madde ekle" : `toplantı maddeleri${state}`}" aria-haspopup="dialog" aria-controls="record-note-popover meeting-record-panel" aria-expanded="false"${empty ? ' title="Madde ekle"' : ""}>${decisionIcon}${count}</button>`;
+  }
+
+  function progress(record) {
+    const decisions = meetingItemsOf(record).filter(
+      (item) => item.kind === "decision",
+    );
+    const records = getRecords();
+    return {
+      total: decisions.length,
+      done: decisions.filter((item) => decisionDone(item, records)).length,
+    };
+  }
+
+  function itemsPreview(record) {
+    const records = getRecords();
+    return `<ul class="record-items-preview">${meetingItemsOf(record)
+      .map((item) => {
+        const decision = item.kind === "decision";
+        const done = decision && decisionDone(item, records);
+        return `<li class="is-${item.kind}${done ? " is-done" : ""}"><span class="record-items-mark" aria-label="${decision ? (done ? "Yapıldı" : "Yapılmadı") : "Not"}">${decision ? (done ? "☑" : "☐") : "•"}</span><span>${escapeHtml(item.text)}</span></li>`;
+      })
+      .join("")}</ul>`;
   }
 
   function clearTimers() {
@@ -193,7 +221,7 @@ export function createRecordNoteUI({
       kind === "history"
         ? record.followUpLog
         : kind === "decision"
-          ? decisionText(record)
+          ? [meetingItemsOf(record), progress(record)]
           : noteText(record),
     ]);
     if (contentKey === nextKey) return;
@@ -210,7 +238,9 @@ export function createRecordNoteUI({
     popup.querySelector(".record-note-heading strong").textContent =
       kind === "history"
         ? `Takip geçmişi · ${record.followUpLog.length}`
-        : headings[kind];
+        : kind === "decision" && progress(record).total
+          ? `${headings[kind]} · ${progress(record).done}/${progress(record).total}`
+          : headings[kind];
     popup
       .querySelector(".record-note-close")
       .setAttribute(
@@ -226,14 +256,13 @@ export function createRecordNoteUI({
       kind === "history"
         ? "Kaydedilen takipler"
         : kind === "decision"
-          ? "Karar metni"
+          ? "Toplantı maddeleri"
           : "Not metni",
     );
     body.tabIndex = kind === "history" ? 0 : -1;
     if (kind === "history") body.innerHTML = historyMarkup(record);
-    else
-      body.textContent =
-        kind === "decision" ? decisionText(record) : noteText(record);
+    else if (kind === "decision") body.innerHTML = itemsPreview(record);
+    else body.textContent = noteText(record);
     body.scrollTop = scroll;
     contentKey = nextKey;
   }

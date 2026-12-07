@@ -5,6 +5,16 @@ import {
   resolveActionSource,
 } from "./action-links.js";
 import { createRecordPanelHandoff } from "./record-panel-handoff.js";
+import {
+  addMeetingItem,
+  decisionDone,
+  liveDuration,
+  editMeetingItem,
+  meetingItemsOf,
+  removeMeetingItem,
+  setMeetingItemKind,
+  toggleMeetingItem,
+} from "./meeting-items.js";
 
 const CLOSED = new Set(["completed", "cancelled", "transferred"]);
 const esc = (value) =>
@@ -19,6 +29,18 @@ const closeIcon =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
 const plusIcon =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const checkIcon =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+const workIcon =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/></svg>';
+const waitIcon =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></svg>';
+const swapIcon =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>';
+const trashIcon =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+const liveIcon =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>';
 
 /** Keep the original decision and the real linked work in one read-only panel. */
 export function createMeetingRecordPanel({
@@ -36,6 +58,9 @@ export function createMeetingRecordPanel({
   renderNote = () => "",
   renderTargetStatus = null,
   renderDateControl = null,
+  onChangeMeeting = null,
+  onItemAction = null,
+  onLive = null,
   onError = () => {},
 } = {}) {
   if (!root || typeof getRecords !== "function")
@@ -54,6 +79,13 @@ export function createMeetingRecordPanel({
   let linking = null;
   const linkDraftIds = { daily: "", waiting: "" };
   const linkErrors = { daily: "", waiting: "" };
+  // The minutes being written: the new item's kind and text, and the item
+  // being edited in place.
+  let itemKind = "decision";
+  let itemDraft = "";
+  let editingItemId = null;
+  let editDraft = "";
+  let liveTimer = null;
   const find = (id) => getRecords().find((record) => record.id === id);
   const handoff = createRecordPanelHandoff({
     document,
@@ -83,6 +115,7 @@ export function createMeetingRecordPanel({
       linkDraftIds[type] = "";
       linkErrors[type] = "";
     }
+    resetItems();
     delete panel.dataset.recordId;
     if (panel.open) panel.close();
     if (restoreFocus) {
@@ -95,6 +128,90 @@ export function createMeetingRecordPanel({
         : controls.find((control) => control.tagName === "BUTTON") ||
           controls[0];
       target?.focus({ preventScroll: true });
+    }
+  }
+
+  function resetItems() {
+    itemKind = "decision";
+    itemDraft = "";
+    editingItemId = null;
+    editDraft = "";
+    owner.clearInterval(liveTimer);
+    liveTimer = null;
+    delete panel.dataset.live;
+  }
+
+  /**
+   * The minutes: decisions with a tick, notes as plain lines. A decision can
+   * become a work or a follow-up; it then shows that record and counts done
+   * once the record closes.
+   */
+  function itemsMarkup(record, records, targets) {
+    const items = meetingItemsOf(record);
+    const open = !CLOSED.has(record.status);
+    const live = typeof record.liveSince === "string";
+    const decisions = items.filter((item) => item.kind === "decision");
+    const done = decisions.filter((item) => decisionDone(item, records)).length;
+    const rows = items
+      .map((item) => {
+        const decision = item.kind === "decision";
+        const ticked = decision && decisionDone(item, records);
+        const target = item.targetId
+          ? targets.find((entry) => entry.id === item.targetId)
+          : null;
+        const lockedTick = ticked && !item.done;
+        const check = decision
+          ? `<button type="button" class="meeting-item-check" role="checkbox" aria-checked="${ticked}" data-action="meeting-item-toggle" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: ${ticked ? "yapıldı" : "yapılmadı"}"${lockedTick ? ' disabled title="Bağlı kayıt kapandığı için yapıldı sayılıyor"' : ""}>${checkIcon}</button>`
+          : `<span class="meeting-item-bullet" aria-hidden="true"></span>`;
+        const text =
+          editingItemId === item.id
+            ? `<textarea id="meeting-item-edit" class="meeting-item-edit" data-item-id="${esc(item.id)}" rows="1" maxlength="2000" aria-label="Maddeyi düzenle">${esc(editDraft)}</textarea>`
+            : `<button type="button" class="meeting-item-text" data-action="meeting-item-edit" data-item-id="${esc(item.id)}" aria-label="${decision ? "Karar" : "Not"}: ${esc(item.text)}. Düzenle">${esc(item.text)}</button>`;
+        const linked = target
+          ? `<button type="button" class="meeting-item-target" data-action="meeting-record-route" data-id="${esc(record.id)}" data-route="${esc(target.type)}" data-target-id="${esc(target.id)}" aria-label="${esc(target.title)}: aç">${target.type === "waiting" ? waitIcon : workIcon}<span>${esc(target.title === item.text ? (target.type === "waiting" ? "Takip" : "Günlük iş") : target.title)}</span><small>${esc(statusLabel(target.type, target.status))}</small></button>`
+          : "";
+        const make =
+          decision &&
+          open &&
+          !target &&
+          !ticked &&
+          typeof onItemAction === "function"
+            ? `<button type="button" class="meeting-item-tool" data-action="meeting-item-work" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: günlük iş yap" data-record-link-tooltip="İş yap">${workIcon}</button><button type="button" class="meeting-item-tool" data-action="meeting-item-followup" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: takip aç" data-record-link-tooltip="Takip aç">${waitIcon}</button>`
+            : "";
+        return `<li class="meeting-item is-${item.kind}${ticked ? " is-done" : ""}" data-item-id="${esc(item.id)}">${check}<div class="meeting-item-main">${text}${linked}</div><div class="meeting-item-tools">${make}<button type="button" class="meeting-item-tool" data-action="meeting-item-kind" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: ${decision ? "nota çevir" : "karara çevir"}" data-record-link-tooltip="${decision ? "Nota çevir" : "Karara çevir"}">${swapIcon}</button><button type="button" class="meeting-item-tool" data-action="meeting-item-delete" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: sil" data-record-link-tooltip="Sil">${trashIcon}</button></div></li>`;
+      })
+      .join("");
+    const form =
+      typeof onChangeMeeting === "function"
+        ? `<form id="meeting-item-form" class="meeting-item-form"><button type="button" class="meeting-item-kind-toggle is-${itemKind}" data-action="meeting-item-draft-kind" aria-label="Madde türü: ${itemKind === "decision" ? "karar" : "not"}. Değiştir" title="Karar ya da not (↑ ↓)">${itemKind === "decision" ? "Karar" : "Not"}</button><input id="meeting-item-input" name="text" type="text" maxlength="2000" autocomplete="off" placeholder="${itemKind === "decision" ? "Karar yaz, Enter ile ekle" : "Not yaz, Enter ile ekle"}" aria-label="${itemKind === "decision" ? "Yeni karar" : "Yeni not"}"><button type="submit" class="btn meeting-item-add">Ekle</button></form>`
+        : "";
+    const count = decisions.length
+      ? `<small aria-label="${done} / ${decisions.length} karar yapıldı">${done}/${decisions.length}</small>`
+      : "";
+    return `<section class="meeting-items${live ? " is-live" : ""}"><div class="meeting-record-section-heading"><h3 tabindex="-1" data-meeting-section-heading="items">Toplantı maddeleri ${count}</h3></div>${items.length ? `<ol class="meeting-item-list">${rows}</ol>` : `<p class="meeting-record-muted meeting-record-empty">Henüz madde yok.</p>`}${form}</section>`;
+  }
+
+  function liveMarkup(record) {
+    if (typeof onLive !== "function") return "";
+    const live = typeof record.liveSince === "string";
+    if (!live && CLOSED.has(record.status)) return "";
+    return live
+      ? `<span class="meeting-live-badge"><span class="meeting-live-dot" aria-hidden="true"></span>Toplantıda · <time class="meeting-live-time" datetime="${esc(record.liveSince)}">${esc(liveDuration(record.liveSince))}</time></span><button type="button" class="btn meeting-live-toggle" data-action="meeting-live" data-live="end">Toplantıyı bitir</button>`
+      : `<button type="button" class="btn meeting-live-toggle" data-action="meeting-live" data-live="start">${liveIcon}<span>Toplantıyı başlat</span></button>`;
+  }
+
+  function syncLiveTimer(record) {
+    const live = typeof record?.liveSince === "string";
+    if (live) panel.dataset.live = "true";
+    else delete panel.dataset.live;
+    if (live && !liveTimer)
+      liveTimer = owner.setInterval(() => {
+        const time = panel.querySelector(".meeting-live-time");
+        if (time) time.textContent = liveDuration(time.dateTime);
+      }, 30000);
+    if (!live && liveTimer) {
+      owner.clearInterval(liveTimer);
+      liveTimer = null;
     }
   }
 
@@ -198,6 +315,8 @@ export function createMeetingRecordPanel({
       linkDraftIds,
       linkErrors,
       linking,
+      itemKind,
+      editingItemId,
     ]);
     if (renderKey === nextKey) return;
     const scrollTop = resetScroll
@@ -210,15 +329,33 @@ export function createMeetingRecordPanel({
       ? active.dataset.targetId || null
       : null;
     const elementId = panel.contains(active) ? active.id : null;
+    const itemId = panel.contains(active)
+      ? active.dataset.itemId || null
+      : null;
+    // Text being typed survives a redraw, with its caret.
+    const typing = panel.contains(active) && active.matches("input, textarea");
+    const caret = typing ? [active.selectionStart, active.selectionEnd] : null;
+    const input = panel.querySelector("#meeting-item-input");
+    if (input) itemDraft = input.value;
+    const edit = panel.querySelector("#meeting-item-edit");
+    if (edit) editDraft = edit.value;
     const bodyFocused = active?.classList?.contains("meeting-record-body");
     const routes = ["daily", "waiting"]
       .map((type) => routeMarkup(record, type, targets, candidates[type]))
       .join("");
     panel.dataset.recordId = record.id;
-    panel.innerHTML = `<div class="modal-header"><div class="meeting-record-heading"><p>Toplantı${record.sourceDate ? ` · <time datetime="${esc(record.sourceDate)}">${esc(formatDate(record.sourceDate))}</time>` : ""}</p><h2 class="meeting-record-title">${esc(record.title)}</h2><div class="meeting-record-summary">${statusMarkup(record)}</div></div><button type="button" class="close-modal" data-action="meeting-record-close" aria-label="Pencereyi kapat">${closeIcon}</button></div><div class="modal-body meeting-record-body" tabindex="0" aria-label="Karar ve bağlantılar"><section class="meeting-record-decision"><h3>Alınan karar</h3><p>${esc(record.decision || "Karar eklenmemiş.")}</p></section>${routes ? `<div class="meeting-record-routes">${routes}</div>` : ""}${String(record.description || "").trim() ? `<section class="meeting-record-note"><h3>Notlar</h3><p>${esc(record.description)}</p></section>` : ""}</div><div class="modal-footer"><button type="button" class="btn" data-action="meeting-record-edit" data-id="${esc(record.id)}">Kaydı düzenle</button><button type="button" class="btn primary" data-action="meeting-record-close">Kapat</button></div>`;
+    panel.innerHTML = `<div class="modal-header"><div class="meeting-record-heading"><p>Toplantı${record.sourceDate ? ` · <time datetime="${esc(record.sourceDate)}">${esc(formatDate(record.sourceDate))}</time>` : ""}</p><h2 class="meeting-record-title">${esc(record.title)}</h2><div class="meeting-record-summary">${statusMarkup(record)}${liveMarkup(record)}</div></div><button type="button" class="close-modal" data-action="meeting-record-close" aria-label="Pencereyi kapat">${closeIcon}</button></div><div class="modal-body meeting-record-body" tabindex="0" aria-label="Maddeler ve bağlantılar">${itemsMarkup(record, records, targets)}${routes ? `<div class="meeting-record-routes">${routes}</div>` : ""}${String(record.description || "").trim() ? `<section class="meeting-record-note"><h3>Notlar</h3><p>${esc(record.description)}</p></section>` : ""}</div><div class="modal-footer"><button type="button" class="btn" data-action="meeting-record-edit" data-id="${esc(record.id)}">Kaydı düzenle</button><button type="button" class="btn primary" data-action="meeting-record-close">Kapat</button></div>`;
     const body = panel.querySelector(".meeting-record-body");
     body.scrollTop = scrollTop;
     renderKey = nextKey;
+    syncLiveTimer(record);
+    const newInput = panel.querySelector("#meeting-item-input");
+    if (newInput) newInput.value = itemDraft;
+    const newEdit = panel.querySelector("#meeting-item-edit");
+    if (newEdit) {
+      newEdit.value = editDraft;
+      fitEdit(newEdit);
+    }
     updateBusyState();
     if (action || elementId) {
       const control =
@@ -227,11 +364,14 @@ export function createMeetingRecordPanel({
           (candidate) =>
             candidate.dataset.action === action &&
             (candidate.dataset.route || null) === route &&
-            (candidate.dataset.targetId || null) === targetId,
+            (candidate.dataset.targetId || null) === targetId &&
+            (candidate.dataset.itemId || null) === itemId,
         );
       (control || panel.querySelector(".close-modal"))?.focus({
         preventScroll: true,
       });
+      if (caret && control?.matches?.("input, textarea"))
+        control.setSelectionRange(...caret);
     } else if (bodyFocused) body.focus({ preventScroll: true });
   }
 
@@ -356,7 +496,235 @@ export function createMeetingRecordPanel({
     updateBusyState();
   }
 
+  function fitEdit(area) {
+    area.style.height = "auto";
+    area.style.height = `${area.scrollHeight}px`;
+  }
+
+  /** Save one change to the open meeting; the panel redraws from the store. */
+  function changeMeeting(change, label) {
+    if (typeof onChangeMeeting !== "function") return false;
+    const record = find(selectedId);
+    if (record?.type !== "meeting") {
+      refresh();
+      return false;
+    }
+    try {
+      return onChangeMeeting(record.id, change, label) === true;
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+      return false;
+    }
+  }
+
+  function addItem() {
+    const input = panel.querySelector("#meeting-item-input");
+    const text = input?.value.trim() || "";
+    if (!text) {
+      input?.focus({ preventScroll: true });
+      return;
+    }
+    const kind = itemKind;
+    itemDraft = "";
+    if (input) input.value = "";
+    const saved = changeMeeting(
+      (record) => addMeetingItem(record, { kind, text }),
+      kind === "decision" ? "Toplantı kararı ekleme" : "Toplantı notu ekleme",
+    );
+    if (!saved) {
+      itemDraft = text;
+      const current = panel.querySelector("#meeting-item-input");
+      if (current) current.value = text;
+    }
+    renderKey = "";
+    refresh();
+    const current = panel.querySelector("#meeting-item-input");
+    current?.focus({ preventScroll: true });
+    // The newest item stays in view above the writing line.
+    if (saved)
+      panel
+        .querySelector(".meeting-item-list > li:last-child")
+        ?.scrollIntoView({ block: "nearest" });
+  }
+
+  function finishEdit({ save = true } = {}) {
+    const id = editingItemId;
+    if (!id) return;
+    const area = panel.querySelector("#meeting-item-edit");
+    const text = (area?.value ?? editDraft).trim();
+    editingItemId = null;
+    editDraft = "";
+    if (save && text)
+      changeMeeting(
+        (record) => editMeetingItem(record, id, text),
+        "Toplantı maddesini düzenleme",
+      );
+    else if (save && !text)
+      changeMeeting(
+        (record) => removeMeetingItem(record, id),
+        "Toplantı maddesini silme",
+      );
+    renderKey = "";
+    refresh();
+    const control = [
+      ...panel.querySelectorAll('[data-action="meeting-item-edit"]'),
+    ].find((element) => element.dataset.itemId === id);
+    (control || panel.querySelector("#meeting-item-input"))?.focus({
+      preventScroll: true,
+    });
+  }
+
+  function onKeydown(event) {
+    const target = event.target;
+    if (target.id === "meeting-item-input") {
+      // Escape first clears what is being written.
+      if (event.key === "Escape" && target.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        target.value = "";
+        itemDraft = "";
+        return;
+      }
+      if (
+        (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+        !event.isComposing
+      ) {
+        event.preventDefault();
+        itemKind = itemKind === "decision" ? "note" : "decision";
+        renderKey = "";
+        refresh();
+      }
+      return;
+    }
+    if (target.id !== "meeting-item-edit") return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      finishEdit({ save: false });
+    } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      finishEdit();
+    }
+  }
+
+  function onInput(event) {
+    if (event.target.id === "meeting-item-edit") {
+      editDraft = event.target.value;
+      fitEdit(event.target);
+    } else if (event.target.id === "meeting-item-input")
+      itemDraft = event.target.value;
+    else onLinkDraft(event);
+  }
+
+  function onFocusOut(event) {
+    if (event.target.id !== "meeting-item-edit" || !editingItemId) return;
+    // Leaving the edited item saves it, unless focus stays on its row.
+    const next = event.relatedTarget;
+    if (next && event.target.closest("li")?.contains(next)) return;
+    owner.setTimeout(() => {
+      if (editingItemId && !panel.querySelector("#meeting-item-edit:focus"))
+        finishEdit();
+    }, 0);
+  }
+
+  function itemControl(control) {
+    const action = control.dataset.action;
+    const id = control.dataset.itemId;
+    if (action === "meeting-item-draft-kind") {
+      itemKind = itemKind === "decision" ? "note" : "decision";
+      renderKey = "";
+      refresh();
+      panel
+        .querySelector("#meeting-item-input")
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "meeting-live") {
+      if (typeof onLive === "function")
+        onLive(selectedId, control.dataset.live === "start");
+      renderKey = "";
+      refresh();
+      const next = panel.querySelector(
+        control.dataset.live === "start"
+          ? "#meeting-item-input"
+          : '[data-action="meeting-live"]',
+      );
+      next?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "meeting-item-edit") {
+      if (editingItemId && editingItemId !== id) finishEdit();
+      const item = meetingItemsOf(find(selectedId)).find(
+        (entry) => entry.id === id,
+      );
+      if (!item) return;
+      editingItemId = id;
+      editDraft = item.text;
+      renderKey = "";
+      refresh();
+      const area = panel.querySelector("#meeting-item-edit");
+      area?.focus({ preventScroll: true });
+      area?.setSelectionRange(area.value.length, area.value.length);
+      return;
+    }
+    if (action === "meeting-item-toggle")
+      changeMeeting(
+        (record) => toggleMeetingItem(record, id),
+        "Toplantı kararını tikleme",
+      );
+    else if (action === "meeting-item-kind")
+      changeMeeting((record) => {
+        const item = meetingItemsOf(record).find((entry) => entry.id === id);
+        return setMeetingItemKind(
+          record,
+          id,
+          item?.kind === "decision" ? "note" : "decision",
+        );
+      }, "Toplantı maddesinin türü");
+    else if (action === "meeting-item-delete") {
+      const ids = meetingItemsOf(find(selectedId)).map((entry) => entry.id);
+      const neighbour = ids[ids.indexOf(id) + 1] || ids[ids.indexOf(id) - 1];
+      if (
+        changeMeeting(
+          (record) => removeMeetingItem(record, id),
+          "Toplantı maddesini silme",
+        )
+      ) {
+        renderKey = "";
+        refresh();
+        (
+          [
+            ...panel.querySelectorAll('[data-action="meeting-item-delete"]'),
+          ].find((element) => element.dataset.itemId === neighbour) ||
+          panel.querySelector("#meeting-item-input")
+        )?.focus({ preventScroll: true });
+        return;
+      }
+    } else if (
+      (action === "meeting-item-work" || action === "meeting-item-followup") &&
+      typeof onItemAction === "function"
+    ) {
+      const record = find(selectedId);
+      handoff.run(control, () =>
+        onItemAction(
+          record.id,
+          id,
+          action === "meeting-item-work" ? "daily" : "waiting",
+        ),
+      );
+      return;
+    }
+    renderKey = "";
+    refresh();
+  }
+
   function onSubmit(event) {
+    if (event.target.matches?.("#meeting-item-form")) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (canActivate()) addItem();
+      return;
+    }
     if (
       !event.target.matches?.(
         "#meeting-link-daily-form, #meeting-link-waiting-form",
@@ -384,6 +752,14 @@ export function createMeetingRecordPanel({
         "meeting-record-edit",
         "meeting-record-route",
         "meeting-record-unlink",
+        "meeting-item-toggle",
+        "meeting-item-edit",
+        "meeting-item-kind",
+        "meeting-item-delete",
+        "meeting-item-work",
+        "meeting-item-followup",
+        "meeting-item-draft-kind",
+        "meeting-live",
       ].includes(action)
     )
       return;
@@ -392,6 +768,10 @@ export function createMeetingRecordPanel({
     if (!canActivate()) return;
     if (action === "meeting-record-close") {
       close();
+      return;
+    }
+    if (action.startsWith("meeting-item-") || action === "meeting-live") {
+      itemControl(control);
       return;
     }
     const record = find(selectedId);
@@ -491,6 +871,7 @@ export function createMeetingRecordPanel({
       linkDraftIds[type] = "";
       linkErrors[type] = "";
     }
+    resetItems();
     delete panel.dataset.recordId;
   }
 
@@ -500,7 +881,9 @@ export function createMeetingRecordPanel({
     destroyed = true;
     panel.removeEventListener("click", onClick);
     panel.removeEventListener("submit", onSubmit);
-    panel.removeEventListener("input", onLinkDraft);
+    panel.removeEventListener("input", onInput);
+    panel.removeEventListener("keydown", onKeydown);
+    panel.removeEventListener("focusout", onFocusOut);
     panel.removeEventListener("change", onLinkDraft);
     panel.removeEventListener("cancel", onCancel);
     panel.removeEventListener("close", onClose);
@@ -511,7 +894,9 @@ export function createMeetingRecordPanel({
 
   panel.addEventListener("click", onClick);
   panel.addEventListener("submit", onSubmit);
-  panel.addEventListener("input", onLinkDraft);
+  panel.addEventListener("input", onInput);
+  panel.addEventListener("keydown", onKeydown);
+  panel.addEventListener("focusout", onFocusOut);
   panel.addEventListener("change", onLinkDraft);
   panel.addEventListener("cancel", onCancel);
   panel.addEventListener("close", onClose);

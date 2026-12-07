@@ -76,6 +76,7 @@ import "./date-today.css";
 import "./row-states.css";
 import "./title-centering.css";
 import "./meeting-row-layout.css";
+import "./meeting-items.css";
 import { createOutcomePrompt } from "./outcome-prompt.js";
 import { windowSizingMode } from "./window-size.js";
 import { trackTriggerToggle } from "./trigger-toggle.js";
@@ -1558,7 +1559,7 @@ export async function startMainApp() {
   function meetingTable(records) {
     return `<div class="table-wrap"><table class="full-table meeting-table"><thead><tr><th>Aksiyon / Karar</th><th class="status-col meeting-source-status-col">Durum</th><th class="meeting-linked-heading">Bağlı iş</th><th class="meeting-linked-heading">Takip</th><th class="row-action-col">İşlem</th></tr></thead><tbody>${records
       .map((record) => {
-        return `<tr class="record-list-row meeting-row" ${recordRow(record)}><td><div class="meeting-title-line"><button type="button" class="task-name meeting-title ${record.status === "completed" ? "completed" : record.status === "cancelled" ? "cancelled" : ""}" data-action="meeting-record-details" aria-haspopup="dialog" aria-controls="meeting-record-panel" data-id="${esc(record.id)}">${esc(record.title)}</button>${recordNotes?.decisionButton(record) || ""}${recordNotes?.button(record) || ""}</div>${record.sourceDate ? `<div class="task-sub meeting-date">Toplantı: ${esc(formatDate(record.sourceDate))}</div>` : ""}</td><td class="status-col meeting-source-status-col">${statusBadge(record)}</td>${meetingLinkedCell(record, "daily")}${meetingLinkedCell(record, "waiting")}<td class="row-action-col"><div class="row-end-actions">${recordEditControl(record)}</div></td></tr>`;
+        return `<tr class="record-list-row meeting-row" ${recordRow(record)}><td><div class="meeting-title-line"><button type="button" class="task-name meeting-title ${record.status === "completed" ? "completed" : record.status === "cancelled" ? "cancelled" : ""}" data-action="meeting-record-details" aria-haspopup="dialog" aria-controls="meeting-record-panel" data-id="${esc(record.id)}">${esc(record.title)}</button>${recordNotes?.decisionButton(record) || ""}${recordNotes?.button(record) || ""}</div>${meetingSubLine(record)}</td><td class="status-col meeting-source-status-col">${statusBadge(record)}</td>${meetingLinkedCell(record, "daily")}${meetingLinkedCell(record, "waiting")}<td class="row-action-col"><div class="row-end-actions">${recordEditControl(record)}</div></td></tr>`;
       })
       .join("")}</tbody></table></div>`;
   }
@@ -2627,6 +2628,7 @@ export async function startMainApp() {
         goalParentId: ["weekly", "monthly"].includes(type) ? parentId : "",
         sourceId,
         forceNewSourceAction: creationOptions.forceNewSourceAction === true,
+        meetingItemId: creationOptions.meetingItemId || "",
         navigateAfterCreate: creationOptions.navigateAfterCreate === true,
         values: {
           ...(source
@@ -2832,11 +2834,26 @@ export async function startMainApp() {
   }
   // From a meeting's panel: open one linked record, or add a new one beside
   // those already linked.
-  function openPanelRoute(id, type, { targetId = "", create = false } = {}) {
+  function openPanelRoute(
+    id,
+    type,
+    { targetId = "", create = false, itemId = "" } = {},
+  ) {
     if (create) {
+      const meeting = state.records.find((record) => record.id === id);
+      const item = itemId
+        ? meetingItemsOf(meeting).find((entry) => entry.id === itemId)
+        : null;
       openEditor(null, "", id, type, {
         keepRecordPanel: true,
         forceNewSourceAction: true,
+        // A work made from a decision is named after it.
+        ...(item
+          ? {
+              meetingItemId: item.id,
+              values: { title: item.text.slice(0, 200), description: "" },
+            }
+          : {}),
       });
       return;
     }
@@ -2852,6 +2869,61 @@ export async function startMainApp() {
       return;
     }
     openLinkedAction(id, type, { keepRecordPanel: true });
+  }
+  // Under a meeting's name: its date, and while it is going on, a mark that
+  // opens it.
+  function meetingSubLine(record) {
+    const live =
+      typeof record.liveSince === "string"
+        ? `<button type="button" class="meeting-live-chip" data-action="meeting-record-details" data-id="${esc(record.id)}" aria-haspopup="dialog" aria-controls="meeting-record-panel" aria-label="${esc(record.title)}: toplantı sürüyor, aç"><span class="meeting-live-dot" aria-hidden="true"></span>Toplantıda</button>`
+        : "";
+    const date = record.sourceDate
+      ? `<span>Toplantı: ${esc(formatDate(record.sourceDate))}</span>`
+      : "";
+    return live || date
+      ? `<div class="task-sub meeting-date">${live}${date}</div>`
+      : "";
+  }
+  /** One saved change to a meeting's minutes, Undo-able on its own. */
+  function changeMeeting(id, change, label) {
+    const record = state.records.find((item) => item.id === id);
+    if (record?.type !== "meeting") {
+      toast("Bu toplantı artık bulunamıyor.", true);
+      return false;
+    }
+    const updated = change(record);
+    if (updated === record) return true;
+    return saveRecords(
+      state.records.map((item) => (item.id === id ? updated : item)),
+      label,
+    );
+  }
+  /**
+   * Meeting mode: one meeting at a time is "in progress" and takes notes and
+   * decisions as they come; starting another ends the previous one.
+   */
+  function setMeetingLive(id, start) {
+    const now = new Date().toISOString();
+    let changed = false;
+    const next = state.records.map((record) => {
+      if (record.type !== "meeting") return record;
+      const live = typeof record.liveSince === "string";
+      if (record.id === id && start && !live) {
+        changed = true;
+        return { ...record, liveSince: now, updatedAt: now };
+      }
+      if (live && (record.id !== id || !start)) {
+        changed = true;
+        const { liveSince, ...rest } = record;
+        return { ...rest, updatedAt: now };
+      }
+      return record;
+    });
+    if (!changed) return true;
+    return saveRecords(
+      next,
+      start ? "Toplantıyı başlatma" : "Toplantıyı bitirme",
+    );
   }
   function restoreMeetingRoute() {
     if (document.querySelector("#editor").open) return;
@@ -3422,6 +3494,7 @@ export async function startMainApp() {
   recordNotes = createRecordNoteUI({
     root: app,
     getRecord: (id) => state.records.find((record) => record.id === id),
+    getRecords: () => state.records,
     // Saves a record's note, or a meeting's decision, as one Undo step.
     onSaveNote: (id, value, expected, field = "description") => {
       const decision = field === "decision";
@@ -3476,8 +3549,15 @@ export async function startMainApp() {
     dialog: document.querySelector("#editor"),
     getRecords: () => state.records,
     today,
-    onSave: (input, context) => {
+    onSave: (input, { meetingItemId = "", ...context }) => {
       const prepared = prepareRecordCreation(state.records, input, context);
+      // A work or follow-up made from a meeting item is remembered on it.
+      if (meetingItemId && !prepared.reused)
+        prepared.records = prepared.records.map((item) =>
+          item.id === context.sourceId
+            ? linkMeetingItem(item, meetingItemId, prepared.record.id)
+            : item,
+        );
       const actionLabel =
         prepared.createdTypes.length > 1
           ? "Yeni kayıt ve takip akışları"
@@ -3725,6 +3805,10 @@ export async function startMainApp() {
       if (saved) toast("Bağlantı kaldırıldı. Geri alınabilir.");
       return saved;
     },
+    onChangeMeeting: changeMeeting,
+    onItemAction: (meetingId, itemId, type) =>
+      openPanelRoute(meetingId, type, { create: true, itemId }),
+    onLive: setMeetingLive,
     onError: (message) => toast(message, true),
   });
   window.addEventListener("pagehide", meetingRecordPanel.destroy, {
@@ -3970,7 +4054,9 @@ export async function startMainApp() {
         choiceFields?.close();
         inlineFields?.close();
         waitingInfo?.close();
-        recordNotes?.edit(id, button, "decision");
+        recordNotes?.close();
+        // The minutes are ticked and written in the meeting's panel.
+        meetingRecordPanel?.open(id, { trigger: button, section: "items" });
         break;
       case "waiting-history":
         closeStatusMenu();

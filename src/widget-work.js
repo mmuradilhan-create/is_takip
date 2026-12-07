@@ -13,6 +13,14 @@ import {
 } from "./note-reminders.js";
 import { createReminderBell } from "./reminder-bell.js";
 import { normalizeNotes } from "./workspace-notes.js";
+import {
+  addMeetingItem,
+  decisionDone,
+  liveMeeting,
+  meetingItemsOf,
+  liveDuration,
+  toggleMeetingItem,
+} from "./meeting-items.js";
 
 const CLOSED = new Set(["completed", "cancelled", "transferred"]);
 const PRIORITY_RANK = { urgent: 0, high: 1, normal: 2, low: 3 };
@@ -127,6 +135,16 @@ export function createWidgetWork({
   const journalPanel = root.querySelector(".wb-journal");
   const journalTitle = root.querySelector(".wb-journal-title");
   const journalList = root.querySelector(".wb-journal-list");
+  const meeting = root.querySelector(".wb-meeting");
+  const meetingTitle = root.querySelector(".wb-meeting-title");
+  const meetingTime = root.querySelector(".wb-meeting-time");
+  const meetingCount = root.querySelector(".wb-meeting-count");
+  const meetingItems = root.querySelector(".wb-meeting-items");
+  const meetingForm = root.querySelector("#wb-meeting-form");
+  const meetingInput = root.querySelector("#wb-meeting-input");
+  const meetingKindButton = root.querySelector('[data-wb="meeting-kind"]');
+  let meetingKind = "decision";
+  let meetingSaving = false;
   const reminderStrip = document.getElementById("widget-reminders");
   const reminderList = document.getElementById("widget-reminder-list");
   let reminderSaving = false;
@@ -633,8 +651,119 @@ export function createWidgetWork({
     return true;
   }
 
+  /**
+   * Meeting mode: while a meeting is going on (started in ODAK), its newest
+   * items show here and new decisions and notes are written straight in.
+   */
+  function renderMeeting() {
+    if (!meeting) return;
+    const live = workspace && !unavailable ? liveMeeting(records) : null;
+    meeting.hidden = !live;
+    if (!live) {
+      setList(meetingItems, "");
+      return;
+    }
+    meeting.dataset.id = live.id;
+    meetingTitle.textContent = live.title;
+    meetingTitle.title = live.title;
+    meetingTime.dateTime = live.liveSince;
+    meetingTime.textContent = liveDuration(live.liveSince);
+    const items = meetingItemsOf(live);
+    const decisions = items.filter((item) => item.kind === "decision");
+    const done = decisions.filter((item) => decisionDone(item, records));
+    meetingCount.textContent = decisions.length
+      ? `${done.length}/${decisions.length}`
+      : "";
+    meetingCount.title = decisions.length
+      ? `${done.length} / ${decisions.length} karar yapıldı`
+      : "";
+    const check =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+    setList(
+      meetingItems,
+      items
+        .slice(-4)
+        .map((item) => {
+          const decision = item.kind === "decision";
+          const ticked = decision && decisionDone(item, records);
+          const mark = decision
+            ? `<button type="button" class="wb-meeting-check" role="checkbox" aria-checked="${ticked}" data-wb="meeting-toggle" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.text)}: ${ticked ? "yapıldı" : "yapılmadı"}"${(ticked && !item.done) || meetingSaving ? " disabled" : ""}>${check}</button>`
+            : '<span class="wb-meeting-bullet" aria-hidden="true"></span>';
+          return `<li class="wb-meeting-item is-${item.kind}${ticked ? " is-done" : ""}">${mark}<span>${escapeHtml(item.text)}</span></li>`;
+        })
+        .join(""),
+    );
+    meetingItems.scrollTop = meetingItems.scrollHeight;
+    meetingKindButton.dataset.kind = meetingKind;
+    meetingKindButton.textContent =
+      meetingKind === "decision" ? "Karar" : "Not";
+    meetingInput.placeholder =
+      meetingKind === "decision"
+        ? "Karar yaz, Enter ile ekle"
+        : "Not yaz, Enter ile ekle";
+    meetingInput.setAttribute(
+      "aria-label",
+      meetingKind === "decision" ? "Yeni karar" : "Yeni not",
+    );
+  }
+
+  /** Save a change to the live meeting the way the main window does. */
+  function changeLiveMeeting(change, label) {
+    if (!workspace || unavailable || meetingSaving) return false;
+    synchronize();
+    const before = workspace.records;
+    const live = liveMeeting(before);
+    if (!live) {
+      onMessage("Toplantı ODAK’ta bitirilmiş.", "error");
+      render();
+      return false;
+    }
+    try {
+      meetingSaving = true;
+      const updated = change(live);
+      if (updated === live) return true;
+      const next = before.map((item) => (item.id === live.id ? updated : item));
+      const linked = syncActionLinks(before, next);
+      workspace.saveRecords(
+        cleanupMeetingContacts(stampWaitingClosures(before, linked)),
+        label,
+      );
+      lastRaw = storage.getItem(storageKey);
+      records = workspace.records;
+      return true;
+    } catch (failure) {
+      synchronize();
+      onMessage(
+        failure?.name === "WorkspaceConflictError"
+          ? "Kayıtlar başka bir pencerede değişti. Güncel toplantı yüklendi; yeniden deneyebilirsin."
+          : failure?.message || "Toplantı maddesi kaydedilemedi.",
+        "error",
+      );
+      return false;
+    } finally {
+      meetingSaving = false;
+      render();
+    }
+  }
+
+  function onMeetingSubmit(event) {
+    event.preventDefault();
+    const text = meetingInput.value.trim();
+    if (!text) return;
+    const kind = meetingKind;
+    if (
+      changeLiveMeeting(
+        (record) => addMeetingItem(record, { kind, text }),
+        kind === "decision" ? "Toplantı kararı ekleme" : "Toplantı notu ekleme",
+      )
+    )
+      meetingInput.value = "";
+    meetingInput.focus({ preventScroll: true });
+  }
+
   function render() {
     if (destroyed) return;
+    renderMeeting();
     renderReminders();
     renderJournal();
     const today = localDate();
@@ -763,6 +892,29 @@ export function createWidgetWork({
     const control = event.target.closest?.("[data-wb]");
     if (!control || !root.contains(control) || control.disabled) return;
     const action = control.dataset.wb;
+    if (action === "meeting-kind") {
+      meetingKind = meetingKind === "decision" ? "note" : "decision";
+      render();
+      meetingInput.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "meeting-toggle") {
+      changeLiveMeeting(
+        (record) => toggleMeetingItem(record, control.dataset.id),
+        "Toplantı kararını tikleme",
+      );
+      [...meetingItems.querySelectorAll('[data-wb="meeting-toggle"]')]
+        .find((item) => item.dataset.id === control.dataset.id)
+        ?.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "meeting-end") {
+      changeLiveMeeting((record) => {
+        const { liveSince: _, ...rest } = record;
+        return { ...rest, updatedAt: new Date().toISOString() };
+      }, "Toplantıyı bitirme");
+      return;
+    }
     if (action === "open" || action === "edit")
       onOpenRecord(control.dataset.id);
     else if (action === "active-detail") {
@@ -839,6 +991,16 @@ export function createWidgetWork({
       render();
       return;
     }
+    if (
+      event.target === meetingInput &&
+      (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+      !event.isComposing
+    ) {
+      event.preventDefault();
+      meetingKind = meetingKind === "decision" ? "note" : "decision";
+      render();
+      return;
+    }
     if (event.target !== note || event.isComposing || event.keyCode === 229)
       return;
     if (finish && event.key === "Escape") {
@@ -872,6 +1034,8 @@ export function createWidgetWork({
     destroyed = true;
     window.clearTimeout(saveTimer);
     root.removeEventListener("click", onClick);
+    meetingForm?.removeEventListener("submit", onMeetingSubmit);
+    window.clearInterval(meetingTimer);
     reminderStrip?.removeEventListener("click", onReminderClick);
     note.removeEventListener("input", onInput);
     note.removeEventListener("blur", onBlur);
@@ -895,6 +1059,11 @@ export function createWidgetWork({
       bellButton.hidden = true;
     }
   root.addEventListener("click", onClick);
+  meetingForm?.addEventListener("submit", onMeetingSubmit);
+  const meetingTimer = window.setInterval(() => {
+    if (meeting && !meeting.hidden && meetingTime.dateTime)
+      meetingTime.textContent = liveDuration(meetingTime.dateTime);
+  }, 30000);
   reminderStrip?.addEventListener("click", onReminderClick);
   note.addEventListener("input", onInput);
   note.addEventListener("blur", onBlur);

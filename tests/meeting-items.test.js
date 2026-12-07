@@ -154,6 +154,17 @@ test("a meeting stays open until its works close and its decisions are done", ()
   );
 });
 
+test("items without a decision text give the text", () => {
+  const record = meeting({
+    meetingItems: [
+      { id: "a", kind: "decision", text: "A", done: true },
+      { id: "n", kind: "note", text: "N" },
+    ],
+  });
+  assert.equal(record.decision, "A");
+  assert.equal(record.meetingItems[0].done, true);
+});
+
 test("a meeting's minutes are dropped when it becomes another type", () => {
   const record = addMeetingItem(meeting(), { text: "Karar", id: "a" });
   const moved = createRecord({ ...record, type: "daily", status: "planned" });

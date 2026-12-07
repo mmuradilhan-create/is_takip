@@ -273,7 +273,10 @@ export function createRecord(input = {}) {
     record.meetingItems = normalizeMeetingItems(input.meetingItems);
     // Decision text edited as text (the form, the decision editor) wins:
     // its lines become the decision items, keeping ticks of unchanged lines.
-    if (decisionTextFromItems(record.meetingItems) !== record.decision) {
+    // Without a decision text the items give it.
+    if (input.decision == null)
+      record.decision = decisionTextFromItems(record.meetingItems);
+    else if (decisionTextFromItems(record.meetingItems) !== record.decision) {
       record.meetingItems = itemsWithDecisionText(record, record.decision);
       record.decision = decisionTextFromItems(record.meetingItems);
     }

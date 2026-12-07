@@ -167,9 +167,9 @@ test("one meeting can create a daily action and an external follow-up only on sa
     expect(currentSource).toEqual(originalSource);
     const beforeReopen = await saved(page);
     await openSource(page, sourceId);
-    await expect(form(page).locator('[name="status"]')).toBeDisabled();
+    await expect(form(page).locator('[name="status"]')).toBeEnabled();
     await expect(form(page).locator("#meeting-derived-status-help")).toHaveText(
-      "Durum bağlı iş ve takipten hesaplanır.",
+      "Bağlı işler kapanıp kararlar tiklenince kendiliğinden kapanır.",
     );
     await expect(form(page).locator('[name="status"] option')).toHaveText([
       "Planlanacak",
@@ -393,9 +393,9 @@ test("daily and waiting actions keep their own context while the meeting closes 
   await openSource(page, "authority");
   await expect(form(page).locator('[name="id"]')).toHaveValue("authority");
   await openCreationExtras(page);
-  await expect(form(page).locator('[name="status"]')).toBeDisabled();
+  await expect(form(page).locator('[name="status"]')).toBeEnabled();
   await expect(form(page).locator("#meeting-derived-status-help")).toHaveText(
-    "Durum bağlı iş ve takipten hesaplanır.",
+    "Bağlı işler kapanıp kararlar tiklenince kendiliğinden kapanır.",
   );
   await expect(form(page).locator('[name="status"] option')).toHaveText([
     "Planlanacak",
@@ -581,7 +581,7 @@ test("legacy contact work stays independent and concurrent drafts allow opposite
   await expect(form(page).locator('[name="status"]')).toHaveValue(
     "in_progress",
   );
-  await expect(form(page).locator('[name="status"]')).toBeDisabled();
+  await expect(form(page).locator('[name="status"]')).toBeEnabled();
   await expect(form(page).locator('[name="status"] option')).toHaveText([
     "Planlanacak",
     "Açık",

@@ -362,9 +362,9 @@ test("linked meetings derive their read-only source status from target lifecycle
   await closePanel();
 
   await row(page, context.id).locator(".record-edit-trigger").click();
-  await expect(form(page).locator('[name="status"]')).toBeDisabled();
+  await expect(form(page).locator('[name="status"]')).toBeEnabled();
   await expect(form(page).locator("#meeting-derived-status-help")).toHaveText(
-    "Durum bağlı iş ve takipten hesaplanır.",
+    "Bağlı işler kapanıp kararlar tiklenince kendiliğinden kapanır.",
   );
   await expectAssignmentChoices(page);
   await expect(form(page).locator('[name="status"]')).toHaveValue(

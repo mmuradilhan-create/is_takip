@@ -2530,15 +2530,22 @@ export async function startMainApp() {
       statusHelp = document.createElement("small");
       statusHelp.id = "meeting-derived-status-help";
       statusHelp.className = "field-help";
-      statusHelp.textContent = "Durum bağlı iş ve takipten hesaplanır.";
+      statusHelp.textContent =
+        "Bağlı işler kapanıp kararlar tiklenince kendiliğinden kapanır.";
       form.elements.status.closest("label").append(statusHelp);
     }
-    statusHelp.hidden = !linkedMeeting;
+    // The rule is told once, in the linked records' box below; the field
+    // carries it for screen readers only.
+    statusHelp.hidden = true;
     if (linkedMeeting) {
-      form.elements.status.value = statusForDisplay(
-        effectiveRecord(existing).status,
-        "meeting",
-      );
+      // It opens on the worked-out status; a choice made here then stands.
+      if (form.dataset.meetingStatusShown !== existing.id) {
+        form.dataset.meetingStatusShown = existing.id;
+        form.elements.status.value = statusForDisplay(
+          effectiveRecord(existing).status,
+          "meeting",
+        );
+      }
       form.elements.status.setAttribute("aria-describedby", statusHelp.id);
     } else form.elements.status.removeAttribute("aria-describedby");
     syncEditorPeriod(form, type, today());
@@ -2742,7 +2749,7 @@ export async function startMainApp() {
     <div class="modal-header"><h2>${record ? "Kaydı düzenle" : "Yeni bir adım ekle"}</h2><button type="button" class="close-modal" data-action="close" aria-label="Pencereyi kapat">${icon("close")}</button></div>
     <div class="modal-body"><input type="hidden" name="id" value="${esc(record?.id || "")}"><div class="form-grid">
       ${origin ? `<p class="daily-source-existing full">${esc(label(TYPES, origin.type))}: ${esc(origin.title)}<br>${type === "waiting" ? "Takip bu kayıttan yönetilir; toplantı kararı korunur." : "Çalışma bu günlük işten yönetilir; kaynak konu korunur."}</p>` : ""}
-      ${record?.type === "meeting" ? `<div class="${routedTarget ? "action-source-context" : "meeting-route-panel"} full"><p>${routedTarget ? "Toplantı, tüm bağlı işler ve takipler kapandığında kapanır." : "Bu aksiyon için bir veya iki takip akışı açabilirsin."}</p>${meetingRouteControls(record)}</div>` : ""}
+      ${record?.type === "meeting" ? `<div class="${routedTarget ? "action-source-context" : "meeting-route-panel"} full"><p>${routedTarget ? "Toplantı, bağlı işler ve takipler kapanıp kararlar tiklenince kendiliğinden kapanır; durumu istersen elle de değiştirebilirsin." : "Bu aksiyon için bir veya iki takip akışı açabilirsin."}</p>${meetingRouteControls(record)}</div>` : ""}
       <label class="field full">Başlık *<input name="title" required maxlength="500" placeholder="Ne yapmak istiyorsun?" value="${esc(values.title || "")}" autofocus></label>
       <label class="field">Liste<select name="type" ${linkedCount || source || routedTarget || linkedOrigin ? "disabled" : ""}>${options(TYPES, type)}</select>${linkedCount || source || routedTarget || linkedOrigin ? `<input type="hidden" name="type" value="${type}">${linkedCount ? '<span class="field-help">Bağlı kayıtlar var; liste türü değiştirilemez.</span>' : ""}` : ""}</label>
       <label class="field">Durum<select name="status" aria-label="Durum">${editorStatusOptions(type, statusForDisplay(values.status || "planned", type), record ? [record.status, values.status] : [])}</select></label>
@@ -5040,12 +5047,54 @@ export async function startMainApp() {
         if (!event.target.elements[key].disabled)
           data[key] = readDateValue(event.target.elements[key]);
       const sourceId = event.target.dataset.followupSource;
-      if (
-        existing?.type === "meeting" &&
-        data.type === "meeting" &&
-        linkedActions(existing.id, state.records).length
-      )
-        delete data.status;
+      // A linked meeting's status can be chosen here too. Left as worked out,
+      // it stays worked out; chosen by hand, it is kept until everything is
+      // done, and closing over open work asks once.
+      let meetingStatusByHand = false;
+      const meetingTargetsNow =
+        existing?.type === "meeting" && data.type === "meeting"
+          ? linkedActions(existing.id, state.records)
+          : [];
+      if (meetingTargetsNow.length) {
+        const worked = statusForDisplay(
+          effectiveRecord(existing).status,
+          "meeting",
+        );
+        if (!data.status || data.status === worked) delete data.status;
+        else {
+          const works = meetingTargetsNow.filter((target) =>
+            active(target),
+          ).length;
+          const decisions = openDecisions(existing, state.records).length;
+          const form = event.target;
+          if (
+            data.status === "completed" &&
+            (works || decisions) &&
+            form.dataset.meetingCloseConfirmed !== "true"
+          ) {
+            const waiting = [
+              works ? `${works} bağlı kayıt açık` : "",
+              decisions ? `${decisions} karar tiklenmedi` : "",
+            ]
+              .filter(Boolean)
+              .join(", ");
+            void confirmAction({
+              root: app,
+              title: "Toplantıyı kapat",
+              message: `Bu toplantıda ${waiting}. Yine de kapatılsın mı?`,
+              confirmLabel: "Kapat",
+              trigger: form.querySelector('[type="submit"]'),
+            }).then((confirmed) => {
+              if (!confirmed || !form.isConnected) return;
+              form.dataset.meetingCloseConfirmed = "true";
+              form.requestSubmit();
+            });
+            return;
+          }
+          delete form.dataset.meetingCloseConfirmed;
+          meetingStatusByHand = true;
+        }
+      }
       const source = state.records.find(
         (r) => r.id === sourceId && ["meeting", "waiting"].includes(r.type),
       );
@@ -5116,6 +5165,7 @@ export async function startMainApp() {
         ? createRecord({
             ...existing,
             ...input,
+            ...(meetingStatusByHand ? { statusByHand: true } : {}),
             updatedAt: new Date().toISOString(),
           })
         : createRecord(input);

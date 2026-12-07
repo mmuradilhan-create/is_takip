@@ -457,13 +457,13 @@ test("linked route closure and reopening derive the meeting summary with one ato
     "status-menu",
   );
   await row(page, "derived-source").locator(".record-edit-trigger").click();
-  await expect(form(page).locator('[name="status"]')).toBeDisabled();
+  await expect(form(page).locator('[name="status"]')).toBeEnabled();
   await expect(form(page).locator('[name="status"]')).toHaveValue(
     "in_progress",
   );
   await expect(
     form(page).locator("#meeting-derived-status-help"),
-  ).toContainText("bağlı iş ve takipten");
+  ).toContainText("kendiliğinden kapanır");
   await page
     .locator("#editor")
     .getByRole("button", { name: "Vazgeç", exact: true })
@@ -1101,7 +1101,7 @@ test("meeting source status, routes and pencil share compact left-aligned column
         );
         await expect(
           form(page).locator('select[name="status"]'),
-        ).toBeDisabled();
+        ).toBeEnabled();
         await expectThreeChoices(form(page).locator('select[name="status"]'));
         await page
           .locator("#editor")

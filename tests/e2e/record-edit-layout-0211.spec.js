@@ -586,11 +586,11 @@ test("routed meetings show their derived status while legacy context and waiting
   const before = await saved(page);
   await open(page, "meeting");
   await openExtras(page);
-  await expect(field(page, "status")).toBeDisabled();
+  await expect(field(page, "status")).toBeEnabled();
   await expect(field(page, "status")).toHaveValue("in_progress");
   await expect(
     form(page).locator("#meeting-derived-status-help"),
-  ).toContainText("bağlı iş ve takipten");
+  ).toContainText("kendiliğinden kapanır");
   await expect(field(page, "status").locator("option")).toHaveText([
     "Planlanacak",
     "Açık",

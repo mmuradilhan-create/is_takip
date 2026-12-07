@@ -311,3 +311,51 @@ test("a meeting starts from its row's symbol, which then ends it", async ({
     page.locator('.meeting-table tr[data-record-row][data-id="m2"] .meeting-row-live'),
   ).toHaveCount(0);
 });
+
+test("the record form sets a linked meeting's status by hand, asking before closing over an open decision", async ({
+  page,
+}) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Toplantı denemesi",
+      status: "in_progress",
+      meetingItems: [{ id: "a", kind: "decision", text: "Karar", done: false }],
+    }),
+    make({
+      id: "w1",
+      type: "daily",
+      title: "Bağlı iş",
+      status: "completed",
+      sourceFields: { __followupSource: { recordId: "m1", type: "meeting" } },
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  const row = page.locator('.meeting-table tr[data-record-row][data-id="m1"]');
+  // Saving without touching the status leaves it worked out.
+  await row.locator(".record-edit-trigger").click();
+  const status = page.locator('#record-form [name="status"]');
+  await expect(status).toBeEnabled();
+  await expect(status).toHaveValue("in_progress");
+  await page.locator('#editor [type="submit"]').click();
+  await expect(page.locator("#editor")).toBeHidden();
+  expect(Object.hasOwn(await stored(page), "statusByHand")).toBe(false);
+  // Closing from the form asks once; Vazgeç keeps the form open.
+  await row.locator(".record-edit-trigger").click();
+  await status.selectOption("completed");
+  await page.locator('#editor [type="submit"]').click();
+  const confirm = page.locator(".app-confirm-dialog");
+  await expect(confirm).toContainText("1 karar tiklenmedi");
+  await confirm.getByRole("button", { name: "Vazgeç", exact: true }).click();
+  await expect(page.locator("#editor")).toBeVisible();
+  expect((await stored(page)).status).toBe("in_progress");
+  await page.locator('#editor [type="submit"]').click();
+  await confirm.getByRole("button", { name: "Kapat", exact: true }).click();
+  await expect(page.locator("#editor")).toBeHidden();
+  const saved = await stored(page);
+  expect(saved.status).toBe("completed");
+  expect(saved.statusByHand).toBe(true);
+});

@@ -223,7 +223,7 @@ export function arrangeRecordEditor(
     field.hidden = !active;
     // A locked type selector can have a live hidden companion. Preserve both.
     if (name !== "type") {
-      const disabled = !active || (linkedMeeting && name === "status");
+      const disabled = !active;
       for (const control of field.querySelectorAll(
         "input, select, textarea, button",
       ))

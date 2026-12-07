@@ -542,10 +542,10 @@ test("meeting creation optionally saves no route, one route or both routes atomi
       types.length ? "in_progress" : "planned",
     );
     if (types.length) {
-      await expect(field(page, "status")).toBeDisabled();
+      await expect(field(page, "status")).toBeEnabled();
       await expect(
         form(page).locator("#meeting-derived-status-help"),
-      ).toContainText("bağlı iş ve takipten");
+      ).toContainText("kendiliğinden kapanır");
       for (const type of types)
         await expect(
           form(page).locator(

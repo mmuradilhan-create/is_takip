@@ -57,6 +57,17 @@ test("a meeting's items are ticked, written, edited, turned into a work and hold
   await input.press("Enter");
   await expect(items.nth(2)).toHaveClass(/is-note/);
   await expect(items.nth(2).getByRole("checkbox")).toHaveCount(0);
+  // Decisions and notes read as two groups under one heading.
+  await expect(
+    panel.locator('[data-meeting-section-heading="items"]'),
+  ).toHaveText("Kararlar ve notlar");
+  await expect(panel.locator(".meeting-item-group-heading")).toHaveText([
+    "Kararlar 0/2",
+    "Notlar 1",
+  ]);
+  await expect(
+    panel.locator('.meeting-item-group[data-kind="note"] .meeting-item'),
+  ).toHaveText(["Fiyatlar konuşuldu"]);
   // Editing in place: Enter saves, Escape leaves it as it was.
   await items.nth(1).locator(".meeting-item-text").click();
   const edit = panel.locator("#meeting-item-edit");
@@ -99,7 +110,7 @@ test("a meeting's items are ticked, written, edited, turned into a work and hold
   await expect.poll(async () => (await stored(page)).status).toBe("completed");
   await expect(items.nth(0).getByRole("checkbox")).toBeDisabled();
   await expect(
-    panel.locator('[data-meeting-section-heading="items"] small'),
+    panel.locator('.meeting-item-group[data-kind="decision"] h4 small'),
   ).toHaveText("2/2");
   // Unticking a decision opens the meeting again.
   await items.nth(1).getByRole("checkbox").click();

@@ -11,9 +11,37 @@
   display: grid;
   gap: 2px;
   min-width: 0;
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   padding: 0;
   list-style: none;
+}
+
+/* Decisions first, then notes, each under its own small heading. */
+.meeting-item-group {
+  min-width: 0;
+  margin-top: 10px;
+}
+
+.meeting-item-group + .meeting-item-group {
+  margin-top: 14px;
+}
+
+.meeting-item-group-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  padding-left: 6px;
+  color: var(--theme-muted, #66765e);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.meeting-item-group-heading small {
+  color: #7b8b73;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
 }
 
 .meeting-item {
@@ -565,4 +593,11 @@
 .meeting-table .meeting-row-live.is-live svg {
   fill: currentColor;
   stroke: none;
+}
+
+.record-items-group {
+  margin: 10px 0 4px;
+  color: #7b8b73;
+  font-size: 10.5px;
+  font-weight: 650;
 }

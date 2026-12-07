@@ -109,7 +109,7 @@ test("meeting rows keep two even lines; the decision symbol previews the items a
   await expect(bubble).toBeVisible();
   await expect(bubble).toHaveAttribute("data-preview-kind", "decision");
   await expect(bubble.locator(".record-note-heading strong")).toHaveText(
-    "Toplantı maddeleri · 0/2",
+    "Kararlar · 0/2",
   );
   await expect(page.locator("#record-note-body li")).toHaveText([
     /^Kelepçe kompleleri/,

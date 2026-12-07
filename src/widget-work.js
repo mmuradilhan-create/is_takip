@@ -686,24 +686,30 @@ export function createWidgetWork({
       : "";
     const check =
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+    const line = (item) => {
+      const decision = item.kind === "decision";
+      const ticked = decision && decisionDone(item, records);
+      const mark = decision
+        ? `<button type="button" class="wb-meeting-check" role="checkbox" aria-checked="${ticked}" data-wb="meeting-toggle" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.text)}: ${ticked ? "yapıldı" : "yapılmadı"}"${(ticked && !item.done) || meetingSaving ? " disabled" : ""}>${check}</button>`
+        : '<span class="wb-meeting-bullet" aria-hidden="true"></span>';
+      const label = escapeHtml(item.text);
+      const body =
+        item.id === meetingEditId
+          ? `<textarea id="wb-meeting-edit" class="wb-meeting-edit" data-wb="meeting-edit-field" data-id="${escapeHtml(item.id)}" rows="1" maxlength="2000" aria-label="Maddeyi düzenle">${escapeHtml(meetingEditDraft)}</textarea>`
+          : `<button type="button" class="wb-meeting-text" data-wb="meeting-edit" data-id="${escapeHtml(item.id)}" title="Düzenle">${label}</button>`;
+      const remove = `<button type="button" class="wb-meeting-delete" data-wb="meeting-delete" data-id="${escapeHtml(item.id)}" aria-label="${label}: sil" title="Sil"${meetingSaving ? " disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+      return `<li class="wb-meeting-item is-${item.kind}${ticked ? " is-done" : ""}">${mark}${body}${remove}</li>`;
+    };
+    // Decisions, then notes, each under a small label; one writing line.
+    const notes = items.filter((item) => item.kind === "note");
+    // The decisions' progress is already in the card's head.
+    const group = (label, list) =>
+      list.length
+        ? `<p class="wb-meeting-group">${label}</p><ol>${list.map(line).join("")}</ol>`
+        : "";
     setList(
       meetingItems,
-      items
-        .map((item) => {
-          const decision = item.kind === "decision";
-          const ticked = decision && decisionDone(item, records);
-          const mark = decision
-            ? `<button type="button" class="wb-meeting-check" role="checkbox" aria-checked="${ticked}" data-wb="meeting-toggle" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.text)}: ${ticked ? "yapıldı" : "yapılmadı"}"${(ticked && !item.done) || meetingSaving ? " disabled" : ""}>${check}</button>`
-            : '<span class="wb-meeting-bullet" aria-hidden="true"></span>';
-          const label = escapeHtml(item.text);
-          const body =
-            item.id === meetingEditId
-              ? `<textarea id="wb-meeting-edit" class="wb-meeting-edit" data-wb="meeting-edit-field" data-id="${escapeHtml(item.id)}" rows="1" maxlength="2000" aria-label="Maddeyi düzenle">${escapeHtml(meetingEditDraft)}</textarea>`
-              : `<button type="button" class="wb-meeting-text" data-wb="meeting-edit" data-id="${escapeHtml(item.id)}" title="Düzenle">${label}</button>`;
-          const remove = `<button type="button" class="wb-meeting-delete" data-wb="meeting-delete" data-id="${escapeHtml(item.id)}" aria-label="${label}: sil" title="Sil"${meetingSaving ? " disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
-          return `<li class="wb-meeting-item is-${item.kind}${ticked ? " is-done" : ""}">${mark}${body}${remove}</li>`;
-        })
-        .join(""),
+      `${group("Kararlar", decisions)}${group("Notlar", notes)}`,
     );
     const edit = meetingItems.querySelector("#wb-meeting-edit");
     if (edit) {

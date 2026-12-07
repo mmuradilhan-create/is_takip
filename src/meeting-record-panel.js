@@ -152,44 +152,47 @@ export function createMeetingRecordPanel({
     const live = typeof record.liveSince === "string";
     const decisions = items.filter((item) => item.kind === "decision");
     const done = decisions.filter((item) => decisionDone(item, records)).length;
-    const rows = items
-      .map((item) => {
-        const decision = item.kind === "decision";
-        const ticked = decision && decisionDone(item, records);
-        const target = item.targetId
-          ? targets.find((entry) => entry.id === item.targetId)
-          : null;
-        const lockedTick = ticked && !item.done;
-        const check = decision
-          ? `<button type="button" class="meeting-item-check" role="checkbox" aria-checked="${ticked}" data-action="meeting-item-toggle" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: ${ticked ? "yapıldı" : "yapılmadı"}"${lockedTick ? ' disabled title="Bağlı kayıt kapandığı için yapıldı sayılıyor"' : ""}>${checkIcon}</button>`
-          : `<span class="meeting-item-bullet" aria-hidden="true"></span>`;
-        const text =
-          editingItemId === item.id
-            ? `<textarea id="meeting-item-edit" class="meeting-item-edit" data-item-id="${esc(item.id)}" rows="1" maxlength="2000" aria-label="Maddeyi düzenle">${esc(editDraft)}</textarea>`
-            : `<button type="button" class="meeting-item-text" data-action="meeting-item-edit" data-item-id="${esc(item.id)}" aria-label="${decision ? "Karar" : "Not"}: ${esc(item.text)}. Düzenle">${esc(item.text)}</button>`;
-        const linked = target
-          ? `<button type="button" class="meeting-item-target" data-action="meeting-record-route" data-id="${esc(record.id)}" data-route="${esc(target.type)}" data-target-id="${esc(target.id)}" aria-label="${esc(target.title)}: aç">${target.type === "waiting" ? waitIcon : workIcon}<span>${esc(target.title === item.text ? (target.type === "waiting" ? "Takip" : "Günlük iş") : target.title)}</span><small>${esc(statusLabel(target.type, target.status))}</small></button>`
+    const row = (item) => {
+      const decision = item.kind === "decision";
+      const ticked = decision && decisionDone(item, records);
+      const target = item.targetId
+        ? targets.find((entry) => entry.id === item.targetId)
+        : null;
+      const lockedTick = ticked && !item.done;
+      const check = decision
+        ? `<button type="button" class="meeting-item-check" role="checkbox" aria-checked="${ticked}" data-action="meeting-item-toggle" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: ${ticked ? "yapıldı" : "yapılmadı"}"${lockedTick ? ' disabled title="Bağlı kayıt kapandığı için yapıldı sayılıyor"' : ""}>${checkIcon}</button>`
+        : `<span class="meeting-item-bullet" aria-hidden="true"></span>`;
+      const text =
+        editingItemId === item.id
+          ? `<textarea id="meeting-item-edit" class="meeting-item-edit" data-item-id="${esc(item.id)}" rows="1" maxlength="2000" aria-label="Maddeyi düzenle">${esc(editDraft)}</textarea>`
+          : `<button type="button" class="meeting-item-text" data-action="meeting-item-edit" data-item-id="${esc(item.id)}" aria-label="${decision ? "Karar" : "Not"}: ${esc(item.text)}. Düzenle">${esc(item.text)}</button>`;
+      const linked = target
+        ? `<button type="button" class="meeting-item-target" data-action="meeting-record-route" data-id="${esc(record.id)}" data-route="${esc(target.type)}" data-target-id="${esc(target.id)}" aria-label="${esc(target.title)}: aç">${target.type === "waiting" ? waitIcon : workIcon}<span>${esc(target.title === item.text ? (target.type === "waiting" ? "Takip" : "Günlük iş") : target.title)}</span><small>${esc(statusLabel(target.type, target.status))}</small></button>`
+        : "";
+      const make =
+        decision &&
+        open &&
+        !target &&
+        !ticked &&
+        typeof onItemAction === "function"
+          ? `<button type="button" class="meeting-item-tool" data-action="meeting-item-work" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: günlük iş yap" data-record-link-tooltip="İş yap">${workIcon}</button><button type="button" class="meeting-item-tool" data-action="meeting-item-followup" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: takip aç" data-record-link-tooltip="Takip aç">${waitIcon}</button>`
           : "";
-        const make =
-          decision &&
-          open &&
-          !target &&
-          !ticked &&
-          typeof onItemAction === "function"
-            ? `<button type="button" class="meeting-item-tool" data-action="meeting-item-work" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: günlük iş yap" data-record-link-tooltip="İş yap">${workIcon}</button><button type="button" class="meeting-item-tool" data-action="meeting-item-followup" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: takip aç" data-record-link-tooltip="Takip aç">${waitIcon}</button>`
-            : "";
-        return `<li class="meeting-item is-${item.kind}${ticked ? " is-done" : ""}" data-item-id="${esc(item.id)}">${check}<div class="meeting-item-main">${text}${linked}</div><div class="meeting-item-tools">${make}<button type="button" class="meeting-item-tool" data-action="meeting-item-kind" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: ${decision ? "nota çevir" : "karara çevir"}" data-record-link-tooltip="${decision ? "Nota çevir" : "Karara çevir"}">${swapIcon}</button><button type="button" class="meeting-item-tool" data-action="meeting-item-delete" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: sil" data-record-link-tooltip="Sil">${trashIcon}</button></div></li>`;
-      })
-      .join("");
+      return `<li class="meeting-item is-${item.kind}${ticked ? " is-done" : ""}" data-item-id="${esc(item.id)}">${check}<div class="meeting-item-main">${text}${linked}</div><div class="meeting-item-tools">${make}<button type="button" class="meeting-item-tool" data-action="meeting-item-kind" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: ${decision ? "nota çevir" : "karara çevir"}" data-record-link-tooltip="${decision ? "Nota çevir" : "Karara çevir"}">${swapIcon}</button><button type="button" class="meeting-item-tool" data-action="meeting-item-delete" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: sil" data-record-link-tooltip="Sil">${trashIcon}</button></div></li>`;
+    };
+    // Decisions and notes are written on one line but read as two groups.
+    const notes = items.filter((item) => item.kind === "note");
+    const group = (kind, list, count) =>
+      list.length
+        ? `<div class="meeting-item-group" data-kind="${kind}"><h4 class="meeting-item-group-heading">${kind === "decision" ? "Kararlar" : "Notlar"} ${count}</h4><ol class="meeting-item-list">${list.map(row).join("")}</ol></div>`
+        : "";
     // A closed meeting keeps its items; new ones are written while it is open.
     const form =
       typeof onChangeMeeting === "function" && open
         ? `<form id="meeting-item-form" class="meeting-item-form"><button type="button" class="meeting-item-kind-toggle is-${itemKind}" data-action="meeting-item-draft-kind" aria-label="Madde türü: ${itemKind === "decision" ? "karar" : "not"}. Değiştir" title="Karar ya da not (↑ ↓)">${itemKind === "decision" ? "Karar" : "Not"}</button><input id="meeting-item-input" name="text" type="text" maxlength="2000" autocomplete="off" placeholder="${itemKind === "decision" ? "Karar yaz, Enter ile ekle" : "Not yaz, Enter ile ekle"}" aria-label="${itemKind === "decision" ? "Yeni karar" : "Yeni not"}"><button type="submit" class="btn meeting-item-add">Ekle</button></form>`
         : "";
-    const count = decisions.length
-      ? `<small aria-label="${done} / ${decisions.length} karar yapıldı">${done}/${decisions.length}</small>`
-      : "";
-    return `<section class="meeting-items${live ? " is-live" : ""}"><div class="meeting-record-section-heading"><h3 tabindex="-1" data-meeting-section-heading="items">Toplantı maddeleri ${count}</h3></div>${items.length ? `<ol class="meeting-item-list">${rows}</ol>` : `<p class="meeting-record-muted meeting-record-empty">Henüz madde yok.</p>`}${form}</section>`;
+    const decisionCount = `<small aria-label="${done} / ${decisions.length} karar yapıldı">${done}/${decisions.length}</small>`;
+    const noteCount = `<small aria-label="${notes.length} not">${notes.length}</small>`;
+    return `<section class="meeting-items${live ? " is-live" : ""}"><div class="meeting-record-section-heading"><h3 tabindex="-1" data-meeting-section-heading="items">Kararlar ve notlar</h3></div>${items.length ? `${group("decision", decisions, decisionCount)}${group("note", notes, noteCount)}` : `<p class="meeting-record-muted meeting-record-empty">Henüz karar veya not yok.</p>`}${form}</section>`;
   }
 
   function liveMarkup(record) {
@@ -541,10 +544,12 @@ export function createMeetingRecordPanel({
     refresh();
     const current = panel.querySelector("#meeting-item-input");
     current?.focus({ preventScroll: true });
-    // The newest item stays in view above the writing line.
+    // The newest item stays in view in its own group.
     if (saved)
       panel
-        .querySelector(".meeting-item-list > li:last-child")
+        .querySelector(
+          `.meeting-item-group[data-kind="${kind}"] .meeting-item-list > li:last-child`,
+        )
         ?.scrollIntoView({ block: "nearest" });
   }
 

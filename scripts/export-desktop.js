@@ -816,7 +816,8 @@ gecikmis kirmizi).
 
 TOPLANTI DURUMU VE SATIRDAN BASLATMA (1.16.2)
 
-Bagli kayitli toplantinin durumu da elle degisir. Tiklenmemis karar veya acik
+Bagli kayitli toplantinin durumu da elle degisir; kayit formundaki Durum
+alani da acik ve ayni kurala uyar (1.16.3). Tiklenmemis karar veya acik
 bagli kayit varken kapatmak bir kez sorar. Elle secilen durum her sey bitene
 kadar korunur; her sey bitince toplanti yine kendiliginden kapanir. Toplanti
 satirinda kalemin yanindaki (o) simgesi toplantiyi baslatir ve paneli yazmaya

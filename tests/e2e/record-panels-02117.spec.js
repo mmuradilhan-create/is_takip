@@ -207,11 +207,8 @@ async function expectPanel(page, type, id) {
     const open = targets.length
       ? targets.some((item) => !closed.has(item.status))
       : !closed.has(meeting.status);
-    const emptyRoutes = open
-      ? ["daily", "waiting"].filter(
-          (route) => !targets.some((item) => item.type === route),
-        )
-      : [];
+    // An open meeting offers linking on every route, linked or not.
+    const emptyRoutes = open ? ["daily", "waiting"] : [];
     await expect(detail.locator("form")).toHaveCount(emptyRoutes.length);
     for (const route of ["daily", "waiting"]) {
       const attach = detail.locator(`#meeting-link-${route}-form`);
@@ -453,9 +450,7 @@ test("detail routes use the real linked work and follow-up, preserve waiting con
   await expect(meeting.locator('[data-meeting-route="waiting"]')).toContainText(
     "Toplantının gerçek dış takibi",
   );
-  await meeting
-    .locator('[data-action="meeting-record-route"][data-route="daily"]')
-    .click();
+  await meeting.locator('.meeting-record-open[data-route="daily"]').click();
   await expect(form(page).locator('[name="id"]')).toHaveValue(
     "panel-daily-meeting",
   );
@@ -463,9 +458,7 @@ test("detail routes use the real linked work and follow-up, preserve waiting con
   expect(await pageContext(page)).toEqual(origin);
   await closeEditor(page);
   await expectPanel(page, "meeting", "panel-meeting");
-  await meeting
-    .locator('[data-action="meeting-record-route"][data-route="waiting"]')
-    .click();
+  await meeting.locator('.meeting-record-open[data-route="waiting"]').click();
   await expectPanel(page, "waiting", "panel-meeting-followup");
   await expect(meeting).not.toBeVisible();
   expect(await pageContext(page)).toEqual(origin);

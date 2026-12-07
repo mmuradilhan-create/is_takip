@@ -3670,6 +3670,18 @@ export async function startMainApp() {
     formatDate,
     renderStatus: (record) =>
       record.type === "meeting" ? statusBadge(record) : statusSummary(record),
+    // Linked rows work like a goal's daily works and a topic's steps.
+    renderComplete: completionControl,
+    renderWork: workControl,
+    renderJournal: (record) => journalControl(record),
+    renderNote: (record) => recordNotes?.button(record) || "",
+    renderTargetStatus: (record) => statusBadge(record),
+    renderDateControl: (record) =>
+      active(record)
+        ? record.type === "waiting"
+          ? inlineFields?.followUpDateControl(record) || ""
+          : lifecycleDateControl(record)
+        : "",
     onEdit: (id) => openEditor(id, "", "", "daily", { keepRecordPanel: true }),
     onRoute: openPanelRoute,
     onLinkAction: (meetingId, targetId, type) => {

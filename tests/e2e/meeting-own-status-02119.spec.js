@@ -389,7 +389,8 @@ test("linked route closure and reopening derive the meeting summary with one ato
       "aria-label",
       "1 kayıt",
     );
-    await expect(section.locator(".meeting-record-create")).toHaveCount(0);
+    // An open meeting can always take another one.
+    await expect(section.locator(".meeting-record-create")).toHaveCount(1);
     const linked = section.locator(
       ".meeting-record-linked-list > .meeting-record-linked-row",
     );
@@ -397,20 +398,20 @@ test("linked route closure and reopening derive the meeting summary with one ato
     await expect(linked.locator(".meeting-record-linked-title")).toHaveText(
       target.title,
     );
-    await expect(linked.locator(".meeting-record-route-facts")).toContainText(
-      status,
-    );
-    await expect(linked.locator("time")).toHaveAttribute(
-      "datetime",
-      "2026-11-12",
-    );
+    // Rows read like a goal's daily works: status and the editable date.
+    await expect(linked.locator(".goal-child-meta")).toContainText(status);
+    await expect(linked.locator(".goal-child-meta")).toContainText("12 Kas");
     const open = linked.locator(
       `.meeting-record-open[data-action="meeting-record-route"][data-route="${type}"]`,
     );
+    // The linked record's name opens it; the add button offers another.
     await expect(
       section.locator('[data-action="meeting-record-route"]'),
-    ).toHaveCount(1);
-    await expect(open).toHaveText(caption);
+    ).toHaveCount(2);
+    await expect(open).toHaveText(target.title);
+    await expect(open).toHaveAccessibleName(
+      `${target.title}: ${caption.toLocaleLowerCase("tr-TR")}`,
+    );
   }
   expect(await saved(page)).toBe(before);
   const openDaily = panel(page).locator(
@@ -608,8 +609,9 @@ test("existing daily work and waiting topics attach to their meeting with exact 
     await link.getByRole("button", { name: "Bağla", exact: true }).click();
     const section = panel(page).locator(`[data-meeting-route="${type}"]`);
     await expect(section.locator("h3 small")).toHaveText("1");
+    // Adding or linking more stays available beside the linked record.
     await expect(section.locator("form, .meeting-record-create")).toHaveCount(
-      0,
+      2,
     );
     const open = section.locator(".meeting-record-open");
     await expect(open).toBeFocused();
@@ -731,7 +733,13 @@ test("meeting attach filters owned and closed records, retains failed selections
     .locator("#meeting-link-daily-form")
     .getByRole("button", { name: "Bağla", exact: true })
     .click();
-  await expect(panel(page).locator("#meeting-link-daily-form")).toHaveCount(0);
+  // The work is linked; the form stays for more and its choice is cleared.
+  await expect(
+    panel(page).locator(
+      '[data-meeting-route="daily"] .meeting-record-open[data-target-id="link-job"]',
+    ),
+  ).toHaveCount(1);
+  await expect(daily).toHaveValue("");
   expect((await store(page)).odak.history).toHaveLength(1);
 
   await waiting.selectOption("link-reply");

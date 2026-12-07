@@ -30,6 +30,12 @@ export function createMeetingRecordPanel({
   onRoute = () => {},
   onLinkAction = null,
   onUnlinkAction = null,
+  renderComplete = () => "",
+  renderWork = () => "",
+  renderJournal = () => "",
+  renderNote = () => "",
+  renderTargetStatus = null,
+  renderDateControl = null,
   onError = () => {},
 } = {}) {
   if (!root || typeof getRecords !== "function")
@@ -108,23 +114,40 @@ export function createMeetingRecordPanel({
     if (!linked.length && !open) return "";
     const daily = type === "daily";
     const openLabel = daily ? "İşi aç" : "Takibi aç";
-    const createLabel = daily ? "Yeni iş ekle" : "Yeni takip ekle";
+    const createLabel = daily ? "Yeni adım ekle" : "Yeni takip ekle";
     const caption = daily ? "Mevcut günlük işi bağla" : "Mevcut takibi bağla";
     const attach =
       open && typeof onLinkAction === "function"
         ? `<form id="meeting-link-${type}-form" class="goal-link-child-form" data-id="${esc(record.id)}" data-route="${type}"><label for="meeting-link-${type}">${caption}</label><div class="goal-link-child-controls"><select id="meeting-link-${type}" name="childId" data-route="${type}" aria-label="${caption}"${candidates.length ? "" : " disabled"}><option value="">${candidates.length ? "Kayıt seç" : daily ? "Uygun günlük iş yok" : "Uygun takip yok"}</option>${candidates.map((child) => `<option value="${esc(child.id)}"${child.id === linkDraftIds[type] ? " selected" : ""}>${esc(child.title)}</option>`).join("")}</select><button type="submit" class="btn"${linkDraftIds[type] ? "" : " disabled"}>Bağla</button></div><p id="meeting-link-${type}-error" class="meeting-record-link-error" role="alert"${linkErrors[type] ? "" : " hidden"}>${esc(linkErrors[type])}</p></form>`
         : "";
+    // Each linked record is a row like a goal's daily works: tick, name that
+    // opens it, status and date, and on the right unlink and (works) start.
+    const unlinkIcon =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 15-1 1a4 4 0 0 1-6-6l3-3a4 4 0 0 1 6 0m2 2 1-1a4 4 0 0 1 6 6l-3 3a4 4 0 0 1-6 0M3 21 21 3"/></svg>';
     const rows = linked
       .map((target) => {
-        const date = daily ? target.dueDate : target.nextFollowUpDate;
+        const dateValue = daily ? target.dueDate : target.nextFollowUpDate;
+        const date =
+          (typeof renderDateControl === "function" &&
+            renderDateControl(target)) ||
+          (dateValue
+            ? `<span class="meeting-record-child-date">${daily ? "Teslim" : "Sonraki takip"}: <time datetime="${esc(dateValue)}">${esc(formatDate(dateValue))}</time></span>`
+            : "");
+        const titleClass = ["completed", "cancelled"].includes(target.status)
+          ? ` ${target.status}`
+          : "";
+        const status =
+          typeof renderTargetStatus === "function"
+            ? renderTargetStatus(target)
+            : statusMarkup(target);
         const unlink =
           typeof onUnlinkAction === "function"
-            ? `<button type="button" class="text-btn meeting-record-unlink" data-action="meeting-record-unlink" data-id="${esc(record.id)}" data-route="${type}" data-target-id="${esc(target.id)}" aria-label="${esc(target.title)}: bağlantıyı kaldır">Kaldır</button>`
+            ? `<button type="button" class="goal-child-unlink meeting-record-unlink" data-action="meeting-record-unlink" data-id="${esc(record.id)}" data-route="${type}" data-target-id="${esc(target.id)}" aria-label="${esc(target.title)}: toplantı bağını kaldır" data-record-link-tooltip="Toplantı bağını kaldır">${unlinkIcon}</button>`
             : "";
-        return `<li class="meeting-record-linked-row" data-target-id="${esc(target.id)}"><div class="meeting-record-linked-copy"><p class="meeting-record-linked-title">${esc(target.title)}</p><div class="meeting-record-route-facts">${statusMarkup(target)}${date ? `<span>${daily ? "Teslim" : "Sonraki takip"}: <time datetime="${esc(date)}">${esc(formatDate(date))}</time></span>` : ""}</div></div><div class="meeting-record-linked-actions"><button type="button" class="text-btn meeting-record-open" data-action="meeting-record-route" data-id="${esc(record.id)}" data-route="${type}" data-target-id="${esc(target.id)}" aria-label="${esc(target.title)}: ${openLabel.toLocaleLowerCase("tr-TR")}">${openLabel}</button>${unlink}</div></li>`;
+        return `<li class="goal-child-row meeting-record-linked-row" data-id="${esc(target.id)}" data-target-id="${esc(target.id)}"><span class="waiting-record-child-complete">${renderComplete(target)}</span><div class="goal-child-main"><div class="goal-child-title-line"><button type="button" class="goal-child-title meeting-record-open meeting-record-linked-title${titleClass}" data-action="meeting-record-route" data-id="${esc(record.id)}" data-route="${type}" data-target-id="${esc(target.id)}" aria-label="${esc(target.title)}: ${openLabel.toLocaleLowerCase("tr-TR")}">${esc(target.title)}</button>${renderNote(target)}</div><div class="goal-child-meta">${status}${date}${daily ? renderJournal(target) : ""}</div></div><div class="goal-child-action goal-child-actions">${unlink}${daily ? renderWork(target) : ""}</div></li>`;
       })
       .join("");
-    return `<section class="meeting-record-route" data-meeting-route="${type}"><div class="meeting-record-section-heading"><h3 tabindex="-1" data-meeting-section-heading="${type}">${daily ? "Bağlı günlük işler" : "Bağlı takipler"} <small aria-label="${linked.length} kayıt">${linked.length}</small></h3>${open ? `<button type="button" class="text-btn meeting-record-create" data-action="meeting-record-route" data-id="${esc(record.id)}" data-route="${type}">${plusIcon}<span>${createLabel}</span></button>` : ""}</div>${linked.length ? `<ul class="meeting-record-linked-list">${rows}</ul>` : `<p class="meeting-record-muted meeting-record-empty">${daily ? "Henüz bağlı günlük iş yok." : "Henüz bağlı takip yok."}</p>`}${attach}</section>`;
+    return `<section class="meeting-record-route" data-meeting-route="${type}"><div class="meeting-record-section-heading"><h3 tabindex="-1" data-meeting-section-heading="${type}">${daily ? "Bağlı günlük işler" : "Bağlı takipler"} <small aria-label="${linked.length} kayıt">${linked.length}</small></h3>${open ? `<button type="button" class="text-btn meeting-record-create" data-action="meeting-record-route" data-id="${esc(record.id)}" data-route="${type}">${plusIcon}<span>${createLabel}</span></button>` : ""}</div>${linked.length ? `<ul class="goal-child-list meeting-record-linked-list">${rows}</ul>` : `<p class="meeting-record-muted meeting-record-empty">${daily ? "Henüz bağlı günlük iş yok." : "Henüz bağlı takip yok."}</p>`}${attach}</section>`;
   }
 
   function updateBusyState() {

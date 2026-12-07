@@ -1722,7 +1722,7 @@ test("PC widget handles blocked popups, shows dated daily and planning work with
   // 1.2.0: the work note is the widget's only editable field.
   await expect(
     widget.locator(
-      "input, textarea:not(#widget-work-note), select, .status-trigger, .work-start",
+      "input:not(#wb-meeting-input), textarea:not(#widget-work-note), select, .status-trigger, .work-start",
     ),
   ).toHaveCount(0);
   await expect(widget.locator("textarea")).toHaveCount(1);

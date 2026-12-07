@@ -181,8 +181,9 @@ export function createMeetingRecordPanel({
         return `<li class="meeting-item is-${item.kind}${ticked ? " is-done" : ""}" data-item-id="${esc(item.id)}">${check}<div class="meeting-item-main">${text}${linked}</div><div class="meeting-item-tools">${make}<button type="button" class="meeting-item-tool" data-action="meeting-item-kind" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: ${decision ? "nota çevir" : "karara çevir"}" data-record-link-tooltip="${decision ? "Nota çevir" : "Karara çevir"}">${swapIcon}</button><button type="button" class="meeting-item-tool" data-action="meeting-item-delete" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: sil" data-record-link-tooltip="Sil">${trashIcon}</button></div></li>`;
       })
       .join("");
+    // A closed meeting keeps its items; new ones are written while it is open.
     const form =
-      typeof onChangeMeeting === "function"
+      typeof onChangeMeeting === "function" && open
         ? `<form id="meeting-item-form" class="meeting-item-form"><button type="button" class="meeting-item-kind-toggle is-${itemKind}" data-action="meeting-item-draft-kind" aria-label="Madde türü: ${itemKind === "decision" ? "karar" : "not"}. Değiştir" title="Karar ya da not (↑ ↓)">${itemKind === "decision" ? "Karar" : "Not"}</button><input id="meeting-item-input" name="text" type="text" maxlength="2000" autocomplete="off" placeholder="${itemKind === "decision" ? "Karar yaz, Enter ile ekle" : "Not yaz, Enter ile ekle"}" aria-label="${itemKind === "decision" ? "Yeni karar" : "Yeni not"}"><button type="submit" class="btn meeting-item-add">Ekle</button></form>`
         : "";
     const count = decisions.length

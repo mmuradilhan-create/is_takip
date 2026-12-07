@@ -814,6 +814,32 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+TOPLANTI MADDELERI VE TOPLANTI MODU (1.16.0)
+
+Bir toplantiya birden cok gunluk is ve takip baglanabilir. Listede tek bagli
+kayit durum kutusuyla, birden coklari "3 is · 1 acik" kutusuyla gorunur;
+kutu paneli o bolumde acar. Panelde her bagli kayit hedeflerdeki gibi bir
+satirdir: tamamlama, ad, durum, tarih, baglantiyi kaldirma ve (islerde) baslat.
+
+Toplanti kararlari ve notlari madde maddedir. Panelin Toplanti maddeleri
+bolumunde kararlar tiklenir, notlar duz satirdir. Alttaki satira yazip Enter
+ile eklenir; Karar/Not dugmesi veya yukari-asagi ok turu degistirir. Maddeye
+tiklamak yerinde duzenler (Enter kaydeder, Escape vazgecer). Madde uzerindeki
+dugmeler: Is yap, Takip ac, nota/karara cevir, sil. Kararlardan acilan is
+maddenin altinda gorunur; is kapaninca karar yapildi sayilir. Her degisiklik
+tek Geri al adimidir.
+
+Bagli kayitlari olan toplanti, kayitlar kapandiginda ve butun kararlar
+yapildiginda kapanir. Bagli kaydi olmayan toplanti tiklenmemis karar varken
+elle kapatilamaz. Listede karar simgesi "2/5" gibi ilerlemeyi gosterir;
+uzerine gelince maddeler ☐/☑ ile gorunur, tiklayinca panel maddelerde acilir.
+
+Toplantiyi baslat ile toplanti modu acilir: panel genisler, yazma satiri altta
+sabit kalir, listede ve panelde "Toplantida" isareti ve sure gorunur. Ayni anda
+tek toplanti suruyor olabilir; digerini baslatmak oncekini bitirir. Toplanti
+surerken widget'ta ustte bir kart acilir: son maddeler, karar tikleme, yeni
+karar veya not yazma ve Bitir.
+
 TAKIP GECMISINDE SILME (1.15.4)
 
 Takip gecmisindeki her kaydin yaninda Duzenle ve Sil vardir. Silmeden once
@@ -825,10 +851,9 @@ TOPLANTI SATIRLARI VE KARAR SIMGESI (1.15.2)
 Her toplanti satiri iki cizgidir: ustte baslik, durum ve bagli isin/takibin
 durum kutulari ayni hizada; altta toplanti tarihi, is teslimi ve sonraki takip.
 Durum kutusunun yanindaki kare -> dugmesi isi veya takibi dogrudan acar.
-Uzun basliklar diger listelerdeki gibi alt satira gecer (1.15.3). Basligin yanindaki karar simgesi not simgesi gibi
-calisir: uzerine gelince karar gorunur, tiklayinca Karari duzenle penceresi
-acilir (Enter kaydeder, Shift+Enter alt satir, tek Geri al adimi). Karari
-olmayan toplantida simge soluktur, tiklayinca Karar ekle acilir. Basliga
+Uzun basliklar diger listelerdeki gibi alt satira gecer (1.15.3). Basligin
+yanindaki karar simgesi maddeleri gosterir ve paneli acar (1.16.0). Maddesi
+olmayan toplantida simge soluktur, tiklayinca madde yazilir. Basliga
 tiklamak sagdaki ayrinti panelini acar; bagli kayitlari acmak ve baglamak
 oradadir.
 

@@ -170,7 +170,7 @@ async function expectPanel(page, type, id) {
   const allowedForms =
     type === "waiting"
       ? "#waiting-link-daily-form"
-      : "#meeting-link-daily-form,#meeting-link-waiting-form";
+      : "#meeting-link-daily-form,#meeting-link-waiting-form,#meeting-item-form";
   expect(
     await controls.evaluateAll(
       (elements, selector) =>
@@ -180,7 +180,9 @@ async function expectPanel(page, type, id) {
       allowedForms,
     ),
   ).toEqual([]);
-  await expect(detail.locator("input,textarea")).toHaveCount(0);
+  await expect(
+    detail.locator("input:not(#meeting-item-input),textarea"),
+  ).toHaveCount(0);
   if (type === "waiting") {
     await expect(
       detail.locator('#waiting-link-daily-form select[name="childId"]'),
@@ -209,7 +211,9 @@ async function expectPanel(page, type, id) {
       : !closed.has(meeting.status);
     // An open meeting offers linking on every route, linked or not.
     const emptyRoutes = open ? ["daily", "waiting"] : [];
-    await expect(detail.locator("form")).toHaveCount(emptyRoutes.length);
+    await expect(detail.locator("form:not(#meeting-item-form)")).toHaveCount(
+      emptyRoutes.length,
+    );
     for (const route of ["daily", "waiting"]) {
       const attach = detail.locator(`#meeting-link-${route}-form`);
       if (!emptyRoutes.includes(route)) {
@@ -251,7 +255,7 @@ test("meeting and waiting titles, row keys and source icons open exact nonmodal 
   await sourceIcon(page, "panel-daily-meeting", "panel-meeting").click();
   await expectPanel(page, "meeting", "panel-meeting");
   await expect(
-    panel(page, "meeting").locator(".meeting-record-decision"),
+    panel(page, "meeting").locator(".meeting-items"),
   ).toContainText(UNSAFE);
   await expect(panel(page, "meeting").locator("img,script")).toHaveCount(0);
   await sourceIcon(page, "panel-daily-waiting", "panel-waiting").click();

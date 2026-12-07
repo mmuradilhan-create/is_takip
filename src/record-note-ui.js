@@ -232,7 +232,7 @@ export function createRecordNoteUI({
       kind === "history"
         ? "Takip geçmişi"
         : kind === "decision"
-          ? "Alınan karar"
+          ? "Toplantı maddeleri"
           : "Kayıt notu",
     );
     popup.querySelector(".record-note-heading strong").textContent =

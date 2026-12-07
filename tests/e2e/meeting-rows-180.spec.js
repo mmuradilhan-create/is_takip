@@ -33,7 +33,7 @@ const stored = (page, id) =>
     id,
   );
 
-test("meeting rows keep two even lines; the decision previews and edits from its own symbol like a note", async ({
+test("meeting rows keep two even lines; the decision symbol previews the items and opens them in the panel", async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date("2026-11-16T09:00:00.000Z"));
@@ -105,42 +105,58 @@ test("meeting rows keep two even lines; the decision previews and edits from its
       rows.map((item) => Math.round(item.getBoundingClientRect().height)),
     );
   expect(Math.max(...heights)).toBeLessThan(76);
-  // A decision previews like a note and closes as soon as the pointer leaves.
+  // The symbol carries the decisions' progress; its bubble lists the items
+  // and closes as soon as the pointer leaves.
   await expect(symbol("long")).not.toHaveClass(/is-empty/);
+  await expect(symbol("long")).toContainText("0/2");
   await expect(symbol("empty")).toHaveClass(/is-empty/);
   await symbol("long").hover();
   const bubble = page.locator("#record-note-popover");
   await expect(bubble).toBeVisible();
   await expect(bubble).toHaveAttribute("data-preview-kind", "decision");
-  await expect(page.locator("#record-note-body")).toHaveText(decision);
+  await expect(bubble.locator(".record-note-heading strong")).toHaveText(
+    "Toplantı maddeleri · 0/2",
+  );
+  await expect(page.locator("#record-note-body li")).toHaveText([
+    /^☐Kelepçe kompleleri/,
+    "☐Tedarikçi ile test tarihleri netleştirilecek.",
+  ]);
   await page.mouse.move(2, 2);
   await expect(bubble).toBeHidden();
   await symbol("empty").hover();
   await page.waitForTimeout(200);
   await expect(bubble).toBeHidden();
   await page.mouse.move(2, 2);
-  // A click edits it in the note editor: Enter saves one Undo step.
+  // A click opens the meeting's items, where a decision is ticked and a new
+  // one written; each is one Undo step.
   await symbol("long").click();
-  const editor = page.locator("#record-note-editor");
-  await expect(editor.locator("h2")).toHaveText("Kararı düzenle");
-  const box = editor.locator('textarea[name="decision"]');
-  await expect(box).toHaveValue(decision);
-  await box.press("Control+End");
-  await box.press("Shift+Enter");
-  await box.pressSequentially("3) Yeni madde.");
-  await box.press("Enter");
-  await expect(editor).toBeHidden();
-  expect(await stored(page, "long")).toBe(`${decision}\n3) Yeni madde.`);
-  await expect(symbol("long")).toBeFocused();
+  const detail = page.locator("#meeting-record-panel");
+  await expect(detail).toHaveAttribute("data-record-id", "long");
+  await expect(
+    detail.locator('[data-meeting-section-heading="items"]'),
+  ).toBeFocused();
+  await detail
+    .getByRole("checkbox", { name: /^Tedarikçi ile test tarihleri/ })
+    .click();
+  await expect(symbol("long")).toContainText("1/2");
+  await detail.locator("#meeting-item-input").fill("Yeni madde.");
+  await detail.locator("#meeting-item-input").press("Enter");
+  await expect(detail.locator("#meeting-item-input")).toBeFocused();
+  await expect(detail.locator("#meeting-item-input")).toHaveValue("");
+  await expect
+    .poll(() => stored(page, "long"))
+    .toBe(`${decision.replace(/^\d\) /gm, "")}\nYeni madde.`);
+  await expect(symbol("long")).toContainText("1/3");
   await page.getByRole("button", { name: "Geri al", exact: true }).click();
-  await expect.poll(() => stored(page, "long")).toBe(decision);
-  // An empty decision is written from its faint symbol.
+  await expect(symbol("long")).toContainText("1/2");
+  await detail.getByRole("button", { name: "Kapat", exact: true }).click();
+  // An empty meeting gets its first item from its faint symbol.
   await symbol("empty").click();
-  await expect(editor.locator("h2")).toHaveText("Karar ekle");
-  await editor.locator('textarea[name="decision"]').fill("İlk karar.");
-  await editor.locator('textarea[name="decision"]').press("Enter");
+  await detail.locator("#meeting-item-input").fill("İlk karar.");
+  await detail.locator("#meeting-item-input").press("Enter");
   await expect.poll(() => stored(page, "empty")).toBe("İlk karar.");
   await expect(symbol("empty")).not.toHaveClass(/is-empty/);
+  await detail.getByRole("button", { name: "Kapat", exact: true }).click();
   // The title still opens the details panel.
   await row("long").locator(".meeting-title").click();
   await expect(page.locator("#meeting-record-panel")).toHaveAttribute(

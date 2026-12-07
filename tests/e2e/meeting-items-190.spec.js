@@ -1,0 +1,207 @@
+import { test, expect } from "@playwright/test";
+import { createRecord } from "../../src/model.js";
+
+const STAMP = "2026-11-01T09:00:00.000Z";
+const make = (input) =>
+  createRecord({ createdAt: STAMP, updatedAt: STAMP, ...input });
+const stored = (page, id = "m1") =>
+  page.evaluate(
+    (id) =>
+      JSON.parse(localStorage.getItem("is-takip-v1")).records.find(
+        (record) => record.id === id,
+      ),
+    id,
+  );
+
+async function seed(page, records) {
+  await page.clock.setFixedTime(new Date("2026-12-07T09:00:00.000Z"));
+  await page.addInitScript(
+    (raw) => {
+      if (sessionStorage.getItem("meeting-items-190")) return;
+      sessionStorage.setItem("meeting-items-190", "1");
+      localStorage.setItem("is-takip-v1", raw);
+    },
+    JSON.stringify({ version: 1, records }),
+  );
+}
+
+test("a meeting's items are ticked, written, edited, turned into a work and hold the meeting open", async ({
+  page,
+}) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Test planlaması",
+      status: "in_progress",
+      sourceDate: "2026-12-07",
+      decision: "1) Numune sayısı artacak\n2) Tedarikçi aranacak",
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  const row = page.locator('.meeting-table tr[data-record-row][data-id="m1"]');
+  await row.locator(".meeting-title").click();
+  const panel = page.locator("#meeting-record-panel");
+  const items = panel.locator(".meeting-item");
+  await expect(items).toHaveText([
+    "Numune sayısı artacak",
+    "Tedarikçi aranacak",
+  ]);
+  // A note is written after switching the kind with an arrow key.
+  const input = panel.locator("#meeting-item-input");
+  await input.press("ArrowDown");
+  await expect(panel.locator(".meeting-item-kind-toggle")).toHaveText("Not");
+  await input.fill("Fiyatlar konuşuldu");
+  await input.press("Enter");
+  await expect(items.nth(2)).toHaveClass(/is-note/);
+  await expect(items.nth(2).getByRole("checkbox")).toHaveCount(0);
+  // Editing in place: Enter saves, Escape leaves it as it was.
+  await items.nth(1).locator(".meeting-item-text").click();
+  const edit = panel.locator("#meeting-item-edit");
+  await expect(edit).toBeFocused();
+  await edit.fill("Tedarikçi cuma aranacak");
+  await edit.press("Enter");
+  await expect(items.nth(1)).toHaveText("Tedarikçi cuma aranacak");
+  await items.nth(1).locator(".meeting-item-text").click();
+  await edit.fill("vazgeç");
+  await edit.press("Escape");
+  await expect(panel).toBeVisible();
+  await expect(items.nth(1)).toHaveText("Tedarikçi cuma aranacak");
+  expect((await stored(page)).decision).toBe(
+    "Numune sayısı artacak\nTedarikçi cuma aranacak",
+  );
+  // A decision becomes a work, named after it and remembered on the item.
+  await items.nth(0).hover();
+  await items
+    .nth(0)
+    .getByRole("button", { name: /günlük iş yap$/ })
+    .click();
+  await expect(page.locator("#editor [name=title]")).toHaveValue(
+    "Numune sayısı artacak",
+  );
+  await page.locator('#editor [type="submit"]').click();
+  const target = items.nth(0).locator(".meeting-item-target");
+  await expect(target).toContainText("Günlük iş");
+  const workId = (await stored(page)).meetingItems[0].targetId;
+  expect(workId).toBeTruthy();
+  // Ticking the other decision leaves the meeting open while the work is.
+  await items.nth(1).getByRole("checkbox").click();
+  await expect(row.locator(".record-decision-trigger")).toContainText("1/2");
+  expect((await stored(page)).status).toBe("in_progress");
+  // Closing the work closes its decision and the meeting with it.
+  await panel
+    .locator(`.meeting-record-linked-row[data-target-id="${workId}"]`)
+    .locator('[data-action="quick-complete"]')
+    .first()
+    .click();
+  await expect.poll(async () => (await stored(page)).status).toBe("completed");
+  await expect(items.nth(0).getByRole("checkbox")).toBeDisabled();
+  await expect(
+    panel.locator('[data-meeting-section-heading="items"] small'),
+  ).toHaveText("2/2");
+  // Unticking a decision opens the meeting again.
+  await items.nth(1).getByRole("checkbox").click();
+  await expect
+    .poll(async () => (await stored(page)).status)
+    .toBe("in_progress");
+  // Deleting is one Undo step.
+  await items.nth(2).hover();
+  await items
+    .nth(2)
+    .getByRole("button", { name: /: sil$/ })
+    .click();
+  await expect(items).toHaveCount(2);
+  await page.getByRole("button", { name: "Geri al", exact: true }).click();
+  await expect(items).toHaveCount(3);
+});
+
+test("a meeting without linked works cannot be closed by hand while a decision is open", async ({
+  page,
+}) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Haftalık",
+      status: "in_progress",
+      meetingItems: [{ id: "a", kind: "decision", text: "Karar", done: false }],
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  const row = page.locator('.meeting-table tr[data-record-row][data-id="m1"]');
+  await row.locator(".status-trigger").click();
+  await page
+    .locator("#status-menu")
+    .locator('[data-status="completed"]')
+    .click();
+  await expect(page.locator("#toast")).toContainText(
+    "tiklenmemiş 1 karar",
+  );
+  expect((await stored(page)).status).toBe("in_progress");
+});
+
+test("meeting mode: one meeting is live, writes from the panel's bottom line and from the widget", async ({
+  page,
+  context,
+}) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Test planlaması",
+      status: "in_progress",
+    }),
+    make({ id: "m2", type: "meeting", title: "Haftalık", status: "planned" }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  const row = (id) =>
+    page.locator(`.meeting-table tr[data-record-row][data-id="${id}"]`);
+  await row("m1").locator(".meeting-title").click();
+  const panel = page.locator("#meeting-record-panel");
+  await panel.getByRole("button", { name: "Toplantıyı başlat" }).click();
+  await expect(panel).toHaveAttribute("data-live", "true");
+  await expect(panel.locator(".meeting-live-badge")).toContainText(
+    "Toplantıda · 0 dk",
+  );
+  await expect(panel.locator("#meeting-item-input")).toBeFocused();
+  await expect(row("m1").locator(".meeting-live-chip")).toBeVisible();
+  await panel.locator("#meeting-item-input").fill("Canlı karar");
+  await panel.locator("#meeting-item-input").press("Enter");
+  await expect(panel.locator(".meeting-item")).toHaveText(["Canlı karar"]);
+  // Starting another meeting ends the first.
+  await panel.getByRole("button", { name: "Kapat", exact: true }).click();
+  await row("m2").locator(".meeting-title").click();
+  await panel.getByRole("button", { name: "Toplantıyı başlat" }).click();
+  await expect(row("m1").locator(".meeting-live-chip")).toHaveCount(0);
+  await expect(row("m2").locator(".meeting-live-chip")).toBeVisible();
+  // The widget writes and ticks the live meeting's items.
+  const widget = await context.newPage();
+  await widget.setViewportSize({ width: 380, height: 420 });
+  await widget.goto("/#widget");
+  const card = widget.locator(".wb-meeting");
+  await expect(card).toBeVisible();
+  await expect(card.locator(".wb-meeting-title")).toHaveText("Haftalık");
+  await expect(widget.locator(".wb-idle")).toBeHidden();
+  await widget.locator("#wb-meeting-input").fill("Widget kararı");
+  await widget.locator("#wb-meeting-input").press("Enter");
+  await expect(card.locator(".wb-meeting-item")).toHaveText(["Widget kararı"]);
+  await card.getByRole("checkbox", { name: /^Widget kararı/ }).click();
+  await expect(card.locator(".wb-meeting-count")).toHaveText("1/1");
+  await expect(panel.locator(".meeting-item")).toHaveText(["Widget kararı"]);
+  await expect(
+    panel.locator(".meeting-item").getByRole("checkbox"),
+  ).toHaveAttribute("aria-checked", "true");
+  // Ending it in the widget ends it everywhere.
+  await card.getByRole("button", { name: "Bitir" }).click();
+  await expect(card).toBeHidden();
+  await expect(panel).not.toHaveAttribute("data-live", "true");
+  await expect(
+    panel.getByRole("button", { name: "Toplantıyı başlat" }),
+  ).toBeVisible();
+});

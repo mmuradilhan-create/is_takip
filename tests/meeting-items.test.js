@@ -1,0 +1,165 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRecord, validateStore } from "../src/model.js";
+import { resolveActionSource, syncActionLinks } from "../src/action-links.js";
+import {
+  addMeetingItem,
+  decisionProgress,
+  editMeetingItem,
+  itemsFromDecisionText,
+  itemsWithDecisionText,
+  linkMeetingItem,
+  meetingItemsOf,
+  openDecisions,
+  removeMeetingItem,
+  setMeetingItemKind,
+  toggleMeetingItem,
+} from "../src/meeting-items.js";
+
+const STAMP = "2026-11-01T09:00:00.000Z";
+const NOW = new Date("2026-11-02T10:00:00.000Z");
+const meeting = (input = {}) =>
+  createRecord({
+    id: "m",
+    type: "meeting",
+    title: "Haftalık",
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    ...input,
+  });
+const work = (id, status = "in_progress") =>
+  createRecord({
+    id,
+    title: id,
+    type: "daily",
+    status,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    sourceFields: { __followupSource: { recordId: "m", type: "meeting" } },
+  });
+
+test("decision text turns into items without numbering, bullets or marks", () => {
+  let n = 0;
+  const items = itemsFromDecisionText(
+    "1) Bütçe onaylandı\n2. Test planı\n- Ali arayacak\n• Rapor\n[x] Taslak gönderildi\n\n  serbest satır ",
+    () => `i${n++}`,
+  );
+  assert.deepEqual(
+    items.map((item) => [item.text, item.done]),
+    [
+      ["Bütçe onaylandı", false],
+      ["Test planı", false],
+      ["Ali arayacak", false],
+      ["Rapor", false],
+      ["Taslak gönderildi", true],
+      ["serbest satır", false],
+    ],
+  );
+  assert.ok(items.every((item) => item.kind === "decision"));
+});
+
+test("a meeting saved before items reads its text; decisions follow the meeting", () => {
+  const open = meeting({ decision: "A\nB" });
+  assert.deepEqual(
+    meetingItemsOf(open).map((item) => [item.id, item.done]),
+    [
+      ["m:decision:0", false],
+      ["m:decision:1", false],
+    ],
+  );
+  const closed = meeting({ decision: "A", status: "completed" });
+  assert.equal(meetingItemsOf(closed)[0].done, true);
+  assert.deepEqual(openDecisions(open), []);
+  assert.equal(Object.hasOwn(open, "meetingItems"), false);
+});
+
+test("item edits keep the decision text in step and survive a store round trip", () => {
+  let record = meeting({ decision: "Eski karar" });
+  record = addMeetingItem(
+    record,
+    { text: "Yeni karar", id: "a" },
+    { now: NOW },
+  );
+  record = addMeetingItem(
+    record,
+    { kind: "note", text: "Fiyat tartışıldı", id: "b" },
+    { now: NOW },
+  );
+  assert.equal(record.decision, "Eski karar\nYeni karar");
+  record = toggleMeetingItem(record, "a", { now: NOW });
+  assert.equal(record.meetingItems[1].done, true);
+  assert.equal(record.meetingItems[1].doneAt, NOW.toISOString());
+  assert.throws(() => toggleMeetingItem(record, "b"), /Notlar tiklenmez/);
+  record = editMeetingItem(record, "a", "Yeni karar 2", { now: NOW });
+  record = setMeetingItemKind(record, "b", "decision", { now: NOW });
+  assert.equal(record.decision, "Eski karar\nYeni karar 2\nFiyat tartışıldı");
+  record = removeMeetingItem(record, "m:decision:0", { now: NOW });
+  assert.equal(record.decision, "Yeni karar 2\nFiyat tartışıldı");
+  assert.equal(record.updatedAt, NOW.toISOString());
+  const [saved] = validateStore({ version: 1, records: [record] }).records;
+  assert.deepEqual(saved.meetingItems, record.meetingItems);
+  assert.throws(() => addMeetingItem(record, { text: "  " }), /boş/);
+});
+
+test("editing decisions as text keeps ticks, links and notes", () => {
+  let record = meeting();
+  record = addMeetingItem(record, { text: "A", id: "a" });
+  record = addMeetingItem(record, { text: "B", id: "b" });
+  record = addMeetingItem(record, { kind: "note", text: "N", id: "n" });
+  record = toggleMeetingItem(record, "a");
+  record = linkMeetingItem(record, "b", "w1");
+  let n = 0;
+  const items = itemsWithDecisionText(record, "B\nC\nA", () => `new${n++}`);
+  assert.deepEqual(
+    items.map((item) => [item.id, item.text, item.done, item.targetId]),
+    [
+      ["b", "B", false, "w1"],
+      ["new1", "C", false, undefined],
+      ["a", "A", true, undefined],
+      ["n", "N", undefined, undefined],
+    ],
+  );
+});
+
+test("a decision made into a work counts done once the work closes", () => {
+  let record = meeting();
+  record = addMeetingItem(record, { text: "Rapor", id: "a" });
+  record = linkMeetingItem(record, "a", "w1");
+  assert.deepEqual(decisionProgress(record, [record, work("w1")]), {
+    total: 1,
+    done: 0,
+  });
+  assert.deepEqual(
+    decisionProgress(record, [record, work("w1", "completed")]),
+    { total: 1, done: 1 },
+  );
+});
+
+test("a meeting stays open until its works close and its decisions are done", () => {
+  let record = addMeetingItem(meeting(), { text: "Karar", id: "a" });
+  const closedWork = work("w1", "completed");
+  const before = [record, work("w1")];
+  const after = syncActionLinks(before, [record, closedWork]);
+  assert.equal(after[0].status, "in_progress");
+  assert.equal(resolveActionSource(record, after).status, "in_progress");
+
+  const ticked = toggleMeetingItem(after[0], "a", { now: NOW });
+  const done = syncActionLinks(after, [ticked, closedWork]);
+  assert.equal(done[0].status, "completed");
+
+  const unticked = toggleMeetingItem(done[0], "a", { now: NOW });
+  assert.equal(
+    syncActionLinks(done, [unticked, closedWork])[0].status,
+    "in_progress",
+  );
+});
+
+test("a meeting's minutes are dropped when it becomes another type", () => {
+  const record = addMeetingItem(meeting(), { text: "Karar", id: "a" });
+  const moved = createRecord({ ...record, type: "daily", status: "planned" });
+  assert.equal(Object.hasOwn(moved, "meetingItems"), false);
+  assert.throws(
+    () => createRecord({ ...record, liveSince: "dün" }),
+    /başlangıç zamanı/,
+  );
+});

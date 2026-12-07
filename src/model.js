@@ -2,6 +2,11 @@ import { normalizeWorkLog } from "./work-journal.js";
 import { normalizeDetailText } from "./record-details.js";
 import { normalizeDailyWorkContext } from "./daily-context.js";
 import { normalizeWaitingReason } from "./waiting-state.js";
+import {
+  decisionTextFromItems,
+  itemsWithDecisionText,
+  normalizeMeetingItems,
+} from "./meeting-items.js";
 import { goalHierarchyProgress, parentGoalType } from "./goal-hierarchy.js";
 import {
   normalizeFollowUpDate,
@@ -261,6 +266,26 @@ export function createRecord(input = {}) {
       if (record.goalParentId === record.id)
         throw new Error("Bir hedef kendisine bağlanamaz.");
     }
+  }
+  // Minutes and the live marker belong to meetings; a record moved to another
+  // type leaves them behind.
+  if (type === "meeting" && Object.hasOwn(input, "meetingItems")) {
+    record.meetingItems = normalizeMeetingItems(input.meetingItems);
+    // Decision text edited as text (the form, the decision editor) wins:
+    // its lines become the decision items, keeping ticks of unchanged lines.
+    if (decisionTextFromItems(record.meetingItems) !== record.decision) {
+      record.meetingItems = itemsWithDecisionText(record, record.decision);
+      record.decision = decisionTextFromItems(record.meetingItems);
+    }
+  }
+  if (type === "meeting" && Object.hasOwn(input, "liveSince")) {
+    const live = input.liveSince;
+    if (
+      live !== null &&
+      (typeof live !== "string" || Number.isNaN(Date.parse(live)))
+    )
+      throw new Error("Toplantı başlangıç zamanı geçersiz.");
+    record.liveSince = live;
   }
   if (Object.hasOwn(input, "focusDate")) {
     if (input.focusDate !== null && typeof input.focusDate !== "string")

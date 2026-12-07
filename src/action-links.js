@@ -1,3 +1,5 @@
+import { openDecisions } from "./meeting-items.js";
+
 const SOURCE_TYPES = new Set(["meeting", "waiting"]);
 const CLOSED = new Set(["completed", "cancelled", "transferred"]);
 
@@ -106,9 +108,12 @@ export function sourceForTarget(target, records) {
 function projectMeeting(source, index) {
   const targets = directTargets(source.id, index);
   if (!targets.length) return source;
-  const status = targets.every((target) => CLOSED.has(target.status))
-    ? "completed"
-    : "in_progress";
+  // A meeting closes once its works are closed and every decision is done.
+  const decisionsDone = !openDecisions(source, index.byId).length;
+  const status =
+    decisionsDone && targets.every((target) => CLOSED.has(target.status))
+      ? "completed"
+      : "in_progress";
   return source.status === status ? source : { ...source, status };
 }
 
@@ -151,7 +156,10 @@ export function syncActionLinks(before, after) {
     if (
       current?.type === "meeting" &&
       (beforeRecord?.type !== "meeting" ||
-        current.status !== beforeRecord.status)
+        current.status !== beforeRecord.status ||
+        current.decision !== beforeRecord.decision ||
+        JSON.stringify(current.meetingItems) !==
+          JSON.stringify(beforeRecord.meetingItems))
     )
       affected.add(id);
     const routeChanged =

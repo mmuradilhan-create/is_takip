@@ -113,6 +113,18 @@ import {
 } from "./record-editor-layout.js";
 import { renderMeetingStatusMenu } from "./meeting-status-menu.js";
 import {
+  addMeetingItem,
+  decisionProgress,
+  editMeetingItem,
+  linkMeetingItem,
+  liveMeeting,
+  meetingItemsOf,
+  openDecisions,
+  removeMeetingItem,
+  setMeetingItemKind,
+  toggleMeetingItem,
+} from "./meeting-items.js";
+import {
   cleanupMeetingContacts,
   runMeetingContactCleanup,
 } from "./meeting-contact-cleanup.js";
@@ -2905,6 +2917,15 @@ export async function startMainApp() {
           closeStatusMenu();
           return;
         }
+        const open = openDecisions(record, state.records).length;
+        if (status === "completed" && open) {
+          closeStatusMenu();
+          toast(
+            `Toplantıda tiklenmemiş ${open} karar var. Kapatmak için önce kararları tikle.`,
+            true,
+          );
+          return;
+        }
       } catch (error) {
         closeStatusMenu();
         toast(error.message, true);
@@ -3421,7 +3442,8 @@ export async function startMainApp() {
       return saveRecords(
         state.records.map((item) => (item.id === id ? updated : item)),
         decision ? "Toplantı kararı" : "Kayıt notu",
-        { syncLinks: false },
+        // Decisions can close or reopen a meeting.
+        { syncLinks: decision },
       );
     },
     onError: (message) => toast(message, true),

@@ -1,0 +1,304 @@
+/**
+ * A meeting's minutes as items: decisions (ticked when done) and notes
+ * (plain lines). The legacy `decision` text stays in step with the decision
+ * items, so search, export and older views keep working.
+ */
+
+export const MAX_MEETING_ITEMS = 300;
+export const MAX_MEETING_ITEM_LENGTH = 2000;
+const KINDS = new Set(["decision", "note"]);
+const CLOSED = new Set(["completed", "cancelled", "transferred"]);
+const ISO =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function newId() {
+  return (
+    globalThis.crypto?.randomUUID?.() ||
+    `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  );
+}
+
+function stamp(value) {
+  if (value instanceof Date && !Number.isNaN(value.getTime()))
+    return value.toISOString();
+  if (typeof value === "string" && ISO.test(value)) return value;
+  return new Date().toISOString();
+}
+
+function itemText(value) {
+  const text = String(value ?? "")
+    .replace(/\r\n?/g, "\n")
+    .trim();
+  if (!text) throw new Error("Madde boş bırakılamaz.");
+  if (text.length > MAX_MEETING_ITEM_LENGTH)
+    throw new Error(
+      `Bir madde en fazla ${MAX_MEETING_ITEM_LENGTH} karakter olabilir.`,
+    );
+  return text;
+}
+
+/** Saved items, checked; unknown fields are dropped. */
+export function normalizeMeetingItems(value) {
+  if (value == null) return [];
+  if (!Array.isArray(value))
+    throw new Error("Toplantı maddeleri bir liste olmalıdır.");
+  if (value.length > MAX_MEETING_ITEMS)
+    throw new Error(
+      `Bir toplantıda en fazla ${MAX_MEETING_ITEMS} madde tutulabilir.`,
+    );
+  const seen = new Set();
+  return value.map((input) => {
+    if (!input || typeof input !== "object" || Array.isArray(input))
+      throw new Error("Toplantı maddesi geçersiz.");
+    const id = String(input.id ?? "").trim();
+    if (!id || seen.has(id))
+      throw new Error("Toplantı maddesinin kimliği geçersiz.");
+    seen.add(id);
+    const kind = KINDS.has(input.kind) ? input.kind : "decision";
+    const item = { id, kind, text: itemText(input.text) };
+    if (kind === "decision") {
+      item.done = input.done === true;
+      if (
+        item.done &&
+        typeof input.doneAt === "string" &&
+        ISO.test(input.doneAt)
+      )
+        item.doneAt = input.doneAt;
+    }
+    if (typeof input.targetId === "string" && input.targetId.trim())
+      item.targetId = input.targetId.trim();
+    return item;
+  });
+}
+
+const PREFIX = /^\s*(?:\[([ xX✓])\]\s*|\d{1,3}\s*[).:-]\s*|[-–•*·]\s+)/;
+
+/**
+ * Turn decision text into decision items: each line is an item; numbering,
+ * bullets and "[x]" marks are removed, "[x]" ticks it. One paragraph stays
+ * one item.
+ */
+export function itemsFromDecisionText(text, makeId = newId) {
+  return String(text ?? "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => {
+      const match = line.match(PREFIX);
+      const done = Boolean(match?.[1] && match[1] !== " ");
+      const clean = (match ? line.slice(match[0].length) : line).trim();
+      return clean ? { clean, done } : null;
+    })
+    .filter(Boolean)
+    .map(({ clean, done }) => ({
+      id: makeId(),
+      kind: "decision",
+      text: clean.slice(0, MAX_MEETING_ITEM_LENGTH),
+      done,
+    }));
+}
+
+export function decisionTextFromItems(items) {
+  return items
+    .filter((item) => item.kind === "decision")
+    .map((item) => item.text)
+    .join("\n");
+}
+
+/**
+ * A meeting's items. A meeting saved before items reads its decision text as
+ * items that follow the meeting: ticked once the meeting is closed.
+ */
+export function meetingItemsOf(record) {
+  if (record?.type !== "meeting") return [];
+  if (Array.isArray(record.meetingItems))
+    return normalizeMeetingItems(record.meetingItems);
+  const closed = CLOSED.has(record.status);
+  let counter = 0;
+  return itemsFromDecisionText(
+    record.decision,
+    () => `${record.id}:decision:${counter++}`,
+  ).map((item) => ({ ...item, done: closed || item.done }));
+}
+
+/** Only decisions kept as items hold a meeting open. */
+export function openDecisions(record, records = []) {
+  if (record?.type !== "meeting" || !Array.isArray(record.meetingItems))
+    return [];
+  return meetingItemsOf(record).filter(
+    (item) => item.kind === "decision" && !decisionDone(item, records),
+  );
+}
+
+/**
+ * A decision counts as done when ticked, or when the work or follow-up made
+ * from it is closed.
+ */
+export function decisionDone(item, records = []) {
+  if (item.kind !== "decision") return false;
+  if (item.done) return true;
+  if (!item.targetId) return false;
+  const target =
+    records instanceof Map
+      ? records.get(item.targetId)
+      : records.find((record) => record.id === item.targetId);
+  return Boolean(target && CLOSED.has(target.status));
+}
+
+export function decisionProgress(record, records = []) {
+  const decisions = meetingItemsOf(record).filter(
+    (item) => item.kind === "decision",
+  );
+  return {
+    total: decisions.length,
+    done: decisions.filter((item) => decisionDone(item, records)).length,
+  };
+}
+
+function withItems(record, items, now) {
+  return {
+    ...record,
+    meetingItems: items,
+    decision: decisionTextFromItems(items),
+    updatedAt: stamp(now),
+  };
+}
+
+function requireMeeting(record) {
+  if (record?.type !== "meeting")
+    throw new Error("Maddeler yalnızca toplantı kayıtlarında tutulur.");
+  return meetingItemsOf(record);
+}
+
+function requireItem(items, id) {
+  const index = items.findIndex((item) => item.id === id);
+  if (index < 0) throw new Error("Bu madde artık bulunamıyor.");
+  return index;
+}
+
+export function addMeetingItem(
+  record,
+  { kind = "decision", text, id = newId() } = {},
+  { now = new Date() } = {},
+) {
+  const items = requireMeeting(record);
+  if (items.length >= MAX_MEETING_ITEMS)
+    throw new Error(
+      `Bir toplantıda en fazla ${MAX_MEETING_ITEMS} madde tutulabilir.`,
+    );
+  const item = {
+    id,
+    kind: KINDS.has(kind) ? kind : "decision",
+    text: itemText(text),
+  };
+  if (item.kind === "decision") item.done = false;
+  return withItems(record, normalizeMeetingItems([...items, item]), now);
+}
+
+export function toggleMeetingItem(record, id, { now = new Date() } = {}) {
+  const items = requireMeeting(record);
+  const index = requireItem(items, id);
+  const item = items[index];
+  if (item.kind !== "decision") throw new Error("Notlar tiklenmez.");
+  const done = !item.done;
+  const next = { ...item, done };
+  if (done) next.doneAt = stamp(now);
+  else delete next.doneAt;
+  return withItems(
+    record,
+    items.map((entry, at) => (at === index ? next : entry)),
+    now,
+  );
+}
+
+export function editMeetingItem(record, id, text, { now = new Date() } = {}) {
+  const items = requireMeeting(record);
+  const index = requireItem(items, id);
+  const clean = itemText(text);
+  if (items[index].text === clean) return record;
+  return withItems(
+    record,
+    items.map((entry, at) =>
+      at === index ? { ...entry, text: clean } : entry,
+    ),
+    now,
+  );
+}
+
+export function setMeetingItemKind(
+  record,
+  id,
+  kind,
+  { now = new Date() } = {},
+) {
+  const items = requireMeeting(record);
+  const index = requireItem(items, id);
+  if (!KINDS.has(kind)) throw new Error("Madde türü geçersiz.");
+  const item = items[index];
+  if (item.kind === kind) return record;
+  const next = { id: item.id, kind, text: item.text };
+  if (kind === "decision") next.done = false;
+  if (item.targetId) next.targetId = item.targetId;
+  return withItems(
+    record,
+    items.map((entry, at) => (at === index ? next : entry)),
+    now,
+  );
+}
+
+export function removeMeetingItem(record, id, { now = new Date() } = {}) {
+  const items = requireMeeting(record);
+  const index = requireItem(items, id);
+  return withItems(
+    record,
+    items.filter((_, at) => at !== index),
+    now,
+  );
+}
+
+/** Remember the work or follow-up made from a decision. */
+export function linkMeetingItem(
+  record,
+  id,
+  targetId,
+  { now = new Date() } = {},
+) {
+  const items = requireMeeting(record);
+  const index = requireItem(items, id);
+  return withItems(
+    record,
+    items.map((entry, at) =>
+      at === index ? { ...entry, targetId: String(targetId) } : entry,
+    ),
+    now,
+  );
+}
+
+/**
+ * The record form edits decisions as text: lines that kept their text keep
+ * their tick and their linked work; notes stay as they were.
+ */
+export function itemsWithDecisionText(record, text, makeId = newId) {
+  const items = meetingItemsOf(record);
+  const previous = items.filter((item) => item.kind === "decision");
+  const used = new Set();
+  const decisions = itemsFromDecisionText(text, makeId).map((item) => {
+    const match = previous.find(
+      (old) => !used.has(old.id) && old.text === item.text,
+    );
+    if (!match) return item;
+    used.add(match.id);
+    return { ...match };
+  });
+  const notes = items.filter((item) => item.kind === "note");
+  return normalizeMeetingItems([...decisions, ...notes]);
+}
+
+/** Meetings in progress: at most one is live at a time. */
+export function liveMeeting(records) {
+  return (
+    records.find(
+      (record) =>
+        record.type === "meeting" && typeof record.liveSince === "string",
+    ) || null
+  );
+}

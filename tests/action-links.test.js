@@ -292,19 +292,22 @@ test("contact work cannot close a meeting until the direct external expectation 
   assert.equal(synced[2], afterContact[2]);
 });
 
-test("ambiguous targets and cycles reject affected edits without choosing or deleting any record", () => {
+test("several targets of one kind are kept without choosing one, and cycles reject affected edits", () => {
   const source = meeting();
   const first = target("first");
   const second = target("second", source.id);
-  const ambiguous = [source, first, second];
-  const snapshot = structuredClone(ambiguous);
-  assert.throws(() => linkedAction(source.id, ambiguous), /birden fazla/);
-  assert.throws(() => resolveActionSource(source, ambiguous), /birden fazla/);
-  assert.throws(
-    () => syncActionLinks([source, first], ambiguous),
-    /birden fazla/,
+  const several = [source, first, second];
+  const snapshot = structuredClone(several);
+  // A meeting may hold several works: no single one is picked for it.
+  assert.equal(linkedAction(source.id, several), null);
+  assert.deepEqual(
+    linkedActions(source.id, several).map((item) => item.id),
+    ["first", "second"],
   );
-  assert.deepEqual(ambiguous, snapshot);
+  assert.doesNotThrow(() => resolveActionSource(source, several));
+  assert.doesNotThrow(() => syncActionLinks([source, first], several));
+  assert.deepEqual(several, snapshot);
+  const ambiguous = several;
   const independent = record("other");
   const before = [...ambiguous, independent];
   const after = [
@@ -546,19 +549,14 @@ test("meeting duplicate routes and invalid waiting branches still reject while w
   const waiting = target("expectation", source.id, { type: "waiting" });
   const before = [source, work, waiting];
   const snapshot = structuredClone(before);
-  for (const duplicate of [
+  // A meeting accepts more works and follow-ups of the same kind.
+  for (const extra of [
     target("extra-work", source.id),
     target("extra-wait", source.id, { type: "waiting" }),
   ]) {
-    const after = [...before, duplicate];
-    assert.throws(
-      () => linkedActions(source.id, after),
-      /aynı türde birden fazla/,
-    );
-    assert.throws(
-      () => syncActionLinks(before, after),
-      /aynı türde birden fazla/,
-    );
+    const after = [...before, extra];
+    assert.equal(linkedActions(source.id, after).length, 3);
+    assert.doesNotThrow(() => syncActionLinks(before, after));
   }
   const firstContact = target("contact-1", waiting.id);
   const secondContact = target("contact-2", waiting.id);
@@ -700,13 +698,16 @@ test("concurrent route drafts require a fresh snapshot, preserve the other route
   assert.equal(linkedActions(source.id, second.records).length, 2);
   assert.deepEqual(second.records[0], { ...source, status: "in_progress" });
   const savedRaw = values.get("dual-actions");
-  assert.throws(
-    () =>
+  // A third linked record is accepted without writing on its own.
+  assert.equal(
+    linkedActions(
+      source.id,
       syncActionLinks(second.records, [
         ...second.records,
-        target("duplicate", source.id),
+        target("another", source.id),
       ]),
-    /birden fazla/,
+    ).length,
+    3,
   );
   assert.equal(values.get("dual-actions"), savedRaw);
   let reopened = createWorkspaceStore({ storage, key: "dual-actions" });
@@ -1050,11 +1051,12 @@ test("a malformed missing branch, invalid goal link or duplicate identifier reje
       ),
     /toplantı kaydı/,
   );
-  const ambiguous = [source, target("one"), target("two")];
-  assert.throws(
-    () =>
-      buildMeetingActions(ambiguous, source.id, pairDrafts(), pairOptions()),
-    /birden fazla/,
+  // Existing works are reused as they are; only the missing route is made.
+  const several = [source, target("one"), target("two")];
+  assert.deepEqual(
+    buildMeetingActions(several, source.id, pairDrafts(), pairOptions())
+      .createdTypes,
+    ["waiting"],
   );
   assert.deepEqual(original, snapshot);
 });

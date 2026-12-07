@@ -153,7 +153,11 @@ test("attaching an existing daily preserves all raw work fields, goal links and 
   );
   assert.equal(JSON.stringify(rows), before);
   assert.deepEqual(linkedActions("meeting", result), [byId(result, "daily")]);
-  assert.deepEqual(meetingActionCandidates(result, "meeting", "daily"), []);
+  // The meeting can take more works: the other open daily is still offered.
+  assert.deepEqual(
+    meetingActionCandidates(result, "meeting", "daily").map((row) => row.id),
+    ["other"],
+  );
 });
 
 test("attaching existing waiting keeps its own daily steps, follow-up log and raw source context exact", () => {
@@ -183,7 +187,7 @@ test("attaching existing waiting keeps its own daily steps, follow-up log and ra
   );
 });
 
-test("each meeting accepts one daily and one waiting route and rejects replacement without changing either", () => {
+test("a meeting gathers several works and follow-ups, each attached without changing the others", () => {
   const rows = fixture();
   rows.push(make("other-waiting", { type: "waiting", status: "follow_up" }));
   const first = attachMeetingAction(rows, "meeting", "daily", "daily", {
@@ -199,16 +203,22 @@ test("each meeting accepts one daily and one waiting route and rejects replaceme
     linkedActions("meeting", both).map((row) => row.id),
     ["daily", "waiting"],
   );
+  let more = both;
   for (const [id, type] of [
     ["other", "daily"],
     ["other-waiting", "waiting"],
   ]) {
-    assert.throws(
-      () => attachMeetingAction(both, "meeting", id, type, { now: NOW }),
-      /zaten bir kayıt bağlı/,
+    assert.deepEqual(
+      meetingActionCandidates(more, "meeting", type).map((row) => row.id),
+      [id],
     );
-    assert.deepEqual(meetingActionCandidates(both, "meeting", type), []);
+    more = attachMeetingAction(more, "meeting", id, type, { now: NOW });
+    assert.deepEqual(meetingActionCandidates(more, "meeting", type), []);
   }
+  assert.deepEqual(
+    linkedActions("meeting", more).map((row) => row.id),
+    ["daily", "other", "waiting", "other-waiting"],
+  );
   assert.equal(JSON.stringify(both), before);
 });
 
@@ -340,7 +350,7 @@ test("typed route and fresh schema validation reject missing, retyped and malfor
   );
 });
 
-test("ambiguous routes and cyclic or invalid live origins are rejected rather than repaired", () => {
+test("several routes are accepted while cyclic or invalid live origins are rejected rather than repaired", () => {
   const linked = attachMeetingAction(fixture(), "meeting", "daily", "daily", {
     now: NOW,
   });
@@ -354,13 +364,18 @@ test("ambiguous routes and cyclic or invalid live origins are rejected rather th
         }
       : row,
   );
-  assert.throws(
-    () => meetingActionCandidates(ambiguous, "meeting", "waiting"),
-    /birden fazla/,
+  // Two works on one meeting are a valid state, not an ambiguity.
+  assert.doesNotThrow(() =>
+    meetingActionCandidates(ambiguous, "meeting", "waiting"),
   );
-  assert.throws(
-    () => attachMeetingAction(ambiguous, "meeting", "waiting", "waiting"),
-    /birden fazla/,
+  assert.equal(
+    linkedActions(
+      "meeting",
+      attachMeetingAction(ambiguous, "meeting", "waiting", "waiting", {
+        now: NOW,
+      }),
+    ).length,
+    3,
   );
   const cyclic = fixture().map((row) =>
     ["meeting", "waiting"].includes(row.id)

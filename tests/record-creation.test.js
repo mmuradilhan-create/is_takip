@@ -871,7 +871,7 @@ test("default source routing continues to reuse the first daily even with severa
   assert.equal(JSON.stringify(rows), before);
 });
 
-test("explicit waiting steps reject missing, meeting, wrong-type and closed sources while default meeting reuse stays unchanged", () => {
+test("explicit new steps reject missing, wrong-type and closed sources, add to an open meeting, and default meeting reuse stays unchanged", () => {
   const topic = record("topic", "waiting");
   const meeting = record("meeting", "meeting");
   const ordinary = record("ordinary", "daily");
@@ -880,8 +880,7 @@ test("explicit waiting steps reject missing, meeting, wrong-type and closed sour
   for (const [sourceId, type] of [
     ["", "daily"],
     ["missing", "daily"],
-    [meeting.id, "daily"],
-    [meeting.id, "waiting"],
+    [meeting.id, "weekly"],
     [ordinary.id, "daily"],
     [topic.id, "waiting"],
     [topic.id, "weekly"],
@@ -908,9 +907,31 @@ test("explicit waiting steps reject missing, meeting, wrong-type and closed sour
             { id: "new-step", title: "Yeni adım", type: "daily" },
             { sourceId: topic.id, forceNewSourceAction: true },
           ),
-        /açık bekleyen/,
+        /açık bir toplantıya veya bekleyen/,
       );
   }
+  // An open meeting takes another work or follow-up, each linked to it.
+  for (const type of ["daily", "waiting"]) {
+    const added = prepare(
+      rows,
+      { id: `meeting-${type}`, title: "Yeni kayıt", type },
+      { sourceId: meeting.id, forceNewSourceAction: true },
+    );
+    assert.deepEqual(added.createdTypes, [type]);
+    assert.deepEqual(added.record.sourceFields.__followupSource, {
+      recordId: meeting.id,
+      type: "meeting",
+    });
+  }
+  assert.throws(
+    () =>
+      prepare(
+        [{ ...meeting, status: "completed" }],
+        { id: "late", title: "Geç", type: "daily" },
+        { sourceId: meeting.id, forceNewSourceAction: true },
+      ),
+    /açık bir toplantıya/,
+  );
   for (const forceNewSourceAction of [null, "true", 1, {}, []])
     assert.throws(
       () =>
@@ -934,17 +955,21 @@ test("explicit waiting steps reject missing, meeting, wrong-type and closed sour
     prepare(withMeetingStep, { title: "Aç" }, { sourceId: meeting.id }).record,
     meetingStep,
   );
-  assert.throws(
-    () =>
-      prepare(
-        withMeetingStep,
-        { title: "Yeni" },
-        {
-          sourceId: meeting.id,
-          forceNewSourceAction: true,
-        },
-      ),
-    /açık bekleyen/,
+  // Asking for a new one adds a second work beside the first.
+  const second = prepare(
+    withMeetingStep,
+    { id: "meeting-step-2", title: "Yeni" },
+    {
+      sourceId: meeting.id,
+      forceNewSourceAction: true,
+    },
+  );
+  assert.equal(second.record.id, "meeting-step-2");
+  assert.equal(
+    second.records.filter(
+      (item) => item.sourceFields?.__followupSource?.recordId === meeting.id,
+    ).length,
+    2,
   );
   assert.equal(JSON.stringify(rows), before);
 });

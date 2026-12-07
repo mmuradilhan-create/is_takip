@@ -42,10 +42,7 @@ function directTargets(sourceId, index) {
       );
     if (source?.type === "waiting" && target.type !== "daily")
       throw new Error("Bekleyen konuya yalnızca günlük işler bağlanabilir.");
-    if (source?.type !== "waiting" && types.has(target.type))
-      throw new Error(
-        "Bu aksiyona aynı türde birden fazla kayıt bağlı. Önce bağlantıları düzenle.",
-      );
+    // A meeting may hold several works and several follow-ups.
     types.add(target.type);
   }
   return targets
@@ -226,18 +223,14 @@ function meetingActionContext(records, meetingId, type) {
   return { index, source, targets: directTargets(source.id, index) };
 }
 
-/** Read eligible, unowned records; a meeting keeps one action per route. */
+/** Read eligible, unowned records; a meeting may gather several per route. */
 export function meetingActionCandidates(records, meetingId, type) {
   const { index, source, targets } = meetingActionContext(
     records,
     meetingId,
     type,
   );
-  if (
-    CLOSED.has(projectMeeting(source, index).status) ||
-    targets.some((target) => target.type === type)
-  )
-    return [];
+  if (CLOSED.has(projectMeeting(source, index).status)) return [];
   return records
     .filter(
       (record) =>
@@ -275,10 +268,6 @@ export function attachMeetingAction(
     throw new Error("Kapalı toplantıya yeni kayıt bağlanamaz.");
   if (CLOSED.has(target.status))
     throw new Error("Yalnızca açık kayıtlar toplantıya bağlanabilir.");
-  if (targets.some((item) => item.type === type))
-    throw new Error(
-      "Toplantının bu takip akışına zaten bir kayıt bağlı. Mevcut kayıt korunuyor.",
-    );
   if (Object.hasOwn(target.sourceFields || {}, "__followupSource"))
     throw new Error(
       "Bu kayıt zaten bir kaynağa bağlı. Mevcut kaynak bağlantısı korunuyor.",
@@ -337,6 +326,38 @@ export function attachWaitingWork(
   };
   const result = records.map((record) =>
     record.id === target.id ? updated : record,
+  );
+  checkPath(source.id, indexRecords(result));
+  return result;
+}
+
+/**
+ * Detach one work or follow-up from its meeting. Both records stay; the
+ * meeting's derived status follows the links that remain.
+ */
+export function unlinkMeetingAction(
+  records,
+  meetingId,
+  targetId,
+  { now = new Date() } = {},
+) {
+  const index = indexRecords(records);
+  const source = index.byId.get(meetingId);
+  if (source?.type !== "meeting")
+    throw new Error("Bağlantı için toplantı kaydı bulunamadı.");
+  const target = index.byId.get(targetId);
+  if (!target) throw new Error("Bağlantısı kaldırılacak kayıt bulunamadı.");
+  if (relation(target)?.recordId !== source.id) return records;
+  const sourceFields = { ...target.sourceFields };
+  delete sourceFields.__followupSource;
+  const updated = {
+    ...target,
+    sourceFields,
+    updatedAt: actionTimestamp(now),
+  };
+  const result = syncActionLinks(
+    records,
+    records.map((record) => (record.id === target.id ? updated : record)),
   );
   checkPath(source.id, indexRecords(result));
   return result;

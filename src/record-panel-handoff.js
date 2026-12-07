@@ -31,7 +31,8 @@ export function createRecordPanelHandoff({
     const control = [...panel.querySelectorAll("[data-action]")].find(
       (candidate) =>
         candidate.dataset.action === ticket.action &&
-        candidate.dataset.route === ticket.route,
+        candidate.dataset.route === ticket.route &&
+        candidate.dataset.targetId === ticket.targetId,
     );
     (control || panel.querySelector(".close-modal"))?.focus({
       preventScroll: true,
@@ -59,6 +60,8 @@ export function createRecordPanelHandoff({
       id: getId(),
       action: control.dataset.action,
       route: control.dataset.route,
+      // One of several linked records: focus comes back to the same row.
+      targetId: control.dataset.targetId,
       scrollTop: panel.querySelector(bodySelector)?.scrollTop || 0,
     };
     current = ticket;

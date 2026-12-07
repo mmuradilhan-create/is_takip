@@ -29,6 +29,7 @@ export function createMeetingRecordPanel({
   onEdit = () => {},
   onRoute = () => {},
   onLinkAction = null,
+  onUnlinkAction = null,
   onError = () => {},
 } = {}) {
   if (!root || typeof getRecords !== "function")
@@ -96,25 +97,34 @@ export function createMeetingRecordPanel({
     return `<span class="badge status-${esc(statusForDisplay(record.status, record.type))}"><span class="dot"></span>${esc(statusLabel(record.type, record.status))}</span>`;
   }
 
+  /**
+   * One section per route: every linked work (or follow-up) as a row with its
+   * status, date, Aç and Kaldır; adding a new one or linking an existing one
+   * stays possible while the meeting is open.
+   */
   function routeMarkup(record, type, targets, candidates) {
-    const target = targets.find((item) => item.type === type);
-    if (!target && CLOSED.has(record.status)) return "";
+    const linked = targets.filter((item) => item.type === type);
+    const open = !CLOSED.has(record.status);
+    if (!linked.length && !open) return "";
     const daily = type === "daily";
-    const label = target
-      ? daily
-        ? "İşi aç"
-        : "Takibi aç"
-      : daily
-        ? "Yeni adım ekle"
-        : "Yeni takip ekle";
-    const date = target && (daily ? target.dueDate : target.nextFollowUpDate);
-    const routeAttributes = `data-action="meeting-record-route" data-id="${esc(record.id)}" data-route="${type}"`;
+    const openLabel = daily ? "İşi aç" : "Takibi aç";
+    const createLabel = daily ? "Yeni iş ekle" : "Yeni takip ekle";
     const caption = daily ? "Mevcut günlük işi bağla" : "Mevcut takibi bağla";
     const attach =
-      !target && typeof onLinkAction === "function"
+      open && typeof onLinkAction === "function"
         ? `<form id="meeting-link-${type}-form" class="goal-link-child-form" data-id="${esc(record.id)}" data-route="${type}"><label for="meeting-link-${type}">${caption}</label><div class="goal-link-child-controls"><select id="meeting-link-${type}" name="childId" data-route="${type}" aria-label="${caption}"${candidates.length ? "" : " disabled"}><option value="">${candidates.length ? "Kayıt seç" : daily ? "Uygun günlük iş yok" : "Uygun takip yok"}</option>${candidates.map((child) => `<option value="${esc(child.id)}"${child.id === linkDraftIds[type] ? " selected" : ""}>${esc(child.title)}</option>`).join("")}</select><button type="submit" class="btn"${linkDraftIds[type] ? "" : " disabled"}>Bağla</button></div><p id="meeting-link-${type}-error" class="meeting-record-link-error" role="alert"${linkErrors[type] ? "" : " hidden"}>${esc(linkErrors[type])}</p></form>`
         : "";
-    return `<section class="meeting-record-route" data-meeting-route="${type}"><div class="meeting-record-section-heading"><h3 tabindex="-1" data-meeting-section-heading="${type}">${daily ? "Bağlı günlük işler" : "Bağlı takipler"} <small aria-label="${target ? 1 : 0} kayıt">${target ? 1 : 0}</small></h3>${target ? "" : `<button type="button" class="text-btn meeting-record-create" ${routeAttributes}>${plusIcon}<span>${label}</span></button>`}</div>${target ? `<ul class="meeting-record-linked-list"><li class="meeting-record-linked-row"><div class="meeting-record-linked-copy"><p class="meeting-record-linked-title">${esc(target.title)}</p><div class="meeting-record-route-facts">${statusMarkup(target)}${date ? `<span>${daily ? "Teslim" : "Sonraki takip"}: <time datetime="${esc(date)}">${esc(formatDate(date))}</time></span>` : ""}</div></div><button type="button" class="text-btn meeting-record-open" ${routeAttributes}>${label}</button></li></ul>` : `<p class="meeting-record-muted meeting-record-empty">${daily ? "Henüz bağlı günlük iş yok." : "Henüz bağlı takip yok."}</p>`}${attach}</section>`;
+    const rows = linked
+      .map((target) => {
+        const date = daily ? target.dueDate : target.nextFollowUpDate;
+        const unlink =
+          typeof onUnlinkAction === "function"
+            ? `<button type="button" class="text-btn meeting-record-unlink" data-action="meeting-record-unlink" data-id="${esc(record.id)}" data-route="${type}" data-target-id="${esc(target.id)}" aria-label="${esc(target.title)}: bağlantıyı kaldır">Kaldır</button>`
+            : "";
+        return `<li class="meeting-record-linked-row" data-target-id="${esc(target.id)}"><div class="meeting-record-linked-copy"><p class="meeting-record-linked-title">${esc(target.title)}</p><div class="meeting-record-route-facts">${statusMarkup(target)}${date ? `<span>${daily ? "Teslim" : "Sonraki takip"}: <time datetime="${esc(date)}">${esc(formatDate(date))}</time></span>` : ""}</div></div><div class="meeting-record-linked-actions"><button type="button" class="text-btn meeting-record-open" data-action="meeting-record-route" data-id="${esc(record.id)}" data-route="${type}" data-target-id="${esc(target.id)}" aria-label="${esc(target.title)}: ${openLabel.toLocaleLowerCase("tr-TR")}">${openLabel}</button>${unlink}</div></li>`;
+      })
+      .join("");
+    return `<section class="meeting-record-route" data-meeting-route="${type}"><div class="meeting-record-section-heading"><h3 tabindex="-1" data-meeting-section-heading="${type}">${daily ? "Bağlı günlük işler" : "Bağlı takipler"} <small aria-label="${linked.length} kayıt">${linked.length}</small></h3>${open ? `<button type="button" class="text-btn meeting-record-create" data-action="meeting-record-route" data-id="${esc(record.id)}" data-route="${type}">${plusIcon}<span>${createLabel}</span></button>` : ""}</div>${linked.length ? `<ul class="meeting-record-linked-list">${rows}</ul>` : `<p class="meeting-record-muted meeting-record-empty">${daily ? "Henüz bağlı günlük iş yok." : "Henüz bağlı takip yok."}</p>`}${attach}</section>`;
   }
 
   function updateBusyState() {
@@ -173,6 +183,9 @@ export function createMeetingRecordPanel({
     const active = document.activeElement;
     const action = panel.contains(active) ? active.dataset.action : null;
     const route = panel.contains(active) ? active.dataset.route : null;
+    const targetId = panel.contains(active)
+      ? active.dataset.targetId || null
+      : null;
     const elementId = panel.contains(active) ? active.id : null;
     const bodyFocused = active?.classList?.contains("meeting-record-body");
     const routes = ["daily", "waiting"]
@@ -190,7 +203,8 @@ export function createMeetingRecordPanel({
         [...panel.querySelectorAll("[data-action]")].find(
           (candidate) =>
             candidate.dataset.action === action &&
-            (candidate.dataset.route || null) === route,
+            (candidate.dataset.route || null) === route &&
+            (candidate.dataset.targetId || null) === targetId,
         );
       (control || panel.querySelector(".close-modal"))?.focus({
         preventScroll: true,
@@ -198,7 +212,7 @@ export function createMeetingRecordPanel({
     } else if (bodyFocused) body.focus({ preventScroll: true });
   }
 
-  function open(id, { trigger = null } = {}) {
+  function open(id, { trigger = null, section = null } = {}) {
     if (!canActivate()) return;
     try {
       const record = find(id);
@@ -223,6 +237,14 @@ export function createMeetingRecordPanel({
       if (!panel.open) {
         panel.show();
         panel.querySelector(".close-modal")?.focus({ preventScroll: true });
+      }
+      // Opened from a list summary: that route's section comes into view.
+      const heading =
+        section &&
+        panel.querySelector(`[data-meeting-section-heading="${section}"]`);
+      if (heading) {
+        heading.scrollIntoView({ block: "start" });
+        heading.focus({ preventScroll: true });
       }
     } catch (error) {
       close();
@@ -276,7 +298,9 @@ export function createMeetingRecordPanel({
       if (!destroyed && panel.open && selectedId === record.id) {
         refresh();
         const target = saved
-          ? panel.querySelector(`.meeting-record-open[data-route="${type}"]`)
+          ? [...panel.querySelectorAll(".meeting-record-open")].find(
+              (control) => control.dataset.targetId === childId,
+            )
           : panel.querySelector(`#meeting-link-${type}`);
         (
           target ||
@@ -336,6 +360,7 @@ export function createMeetingRecordPanel({
         "meeting-record-close",
         "meeting-record-edit",
         "meeting-record-route",
+        "meeting-record-unlink",
       ].includes(action)
     )
       return;
@@ -357,9 +382,21 @@ export function createMeetingRecordPanel({
     }
     const type = control.dataset.route;
     if (!["daily", "waiting"].includes(type)) return;
-    const target = linkedActions(record.id, getRecords()).find(
-      (item) => item.type === type,
-    );
+    const targetId = control.dataset.targetId || "";
+    const target = targetId
+      ? linkedActions(record.id, getRecords()).find(
+          (item) => item.id === targetId,
+        )
+      : null;
+    if (action === "meeting-record-unlink") {
+      if (target) void unlinkAction(type, target.id);
+      else refresh();
+      return;
+    }
+    if (targetId && !target) {
+      refresh();
+      return;
+    }
     if (
       !target &&
       CLOSED.has(resolveActionSource(record, getRecords()).status)
@@ -367,7 +404,45 @@ export function createMeetingRecordPanel({
       refresh();
       return;
     }
-    handoff.run(control, () => onRoute(record.id, type));
+    handoff.run(control, () =>
+      onRoute(
+        record.id,
+        type,
+        target ? { targetId: target.id } : { create: true },
+      ),
+    );
+  }
+
+  /** Detach one linked record; both records stay and Undo brings it back. */
+  async function unlinkAction(type, targetId) {
+    if (!canActivate() || typeof onUnlinkAction !== "function") return;
+    const record = find(selectedId);
+    if (record?.type !== "meeting") return;
+    const ids = linkedActions(record.id, getRecords())
+      .filter((item) => item.type === type)
+      .map((item) => item.id);
+    const neighbour =
+      ids[ids.indexOf(targetId) + 1] || ids[ids.indexOf(targetId) - 1];
+    linking = type;
+    updateBusyState();
+    try {
+      await onUnlinkAction(record.id, targetId);
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    } finally {
+      linking = null;
+      renderKey = "";
+      if (!destroyed && panel.open && selectedId === record.id) {
+        refresh();
+        (
+          [...panel.querySelectorAll(".meeting-record-open")].find(
+            (control) => control.dataset.targetId === neighbour,
+          ) ||
+          panel.querySelector(`[data-meeting-section-heading="${type}"]`) ||
+          panel.querySelector(".close-modal")
+        )?.focus({ preventScroll: true });
+      }
+    }
   }
 
   function onEscape(event) {

@@ -200,14 +200,15 @@ export function prepareRecordCreation(
     )
       throw new Error("Kaynak kayıt için geçerli bir takip akışı seç.");
     const existing = linkedAction(source.id, records, requestedType);
+    // An open waiting topic takes more daily steps; an open meeting takes
+    // more works and follow-ups.
     if (
       forceNewSourceAction &&
-      (source.type !== "waiting" ||
-        requestedType !== "daily" ||
-        CLOSED.has(source.status))
+      (CLOSED.has(source.status) ||
+        (source.type === "waiting" && requestedType !== "daily"))
     )
       throw new Error(
-        "Yeni adım yalnızca açık bekleyen konu için eklenebilir.",
+        "Yeni kayıt yalnızca açık bir toplantıya veya bekleyen konuya eklenebilir.",
       );
     if (existing && !forceNewSourceAction)
       return {
@@ -219,7 +220,9 @@ export function prepareRecordCreation(
       };
   }
   if (forceNewSourceAction && !source)
-    throw new Error("Yeni adım için açık bekleyen konu gereklidir.");
+    throw new Error(
+      "Yeni kayıt için açık bir toplantı veya bekleyen konu gereklidir.",
+    );
   if (
     !["", "daily", "waiting", "both"].includes(meetingRoute) ||
     (meetingRoute && (source || requestedType !== "meeting"))

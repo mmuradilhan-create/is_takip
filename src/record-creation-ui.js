@@ -240,9 +240,9 @@ export function createRecordCreationUI({
       ).key;
       initial._numeric = Boolean(
         values.numeric ??
-          ((values.targetValue != null &&
-            String(values.targetValue).trim() !== "") ||
-            String(values.metric || "").trim()),
+        ((values.targetValue != null &&
+          String(values.targetValue).trim() !== "") ||
+          String(values.metric || "").trim()),
       );
     }
     return initial;
@@ -540,12 +540,13 @@ export function createRecordCreationUI({
             "Kaynak kayıt artık bulunamıyor. Taslağın burada korunuyor.";
         else if (
           context.forceNewSourceAction &&
-          (source.type !== "waiting" ||
-            currentType !== "daily" ||
-            CLOSED.has(source.status))
+          (CLOSED.has(source.status) ||
+            (source.type === "waiting" && currentType !== "daily"))
         )
           unavailable =
-            "Bu bekleyen konuya yeni iş eklenemiyor. Taslağın burada korunuyor.";
+            source.type === "meeting"
+              ? "Bu toplantıya yeni kayıt eklenemiyor. Taslağın burada korunuyor."
+              : "Bu bekleyen konuya yeni iş eklenemiyor. Taslağın burada korunuyor.";
         else if (!context.forceNewSourceAction) {
           reusedTarget = linkedAction(source.id, getRecords(), currentType);
         }

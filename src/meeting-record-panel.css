@@ -287,3 +287,33 @@ body[data-work-session] #meeting-record-panel {
     padding: 12px 14px;
   }
 }
+
+/* Several linked records: rows are separated, and each has Aç and Kaldır. */
+.meeting-record-linked-row + .meeting-record-linked-row {
+  border-top: 1px solid var(--theme-border, #e8eee4);
+}
+
+.meeting-record-linked-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.meeting-record-unlink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 0;
+  color: var(--theme-muted, #74836a);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.meeting-record-unlink:hover {
+  color: #a3261d;
+}
+
+[data-theme="dark"] .meeting-record-unlink:hover {
+  color: #f5bab2;
+}

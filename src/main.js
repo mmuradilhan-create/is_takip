@@ -142,6 +142,7 @@ import {
   syncActionLinks,
   buildMeetingActions,
   attachMeetingAction,
+  unlinkMeetingAction,
   attachWaitingWork,
   unlinkWaitingWork,
 } from "./action-links.js";
@@ -1481,22 +1482,38 @@ export async function startMainApp() {
     return `<span class="waiting-last-date" title="${record.lastFollowUpDate ? esc(record.lastFollowUpDate) : "Henüz takip kaydı yok"}">${content}</span>`;
   }
   // A linked flow is its status box with a small square button that opens
-  // it, and its date underneath; a missing one is its create button.
+  // it, and its date underneath; a missing one is its create button. Several
+  // linked records fold into one summary box that opens the meeting's panel.
   function meetingLinkedCell(record, type) {
-    const target = meetingTargets(record).find((item) => item.type === type);
-    if (!target && !active(record))
+    const linked = meetingTargets(record).filter((item) => item.type === type);
+    if (!linked.length && !active(record))
       return `<td class="meeting-linked-cell" data-route="${type}"></td>`;
     const daily = type === "daily";
-    if (!target) {
+    if (!linked.length) {
       const caption = daily ? "İş oluştur" : "Takip oluştur";
       return `<td class="meeting-linked-cell" data-route="${type}"><div class="meeting-linked-row"><button type="button" class="meeting-route" data-action="meeting-route" data-route="${type}" data-id="${esc(record.id)}" title="${caption}" aria-label="${esc(record.title)}: ${caption.toLocaleLowerCase("tr-TR")}">${icon(daily ? "list" : "clock")}<span>${caption}</span></button></div></td>`;
     }
-    const date = daily ? target.dueDate : target.nextFollowUpDate;
+    const dateOf = (target) => (daily ? target.dueDate : target.nextFollowUpDate);
+    if (linked.length > 1) {
+      const open = linked.filter((target) => active(target));
+      const noun = daily ? "iş" : "takip";
+      const label = open.length
+        ? `${linked.length} ${noun} · ${open.length} açık`
+        : `${linked.length} ${noun} · hepsi kapalı`;
+      const nearest = open
+        .map(dateOf)
+        .filter(Boolean)
+        .sort()[0];
+      const caption = daily ? "En yakın teslim" : "En yakın takip";
+      return `<td class="meeting-linked-cell" data-route="${type}"><div class="meeting-linked-row"><button type="button" class="meeting-linked-summary${open.length ? "" : " is-closed"}" data-action="meeting-linked-summary" data-id="${esc(record.id)}" data-route="${type}" aria-haspopup="dialog" aria-controls="meeting-record-panel" aria-label="${esc(record.title)}: bağlı ${linked.length} ${noun}, ${open.length} açık; ayrıntıları aç">${icon(daily ? "list" : "clock")}<span>${label}</span></button></div>${nearest ? `<div class="meeting-linked-date${nearest < today() ? " is-late" : ""}">${caption}: ${esc(formatDate(nearest))}</div>` : ""}</td>`;
+    }
+    const target = linked[0];
+    const date = dateOf(target);
     const dateCaption = daily ? "İş teslimi" : "Sonraki takip";
     const late = date && active(target) && date < today();
     const kind = daily ? "iş" : "takip";
     const open = daily ? "İşi aç" : "Takibi aç";
-    return `<td class="meeting-linked-cell" data-route="${type}"><div class="meeting-linked-row">${statusBadge(target, { sourceId: record.id, targetId: target.id, caption: `${record.title}: ${kind} durumunu değiştir` })}<button type="button" class="meeting-open linked-action-control" data-action="open-linked-action" data-route="${type}" data-id="${esc(record.id)}" data-record-link-tooltip="${open}: ${esc(target.title)}" aria-label="${esc(record.title)}: ${open.toLocaleLowerCase("tr-TR")}">${icon("arrow")}</button></div>${date ? `<div class="meeting-linked-date${late ? " is-late" : ""}">${dateCaption}: ${esc(formatDate(date))}</div>` : ""}</td>`;
+    return `<td class="meeting-linked-cell" data-route="${type}"><div class="meeting-linked-row">${statusBadge(target, { sourceId: record.id, targetId: target.id, caption: `${record.title}: ${kind} durumunu değiştir` })}<button type="button" class="meeting-open linked-action-control" data-action="open-linked-action" data-route="${type}" data-id="${esc(record.id)}" data-target-id="${esc(target.id)}" data-record-link-tooltip="${open}: ${esc(target.title)}" aria-label="${esc(record.title)}: ${open.toLocaleLowerCase("tr-TR")}">${icon("arrow")}</button></div>${date ? `<div class="meeting-linked-date${late ? " is-late" : ""}">${dateCaption}: ${esc(formatDate(date))}</div>` : ""}</td>`;
   }
   // Each meeting is one line however long its decision or linked names get;
   // the decision previews from its own symbol like a note, and everything
@@ -2698,7 +2715,7 @@ export async function startMainApp() {
   function openLinkedAction(
     id,
     routeType = null,
-    { keepRecordPanel = false } = {},
+    { keepRecordPanel = false, targetId = "" } = {},
   ) {
     try {
       const source = state.records.find(
@@ -2711,9 +2728,11 @@ export async function startMainApp() {
         openEditor(source.id);
         return;
       }
-      const linked = routeType
-        ? linkedAction(id, state.records, routeType)
-        : targets[0];
+      const linked = targetId
+        ? targets.find((item) => item.id === targetId)
+        : routeType
+          ? linkedAction(id, state.records, routeType)
+          : targets[0];
       if (linked) {
         const meetingReturn =
           source.type === "meeting" && state.view === "meeting"
@@ -2760,7 +2779,7 @@ export async function startMainApp() {
     if (except !== "goal") goalPanel?.close();
     if (except !== "history") workJournal?.close();
   }
-  function openRecordPreview(type, id, trigger = null) {
+  function openRecordPreview(type, id, trigger = null, section = null) {
     const preview =
       type === "meeting" ? meetingRecordPanel : waitingRecordPanel;
     if (!preview?.canOpen(id)) return;
@@ -2772,12 +2791,27 @@ export async function startMainApp() {
     recordNotes?.close();
     closeRecordPreviews(type);
     trigger?.focus({ preventScroll: true });
-    preview.open(id, { trigger });
+    preview.open(id, { trigger, ...(section ? { section } : {}) });
   }
-  function openPanelRoute(id, type) {
-    const target = linkedAction(id, state.records, type);
+  // From a meeting's panel: open one linked record, or add a new one beside
+  // those already linked.
+  function openPanelRoute(id, type, { targetId = "", create = false } = {}) {
+    if (create) {
+      openEditor(null, "", id, type, {
+        keepRecordPanel: true,
+        forceNewSourceAction: true,
+      });
+      return;
+    }
+    const target = targetId
+      ? linkedActions(id, state.records).find((item) => item.id === targetId)
+      : linkedAction(id, state.records, type);
     if (target?.type === "waiting") {
       openRecordPreview("waiting", target.id);
+      return;
+    }
+    if (target) {
+      openEditor(target.id, "", "", "daily", { keepRecordPanel: true });
       return;
     }
     openLinkedAction(id, type, { keepRecordPanel: true });
@@ -3625,6 +3659,13 @@ export async function startMainApp() {
       if (saved) toast("Kayıt bağlandı. Geri alınabilir.");
       return saved;
     },
+    onUnlinkAction: (meetingId, targetId) => {
+      const next = unlinkMeetingAction(state.records, meetingId, targetId);
+      if (next === state.records) return true;
+      const saved = saveRecords(next, "Toplantı bağlantısını kaldırma");
+      if (saved) toast("Bağlantı kaldırıldı. Geri alınabilir.");
+      return saved;
+    },
     onError: (message) => toast(message, true),
   });
   window.addEventListener("pagehide", meetingRecordPanel.destroy, {
@@ -4290,7 +4331,13 @@ export async function startMainApp() {
         meetingBoth?.open(id);
         break;
       case "open-linked-action":
-        openLinkedAction(id, button.dataset.route || null);
+        openLinkedAction(id, button.dataset.route || null, {
+          targetId: button.dataset.targetId || "",
+        });
+        break;
+      case "meeting-linked-summary":
+        event.preventDefault();
+        openRecordPreview("meeting", id, button, button.dataset.route);
         break;
       case "dashboard-weekly":
       case "dashboard-previous":

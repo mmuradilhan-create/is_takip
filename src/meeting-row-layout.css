@@ -134,3 +134,53 @@
     min-width: 560px;
   }
 }
+
+/* Several linked records: one summary box as wide as a status box and its
+   open button; it opens the meeting's panel at that list. */
+.meeting-table .meeting-linked-summary {
+  display: inline-flex;
+  flex: 0 0 132px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 132px;
+  height: 30px;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid var(--theme-border, #d2decc);
+  border-radius: 6px;
+  background: var(--theme-soft, #f1f6ed);
+  color: var(--theme-ink, #34503a);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.meeting-table .meeting-linked-summary:hover {
+  background: var(--theme-hover, #e8f1e3);
+}
+
+.meeting-table .meeting-linked-summary.is-closed {
+  color: var(--theme-muted, #74836a);
+  font-weight: 500;
+}
+
+.meeting-table .meeting-linked-summary svg {
+  flex: 0 0 13px;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 879px) {
+  .meeting-table .meeting-linked-summary {
+    flex-basis: 128px;
+    width: 128px;
+    padding: 0 4px;
+  }
+}

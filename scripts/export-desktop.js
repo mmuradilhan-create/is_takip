@@ -814,6 +814,15 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+TOPLANTI KUTULARI VE WIDGET'TA TOPLANTI (1.16.1)
+
+Toplanti listesinde bagli is ve takip "1 is · acik", "1 takip · kapali",
+"3 is · 2 acik" gibi bir kutudur; kutu paneli o bolumde acar. Bagli kaydin
+durumu paneldeki satirindan degisir. Toplanti formunda bagli kayitlar alt alta
+satirlardir. Takip panelindeki gecmiste kaydin uzerine gelince Duzenle ve Sil
+cikar. Widget'ta toplanti baslayinca butun alan toplantinin olur; Calisma veya
+Ajanda'dayken baslikta kirmizi noktali Toplanti sekmesi gorunur.
+
 TOPLANTI MADDELERI VE TOPLANTI MODU (1.16.0)
 
 Bir toplantiya birden cok gunluk is ve takip baglanabilir. Listede tek bagli
@@ -850,7 +859,7 @@ TOPLANTI SATIRLARI VE KARAR SIMGESI (1.15.2)
 
 Her toplanti satiri iki cizgidir: ustte baslik, durum ve bagli isin/takibin
 durum kutulari ayni hizada; altta toplanti tarihi, is teslimi ve sonraki takip.
-Durum kutusunun yanindaki kare -> dugmesi isi veya takibi dogrudan acar.
+Bagli kayitlar 1.16.1'den beri acik/kapali kutusudur ve paneli acar.
 Uzun basliklar diger listelerdeki gibi alt satira gecer (1.15.3). Basligin
 yanindaki karar simgesi maddeleri gosterir ve paneli acar (1.16.0). Maddesi
 olmayan toplantida simge soluktur, tiklayinca madde yazilir. Basliga

@@ -814,6 +814,12 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+WIDGET'TA MADDE DUZENLEME (1.16.4)
+
+Widget'in toplanti gorunumunde maddenin yazisina tiklamak onu yerinde
+duzenler (Enter kaydeder, Escape vazgecer). Uzerine gelince cikan x maddeyi
+siler; ana penceredeki Geri al ile geri gelir.
+
 TOPLANTI DURUMU VE SATIRDAN BASLATMA (1.16.2)
 
 Bagli kayitli toplantinin durumu da elle degisir; kayit formundaki Durum

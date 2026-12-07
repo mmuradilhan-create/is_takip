@@ -221,6 +221,28 @@ test("meeting mode: one meeting is live, writes from the panel's bottom line and
   await expect(
     panel.locator(".meeting-item").getByRole("checkbox"),
   ).toHaveAttribute("aria-checked", "true");
+  // An item is written over in place and deleted from the widget.
+  await card.locator(".wb-meeting-text").first().click();
+  const edit = widget.locator("#wb-meeting-edit");
+  await expect(edit).toBeFocused();
+  await edit.fill("vazgeç");
+  await edit.press("Escape");
+  await expect(card.locator(".wb-meeting-item")).toHaveText(["Widget kararı"]);
+  await card.locator(".wb-meeting-text").first().click();
+  await edit.fill("Widget kararı düzeltildi");
+  await edit.press("Enter");
+  await expect(panel.locator(".meeting-item")).toHaveText([
+    "Widget kararı düzeltildi",
+  ]);
+  await widget.locator("#wb-meeting-input").fill("Silinecek not");
+  await widget.locator("#wb-meeting-input").press("Enter");
+  await expect(card.locator(".wb-meeting-item")).toHaveCount(2);
+  await card.locator(".wb-meeting-item").nth(1).hover();
+  await card.getByRole("button", { name: "Silinecek not: sil" }).click();
+  await expect(card.locator(".wb-meeting-item")).toHaveText([
+    "Widget kararı düzeltildi",
+  ]);
+  await expect(panel.locator(".meeting-item")).toHaveCount(1);
   // Ending it in the widget ends it everywhere and returns to work.
   await card.getByRole("button", { name: "Bitir" }).click();
   await expect(card).toBeHidden();

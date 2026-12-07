@@ -16,9 +16,11 @@ import { normalizeNotes } from "./workspace-notes.js";
 import {
   addMeetingItem,
   decisionDone,
+  editMeetingItem,
   liveMeeting,
   meetingItemsOf,
   liveDuration,
+  removeMeetingItem,
   toggleMeetingItem,
 } from "./meeting-items.js";
 
@@ -146,6 +148,9 @@ export function createWidgetWork({
   const meetingKindButton = root.querySelector('[data-wb="meeting-kind"]');
   let meetingKind = "decision";
   let meetingSaving = false;
+  // The item being written over in place, and what has been typed so far.
+  let meetingEditId = null;
+  let meetingEditDraft = "";
   const reminderStrip = document.getElementById("widget-reminders");
   const reminderList = document.getElementById("widget-reminder-list");
   let reminderSaving = false;
@@ -690,11 +695,27 @@ export function createWidgetWork({
           const mark = decision
             ? `<button type="button" class="wb-meeting-check" role="checkbox" aria-checked="${ticked}" data-wb="meeting-toggle" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.text)}: ${ticked ? "yapıldı" : "yapılmadı"}"${(ticked && !item.done) || meetingSaving ? " disabled" : ""}>${check}</button>`
             : '<span class="wb-meeting-bullet" aria-hidden="true"></span>';
-          return `<li class="wb-meeting-item is-${item.kind}${ticked ? " is-done" : ""}">${mark}<span>${escapeHtml(item.text)}</span></li>`;
+          const label = escapeHtml(item.text);
+          const body =
+            item.id === meetingEditId
+              ? `<textarea id="wb-meeting-edit" class="wb-meeting-edit" data-wb="meeting-edit-field" data-id="${escapeHtml(item.id)}" rows="1" maxlength="2000" aria-label="Maddeyi düzenle">${escapeHtml(meetingEditDraft)}</textarea>`
+              : `<button type="button" class="wb-meeting-text" data-wb="meeting-edit" data-id="${escapeHtml(item.id)}" title="Düzenle">${label}</button>`;
+          const remove = `<button type="button" class="wb-meeting-delete" data-wb="meeting-delete" data-id="${escapeHtml(item.id)}" aria-label="${label}: sil" title="Sil"${meetingSaving ? " disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+          return `<li class="wb-meeting-item is-${item.kind}${ticked ? " is-done" : ""}">${mark}${body}${remove}</li>`;
         })
         .join(""),
     );
-    meetingItems.scrollTop = meetingItems.scrollHeight;
+    const edit = meetingItems.querySelector("#wb-meeting-edit");
+    if (edit) {
+      fitMeetingEdit(edit);
+      if (document.activeElement === edit && edit.selectionStart === 0)
+        edit.setSelectionRange(edit.value.length, edit.value.length);
+    } else if (meetingEditId) {
+      // The item went away elsewhere; there is nothing left to write over.
+      meetingEditId = null;
+      meetingEditDraft = "";
+    }
+    if (!meetingEditId) meetingItems.scrollTop = meetingItems.scrollHeight;
     meetingKindButton.dataset.kind = meetingKind;
     meetingKindButton.textContent =
       meetingKind === "decision" ? "Karar" : "Not";
@@ -745,6 +766,73 @@ export function createWidgetWork({
       meetingSaving = false;
       render();
     }
+  }
+
+  function fitMeetingEdit(edit) {
+    edit.style.height = "auto";
+    edit.style.height = `${edit.scrollHeight}px`;
+  }
+
+  function startMeetingEdit(id) {
+    const item = meetingItemsOf(liveMeeting(records) || {}).find(
+      (entry) => entry.id === id,
+    );
+    if (!item) return;
+    meetingEditId = id;
+    meetingEditDraft = item.text;
+    render();
+    const edit = meetingItems.querySelector("#wb-meeting-edit");
+    edit?.focus({ preventScroll: true });
+    edit?.setSelectionRange(edit.value.length, edit.value.length);
+  }
+
+  /** Enter or leaving the box keeps the new words; Escape keeps the old. */
+  function finishMeetingEdit(keep) {
+    if (!meetingEditId) return;
+    const id = meetingEditId;
+    const text = meetingEditDraft.trim();
+    meetingEditId = null;
+    meetingEditDraft = "";
+    const item = meetingItemsOf(liveMeeting(records) || {}).find(
+      (entry) => entry.id === id,
+    );
+    if (keep && item && text && text !== item.text)
+      changeLiveMeeting(
+        (record) => editMeetingItem(record, id, text),
+        "Toplantı maddesini düzenleme",
+      );
+    else render();
+    [...meetingItems.querySelectorAll('[data-wb="meeting-edit"]')]
+      .find((button) => button.dataset.id === id)
+      ?.focus({ preventScroll: true });
+  }
+
+  function onMeetingEditKeydown(event) {
+    if (event.target.id !== "wb-meeting-edit") return;
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      finishMeetingEdit(true);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      finishMeetingEdit(false);
+    }
+  }
+
+  function onMeetingEditInput(event) {
+    if (event.target.id !== "wb-meeting-edit") return;
+    meetingEditDraft = event.target.value;
+    fitMeetingEdit(event.target);
+  }
+
+  function onMeetingEditFocusOut(event) {
+    if (event.target.id !== "wb-meeting-edit" || !event.target.isConnected)
+      return;
+    // A redraw that keeps the box open keeps writing; leaving it saves.
+    window.setTimeout(() => {
+      if (document.activeElement?.id !== "wb-meeting-edit")
+        finishMeetingEdit(true);
+    }, 0);
   }
 
   function onMeetingSubmit(event) {
@@ -909,6 +997,25 @@ export function createWidgetWork({
         ?.focus({ preventScroll: true });
       return;
     }
+    if (action === "meeting-edit") {
+      if (meetingEditId && meetingEditId !== control.dataset.id)
+        finishMeetingEdit(true);
+      startMeetingEdit(control.dataset.id);
+      return;
+    }
+    if (action === "meeting-delete") {
+      const id = control.dataset.id;
+      if (meetingEditId === id) {
+        meetingEditId = null;
+        meetingEditDraft = "";
+      }
+      changeLiveMeeting(
+        (record) => removeMeetingItem(record, id),
+        "Toplantı maddesini silme",
+      );
+      meetingInput.focus({ preventScroll: true });
+      return;
+    }
     if (action === "meeting-end") {
       changeLiveMeeting((record) => {
         const { liveSince: _, ...rest } = record;
@@ -1061,6 +1168,9 @@ export function createWidgetWork({
     }
   root.addEventListener("click", onClick);
   meetingForm?.addEventListener("submit", onMeetingSubmit);
+  meetingItems?.addEventListener("keydown", onMeetingEditKeydown);
+  meetingItems?.addEventListener("input", onMeetingEditInput);
+  meetingItems?.addEventListener("focusout", onMeetingEditFocusOut);
   const meetingTimer = window.setInterval(() => {
     if (meeting && !meeting.hidden && meetingTime.dateTime)
       meetingTime.textContent = liveDuration(meetingTime.dateTime);

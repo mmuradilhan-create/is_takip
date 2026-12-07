@@ -110,6 +110,7 @@ export function createWidgetWork({
   onOpenRecord = () => {},
   onMessage = () => {},
   onOwnSave = () => {},
+  onMeeting = () => {},
 }) {
   const root = document.getElementById("widget-workbench");
   const active = root.querySelector(".wb-active");
@@ -659,6 +660,7 @@ export function createWidgetWork({
     if (!meeting) return;
     const live = workspace && !unavailable ? liveMeeting(records) : null;
     meeting.hidden = !live;
+    onMeeting(live ? live.id : null);
     if (!live) {
       setList(meetingItems, "");
       return;
@@ -682,7 +684,6 @@ export function createWidgetWork({
     setList(
       meetingItems,
       items
-        .slice(-4)
         .map((item) => {
           const decision = item.kind === "decision";
           const ticked = decision && decisionDone(item, records);

@@ -229,6 +229,20 @@ export const widgetDocumentHtml = `<!doctype html>
     .widget-view-toggle:hover { background:#f0f5ec; }
     .widget-shell[data-view="work"] :is(.widget-day-tabs,.widget-work,.widget-session) { display:none; }
     .widget-shell[data-view="agenda"] .widget-workbench { display:none; }
+    /* A live meeting has its own view: the whole widget is its minutes. */
+    .widget-shell[data-view="meeting"] :is(.widget-day-tabs,.widget-work,.widget-session) { display:none; }
+    .widget-shell[data-view="meeting"] .widget-workbench > :not(.wb-meeting) { display:none !important; }
+    .widget-shell:not([data-view="meeting"]) .widget-workbench > .wb-meeting { display:none !important; }
+    .widget-shell[data-view="meeting"] .widget-workbench { overflow:hidden; }
+    .widget-shell[data-view="meeting"] .wb-meeting { flex:1 1 auto; min-height:0; }
+    .widget-shell[data-view="meeting"] .wb-meeting-items { flex:1 1 auto; max-height:none; }
+    .widget-shell[data-meeting] .widget-live { display:none; }
+    .widget-meeting-tab { display:inline-flex; align-items:center; gap:6px; min-height:26px; padding:3px 8px; border:1px solid #efcfc6; border-radius:6px; color:#94473a; background:#fffaf8; font-size:11px; font-weight:600; }
+    .widget-meeting-tab[hidden] { display:none; }
+    .widget-meeting-tab:hover { background:#fbeee9; }
+    .widget-meeting-tab-dot { flex:0 0 7px; width:7px; height:7px; border-radius:50%; background:#d0604c; box-shadow:0 0 0 2px #f8e1dc; }
+    [data-theme="dark"] .widget-meeting-tab { color:#f0a395; background:#201a19; border-color:#5a3c36; }
+    html[data-widget-strip] .widget-meeting-tab { display:none; }
     .widget-reminders { flex:0 0 auto; min-width:0; border:1px solid #e5c082; border-radius:10px; background:#fff6e3; }
     .widget-reminders[hidden] { display:none; }
     .widget-reminders ul { list-style:none; margin:0; padding:0; }
@@ -292,7 +306,6 @@ export const widgetDocumentHtml = `<!doctype html>
     .widget-workbench[data-mode="idle"] > .wb-upcoming > ul { flex:1 1 auto; }
     .widget-workbench[data-phase="paused"] > .wb-paused { flex:0 0 auto; }
     .widget-workbench[data-phase="paused"] > :is(.wb-paused,.wb-upcoming) > ul { flex:1 1 auto; }
-    .widget-workbench:has(> .wb-meeting:not([hidden])) > .wb-idle { display:none; }
     .wb-meeting { display:flex; flex-direction:column; flex:0 0 auto; gap:6px; padding:8px 9px; border:1px solid #efcfc6; border-radius:10px; background:#fffaf8; }
     .wb-meeting-head { display:flex; align-items:center; gap:7px; min-width:0; }
     .wb-meeting-dot { flex:0 0 8px; width:8px; height:8px; border-radius:50%; background:#d0604c; box-shadow:0 0 0 3px #f8e1dc; }
@@ -400,7 +413,7 @@ export const widgetDocumentHtml = `<!doctype html>
 </head>
 <body>
   <main class="widget-shell" data-view="work">
-    <header class="widget-header"><h1>ODAK</h1><button type="button" class="widget-strip-line" id="widget-strip-line" data-phase="idle" title="Widget'ı büyüt"><span class="widget-strip-dot" aria-hidden="true"></span><span class="widget-strip-text">Çalışılan iş yok</span><span class="widget-strip-meta" id="widget-strip-meta"></span></button><button type="button" class="widget-strip-action" id="widget-strip-action" hidden></button><div class="widget-header-tools"><span class="widget-live">Çalışma</span><button type="button" class="widget-view-toggle" id="widget-view-toggle" aria-controls="widget-agenda-views" title="Ajandayı göster"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></svg><span>Ajanda</span></button><button type="button" id="widget-reminder-button" class="widget-reminder-trigger" aria-haspopup="dialog" aria-controls="reminder-panel" aria-expanded="false" aria-label="Hatırlatmalar" title="Hatırlatmalar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Zm4 11a2 2 0 0 0 4 0"/></svg><span class="reminder-count" hidden></span></button><button type="button" class="widget-strip-toggle" id="widget-strip" aria-label="Şeride küçült" aria-pressed="false" title="Şeride küçült"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><button type="button" class="widget-pin" id="widget-pin" aria-label="Üstte tut" aria-pressed="false" title="Üstte tut Windows paketiyle kullanılabilir." disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 1-3 4v4l-2 2-3-6-6-3 2-2h4l4-3zM9 15l-6 6"/></svg></button></div></header>
+    <header class="widget-header"><h1>ODAK</h1><button type="button" class="widget-strip-line" id="widget-strip-line" data-phase="idle" title="Widget'ı büyüt"><span class="widget-strip-dot" aria-hidden="true"></span><span class="widget-strip-text">Çalışılan iş yok</span><span class="widget-strip-meta" id="widget-strip-meta"></span></button><button type="button" class="widget-strip-action" id="widget-strip-action" hidden></button><div class="widget-header-tools"><span class="widget-live">Çalışma</span><button type="button" class="widget-view-toggle" id="widget-view-toggle" aria-controls="widget-agenda-views" title="Ajandayı göster"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></svg><span>Ajanda</span></button><button type="button" class="widget-meeting-tab" id="widget-meeting-tab" title="Toplantıya geç" hidden><span class="widget-meeting-tab-dot" aria-hidden="true"></span><span>Toplantı</span></button><button type="button" id="widget-reminder-button" class="widget-reminder-trigger" aria-haspopup="dialog" aria-controls="reminder-panel" aria-expanded="false" aria-label="Hatırlatmalar" title="Hatırlatmalar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Zm4 11a2 2 0 0 0 4 0"/></svg><span class="reminder-count" hidden></span></button><button type="button" class="widget-strip-toggle" id="widget-strip" aria-label="Şeride küçült" aria-pressed="false" title="Şeride küçült"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><button type="button" class="widget-pin" id="widget-pin" aria-label="Üstte tut" aria-pressed="false" title="Üstte tut Windows paketiyle kullanılabilir." disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 1-3 4v4l-2 2-3-6-6-3 2-2h4l4-3zM9 15l-6 6"/></svg></button></div></header>
     <section class="widget-reminders" id="widget-reminders" aria-label="Zamanı gelen hatırlatmalar" hidden><ul id="widget-reminder-list"></ul></section>
     <section class="widget-workbench" id="widget-workbench" aria-label="Çalışma" data-mode="idle">
       <section class="wb-meeting" aria-label="Süren toplantı" hidden><header class="wb-meeting-head"><span class="wb-meeting-dot" aria-hidden="true"></span><span class="wb-meeting-copy"><span class="wb-meeting-label">Toplantıda · <time class="wb-meeting-time"></time></span><strong class="wb-meeting-title"></strong></span><span class="wb-meeting-count"></span><button type="button" class="wb-meeting-end" data-wb="meeting-end">Bitir</button></header><ol class="wb-meeting-items"></ol><form class="wb-meeting-form" id="wb-meeting-form"><button type="button" class="wb-meeting-kind" data-wb="meeting-kind" title="Karar ya da not (↑ ↓)">Karar</button><input id="wb-meeting-input" type="text" maxlength="2000" autocomplete="off" placeholder="Karar yaz, Enter ile ekle" aria-label="Yeni karar"></form></section>

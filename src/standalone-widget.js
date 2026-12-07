@@ -134,6 +134,9 @@ export function startStandaloneWidget() {
   let workMessageTimer = null;
   const shell = document.querySelector(".widget-shell");
   const paneToggle = document.getElementById("widget-view-toggle");
+  const meetingTab = document.getElementById("widget-meeting-tab");
+  // The live meeting, if any; starting one moves the widget to its view.
+  let liveMeetingId = null;
   const stopTheme = watchTheme(document, () => preferences, window);
   const windows = createWindowCoordinator({
     onActivateWidget: () => {
@@ -209,19 +212,36 @@ export function startStandaloneWidget() {
   }
 
   function setPane(next) {
-    pane = next;
+    pane = next === "meeting" && !liveMeetingId ? "work" : next;
     const agenda = pane === "agenda";
     shell.dataset.view = pane;
-    paneToggle.title = agenda ? "Çalışmaya dön" : "Ajandayı göster";
-    paneToggle.querySelector("span").textContent = agenda
-      ? "Çalışma"
-      : "Ajanda";
+    paneToggle.title = pane === "work" ? "Ajandayı göster" : "Çalışmaya dön";
+    paneToggle.querySelector("span").textContent =
+      pane === "work" ? "Ajanda" : "Çalışma";
     document.querySelector(".widget-live").textContent = agenda
       ? "Mini ajanda"
-      : "Çalışma";
+      : pane === "meeting"
+        ? "Toplantı"
+        : "Çalışma";
+    syncMeetingTab();
     if (agenda) refresh(true);
     else work?.refresh();
     showStatus();
+  }
+
+  function syncMeetingTab() {
+    meetingTab.hidden = !liveMeetingId || pane === "meeting";
+    if (liveMeetingId) shell.dataset.meeting = "";
+    else delete shell.dataset.meeting;
+  }
+
+  function onMeeting(id) {
+    if (id === liveMeetingId) return;
+    const started = Boolean(id);
+    liveMeetingId = id;
+    if (started) setPane("meeting");
+    else if (pane === "meeting") setPane("work");
+    else syncMeetingTab();
   }
 
   function refresh(force = false) {
@@ -358,7 +378,12 @@ export function startStandaloneWidget() {
     const target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest("#widget-view-toggle")) {
-      setPane(pane === "agenda" ? "work" : "agenda");
+      setPane(pane === "work" ? "agenda" : "work");
+      return;
+    }
+    if (target.closest("#widget-meeting-tab")) {
+      setPane("meeting");
+      document.getElementById("wb-meeting-input")?.focus();
       return;
     }
     if (target.closest("#widget-pin")) {
@@ -447,6 +472,7 @@ export function startStandaloneWidget() {
       onOwnSave: (before, after) => {
         if (previousRaw === before) previousRaw = after;
       },
+      onMeeting: (id) => onMeeting(id),
       onMessage: (message, tone = "error") => {
         workMessage = message;
         workTone = tone;

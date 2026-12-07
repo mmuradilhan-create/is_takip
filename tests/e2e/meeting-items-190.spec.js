@@ -184,10 +184,27 @@ test("meeting mode: one meeting is live, writes from the panel's bottom line and
   const widget = await context.newPage();
   await widget.setViewportSize({ width: 380, height: 420 });
   await widget.goto("/#widget");
+  // A live meeting has its own view that fills the widget.
+  const shell = widget.locator(".widget-shell");
+  const tab = widget.locator("#widget-meeting-tab");
   const card = widget.locator(".wb-meeting");
+  await expect(shell).toHaveAttribute("data-view", "meeting");
   await expect(card).toBeVisible();
   await expect(card.locator(".wb-meeting-title")).toHaveText("Haftalık");
   await expect(widget.locator(".wb-idle")).toBeHidden();
+  await expect(widget.locator(".wb-upcoming")).toBeHidden();
+  await expect(tab).toBeHidden();
+  // Work and agenda are a click away; the meeting tab brings it back.
+  await widget.locator("#widget-view-toggle").click();
+  await expect(shell).toHaveAttribute("data-view", "work");
+  await expect(card).toBeHidden();
+  await expect(tab).toBeVisible();
+  await widget.locator("#widget-view-toggle").click();
+  await expect(shell).toHaveAttribute("data-view", "agenda");
+  await expect(tab).toBeVisible();
+  await tab.click();
+  await expect(shell).toHaveAttribute("data-view", "meeting");
+  await expect(widget.locator("#wb-meeting-input")).toBeFocused();
   await widget.locator("#wb-meeting-input").fill("Widget kararı");
   await widget.locator("#wb-meeting-input").press("Enter");
   await expect(card.locator(".wb-meeting-item")).toHaveText(["Widget kararı"]);
@@ -197,11 +214,14 @@ test("meeting mode: one meeting is live, writes from the panel's bottom line and
   await expect(
     panel.locator(".meeting-item").getByRole("checkbox"),
   ).toHaveAttribute("aria-checked", "true");
-  // Ending it in the widget ends it everywhere.
+  // Ending it in the widget ends it everywhere and returns to work.
   await card.getByRole("button", { name: "Bitir" }).click();
   await expect(card).toBeHidden();
+  await expect(shell).toHaveAttribute("data-view", "work");
+  await expect(tab).toBeHidden();
   await expect(panel).not.toHaveAttribute("data-live", "true");
-  await expect(
-    panel.getByRole("button", { name: "Toplantıyı başlat" }),
-  ).toBeVisible();
+  // Starting one in the main window moves the open widget to it.
+  await panel.getByRole("button", { name: "Toplantıyı başlat" }).click();
+  await expect(shell).toHaveAttribute("data-view", "meeting");
+  await expect(card.locator(".wb-meeting-title")).toHaveText("Haftalık");
 });

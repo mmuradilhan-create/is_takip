@@ -77,9 +77,11 @@ test("several works fold into a summary box in the list and are each managed in 
       '.meeting-linked-cell[data-route="daily"] .meeting-linked-date',
     ),
   ).toHaveClass(/is-late/);
-  // A single follow-up is its status box alone, without an open arrow.
+  // A single follow-up reads like several: one open/closed box.
   const single = row.locator('.meeting-linked-cell[data-route="waiting"]');
-  await expect(single.locator(".status-trigger")).toHaveCount(1);
+  await expect(single.locator(".meeting-linked-summary")).toHaveText(
+    "1 takip · açık",
+  );
   await expect(single.locator("button")).toHaveCount(1);
   // The summary opens the panel at the works.
   await summary.click();

@@ -3829,7 +3829,16 @@ export async function startMainApp() {
     renderWork: workControl,
     renderJournal: (record) => journalControl(record),
     renderNote: (record) => recordNotes?.button(record) || "",
-    renderTargetStatus: (record) => statusBadge(record),
+    // A linked record's status changes from the meeting's own menu, which
+    // names whose status it is and leaves completion to the tick.
+    renderTargetStatus: (record, source) =>
+      source
+        ? statusBadge(record, {
+            sourceId: source.id,
+            targetId: record.id,
+            caption: `${source.title}: ${record.type === "daily" ? "iş" : "takip"} durumunu değiştir`,
+          })
+        : statusBadge(record),
     renderDateControl: (record) =>
       active(record)
         ? record.type === "waiting"

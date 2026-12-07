@@ -58,9 +58,17 @@ const ownStatus = (page, id) =>
   row(page, id).locator(
     "td.status-col > .status-trigger, td.status-col > .status-summary",
   );
-const routeStatus = (page, id, targetId) =>
-  row(page, id).locator(`.status-trigger[data-target-id="${targetId}"]`);
+// A linked record's status sits in the meeting's panel; the list shows an
+// open/closed box.
 const panel = (page) => page.locator("#meeting-record-panel");
+const routeStatus = (page, id, targetId) =>
+  panel(page).locator(`.status-trigger[data-target-id="${targetId}"]`);
+async function openPanel(page, id) {
+  await row(page, id).locator(".task-name").click();
+  await expect(panel(page)).toBeVisible();
+}
+const closePanel = (page) =>
+  panel(page).getByRole("button", { name: "Kapat", exact: true }).click();
 const form = (page) => page.locator("#editor #record-form");
 const undo = (page) =>
   page.getByRole("button", { name: "Geri al", exact: true }).click();
@@ -142,12 +150,14 @@ test("an unrouted meeting owns all three quick statuses and its preview while un
   ];
   const before = await seed(page, items);
   await expect(ownStatus(page, "own-source")).toHaveText("Planlanacak");
+  await openPanel(page, "unrelated-source");
   await expect(routeStatus(page, "unrelated-source", "own-daily")).toHaveText(
     "Devam",
   );
   await expect(routeStatus(page, "unrelated-source", "own-waiting")).toHaveText(
     "Takipte",
   );
+  await closePanel(page);
   await ownStatus(page, "own-source").click();
   const options = page.locator("#status-menu .status-option");
   await expect(options).toHaveText(CAPTIONS);
@@ -469,9 +479,11 @@ test("linked route closure and reopening derive the meeting summary with one ato
   ).toEqual(items[0]);
   await navigate(page, "meeting");
   await expect(ownStatus(page, "derived-source")).toHaveText("Açık");
+  await openPanel(page, "derived-source");
   await expect(routeStatus(page, "derived-source", "derived-job")).toHaveText(
     "Tamamlandı",
   );
+  await closePanel(page);
   await navigate(page, "waiting");
   await row(page, "derived-reply").locator(".quick-complete").click();
   // Closing a waiting topic asks "Ne oldu?"; an empty Enter goes ahead.
@@ -522,6 +534,7 @@ test("linked route closure and reopening derive the meeting summary with one ato
       return originalSetItem.call(this, name, value);
     };
   }, KEY);
+  await openPanel(page, "derived-source");
   await chooseStatus(
     page,
     routeStatus(page, "derived-source", "derived-job"),
@@ -967,15 +980,15 @@ test("meeting source status, routes and pencil share compact left-aligned column
                 ":scope > .status-trigger, :scope > .status-summary",
               ),
             ],
-            // A route is its create button, or the linked status box.
+            // A route is its create button, or the linked open/closed box.
             [
               ...cells[2].querySelectorAll(
-                ".meeting-route, .meeting-linked-row > .status-trigger",
+                ".meeting-route, .meeting-linked-row > .meeting-linked-summary",
               ),
             ],
             [
               ...cells[3].querySelectorAll(
-                ".meeting-route, .meeting-linked-row > .status-trigger",
+                ".meeting-route, .meeting-linked-row > .meeting-linked-summary",
               ),
             ],
             [...cells[4].querySelectorAll(".row-end-actions > button")],
@@ -1001,6 +1014,9 @@ test("meeting source status, routes and pencil share compact left-aligned column
                   const bounds = control.getBoundingClientRect();
                   return {
                     width: bounds.width,
+                    summary: control.classList.contains(
+                      "meeting-linked-summary",
+                    ),
                     height: bounds.height,
                     fits:
                       bounds.left >= box.left && bounds.right <= box.right + 1,
@@ -1013,8 +1029,8 @@ test("meeting source status, routes and pencil share compact left-aligned column
       });
       for (const entry of dimensions) {
         expect(entry.columnWidths).toHaveLength(5);
-        // Linked columns hold a status box and a square open button (148px),
-        // 136px on small windows; their dates sit underneath.
+        // Linked columns hold an open/closed box (148px), 136px on small
+        // windows; their dates sit underneath.
         const linked = viewport.width >= 880 ? 148 : 136;
         expect(entry.columnWidths[1]).toBeLessThanOrEqual(132);
         expect(entry.columnWidths[2]).toBeLessThanOrEqual(linked + 4);
@@ -1031,9 +1047,23 @@ test("meeting source status, routes and pencil share compact left-aligned column
           expect(
             Math.abs(column.firstLeft - column.headingLeft),
           ).toBeLessThanOrEqual(1);
+          // 96x30 boxes like the daily, goal and waiting lists; a linked
+          // open/closed box is wider for its words.
+          const summary = column.controls[0]?.summary === true;
           expect(column.controls).toEqual([
-            // 96x30 boxes like the daily, goal and waiting lists.
-            { width: index === 3 ? 30 : 96, height: 30, fits: true },
+            {
+              width:
+                index === 3
+                  ? 30
+                  : summary
+                    ? viewport.width >= 880
+                      ? 132
+                      : 128
+                    : 96,
+              summary,
+              height: 30,
+              fits: true,
+            },
           ]);
         }
       }

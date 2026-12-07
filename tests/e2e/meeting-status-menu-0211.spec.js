@@ -35,8 +35,28 @@ const saved = (page) => page.evaluate((key) => localStorage.getItem(key), KEY);
 const store = async (page) => JSON.parse(await saved(page));
 const row = (page, id) =>
   page.locator(`.full-table tr[data-record-row][data-id="${id}"]`);
+// A linked record's status changes in the meeting's panel; the list shows
+// an open/closed box.
+const panel = (page) => page.locator("#meeting-record-panel");
 const routeStatus = (page, id, targetId) =>
-  row(page, id).locator(`.status-trigger[data-target-id="${targetId}"]`);
+  panel(page).locator(
+    `.meeting-record-linked-row[data-target-id="${targetId}"] .status-trigger[data-target-id="${targetId}"]`,
+  );
+async function openPanel(page, id) {
+  if (
+    (await panel(page).isVisible()) &&
+    (await panel(page).getAttribute("data-record-id")) === id
+  )
+    return;
+  if (await panel(page).isVisible())
+    await panel(page).getByRole("button", { name: "Kapat", exact: true }).first().click();
+  await row(page, id).locator(".meeting-title").click();
+  await expect(panel(page)).toBeVisible();
+}
+const closePanel = async (page) => {
+  if (await panel(page).isVisible())
+    await panel(page).getByRole("button", { name: "Kapat", exact: true }).first().click();
+};
 const sourceStatus = (page, id) =>
   row(page, id).locator(".meeting-source-status-col > .status-summary");
 const menu = (page) => page.locator("#status-menu");
@@ -75,6 +95,8 @@ async function seed(page, items) {
 }
 
 async function openMenu(page, id, targetId = null) {
+  if (targetId) await openPanel(page, id);
+  else await closePanel(page);
   const trigger = targetId
     ? routeStatus(page, id, targetId)
     : row(page, id).locator('.status-col > [data-action="status-menu"]');
@@ -97,8 +119,13 @@ test("a linked meeting exposes independent job and follow-up badges and changes 
   await seed(page, items);
   const before = await saved(page);
   const url = page.url();
+  await expect(
+    row(page, "dual").locator(".meeting-linked-summary"),
+  ).toHaveText(["1 iş · açık", "1 takip · açık"]);
+  await openPanel(page, "dual");
   await expect(routeStatus(page, "dual", "own")).toHaveText("Yapılacak");
   await expect(routeStatus(page, "dual", "reply")).toHaveText("Bekleniyor");
+  await closePanel(page);
   await expect(page.locator(".meeting-table thead th")).toHaveText([
     "Aksiyon / Karar",
     "Durum",
@@ -110,15 +137,8 @@ test("a linked meeting exposes independent job and follow-up badges and changes 
     0,
   );
   await expect(
-    row(page, "dual").locator(
-      '.meeting-linked-cell[data-route="daily"] .status-trigger',
-    ),
-  ).toHaveAttribute("data-target-id", "own");
-  await expect(
-    row(page, "dual").locator(
-      '.meeting-linked-cell[data-route="waiting"] .status-trigger',
-    ),
-  ).toHaveAttribute("data-target-id", "reply");
+    row(page, "dual").locator(".meeting-linked-cell .status-trigger"),
+  ).toHaveCount(0);
   await expect(row(page, "dual").locator(".meeting-title-state")).toHaveCount(
     0,
   );
@@ -168,6 +188,7 @@ test("a linked meeting exposes independent job and follow-up badges and changes 
     ...items[0],
     status: "in_progress",
   });
+  await closePanel(page);
   await expect(sourceStatus(page, "dual")).toHaveText("Açık");
   await expect(
     row(page, "dual").locator(
@@ -220,6 +241,7 @@ test("closing the last target closes the linked meeting in the same transaction 
   await openMenu(page, "completion", "own");
   await expect(option(page, "own", "completed")).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await closePanel(page);
   await page.locator('#nav [data-view="daily"]').click();
   await row(page, "own").locator(".quick-complete").click();
   await page.locator('#nav [data-view="meeting"]').click();
@@ -235,6 +257,7 @@ test("closing the last target closes the linked meeting in the same transaction 
   });
   await expect(row(page, "completion")).toBeVisible();
   await expect(sourceStatus(page, "completion")).toHaveText("Açık");
+  await openPanel(page, "completion");
   await expect(routeStatus(page, "completion", "own")).toHaveText("Tamamlandı");
   await expect(routeStatus(page, "completion", "reply")).toHaveText("Açık");
   await openMenu(page, "completion", "reply");
@@ -244,6 +267,7 @@ test("closing the last target closes the linked meeting in the same transaction 
   );
   await expect(option(page, "reply", "completed")).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await closePanel(page);
   await page.locator('#nav [data-view="waiting"]').click();
   await row(page, "reply").locator(".quick-complete").click();
   // Closing a waiting topic asks "Ne oldu?"; an empty Enter goes ahead.

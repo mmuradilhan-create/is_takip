@@ -203,18 +203,22 @@ test("action headers and controls share compact left alignment across meeting, g
       await expect(page.locator("#editor")).not.toBeVisible();
       expect(await saved(page)).toBe(initial);
 
-      // A linked work shows its status box; it opens from the details panel.
+      // A linked work shows an open/closed box; it opens from the panel.
       const waitingRoute = row.locator(
         '.meeting-linked-cell[data-route="waiting"] .meeting-route',
       );
       await expect(waitingRoute).toHaveText("Takip oluştur");
-      const dailyStatus = row.locator(
-        '.meeting-linked-cell[data-route="daily"] .status-trigger',
+      const dailyBox = row.locator(
+        '.meeting-linked-cell[data-route="daily"] .meeting-linked-summary',
       );
-      for (const box of [dailyStatus, waitingRoute]) {
+      await expect(dailyBox).toHaveText("1 iş · açık");
+      for (const [box, width] of [
+        [dailyBox, viewport.width >= 880 ? 132 : 128],
+        [waitingRoute, 96],
+      ]) {
         const bounds = await box.boundingBox();
-        // The same 96x30 box as the other lists, with its text fully shown.
-        expect(Math.round(bounds.width)).toBe(96);
+        // 30 high like the other lists, with its text fully shown.
+        expect(Math.round(bounds.width)).toBe(width);
         expect(bounds.height).toBe(30);
         expect(
           await box.evaluate(

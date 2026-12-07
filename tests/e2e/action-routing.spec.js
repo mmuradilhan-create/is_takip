@@ -236,9 +236,14 @@ test("daily and waiting actions keep their own context while the meeting closes 
   const created = await records(page);
   const [target] = targets(created, "authority");
   await list(page, "meeting");
-  await row(page, "authority")
+  // The list shows an open box; the work's status changes in the panel.
+  await expect(
+    row(page, "authority").locator(".meeting-linked-summary"),
+  ).toHaveText("1 iş · açık");
+  await row(page, "authority").locator(".meeting-title").click();
+  await page
     .locator(
-      `.meeting-linked-cell[data-route="daily"] .status-trigger[data-target-id="${target.id}"]`,
+      `#meeting-record-panel .status-trigger[data-target-id="${target.id}"]`,
     )
     .click();
   const menu = page.locator("#status-menu");
@@ -264,7 +269,6 @@ test("daily and waiting actions keep their own context while the meeting closes 
     original[0],
   );
   // A linked work opens from the meeting's details panel.
-  await row(page, "authority").locator(".meeting-title").click();
   await page
     .locator('#meeting-record-panel .meeting-record-open[data-route="daily"]')
     .click();
@@ -339,10 +343,17 @@ test("daily and waiting actions keep their own context while the meeting closes 
     ["daily", target.id, "İşin durumu", "Takibin durumu"],
     ["waiting", waitingTarget.id, "Takibin durumu", "İşin durumu"],
   ]) {
-    const status = row(page, "authority").locator(
-      `.meeting-linked-cell[data-route="${route}"] .status-trigger`,
+    await expect(
+      row(page, "authority").locator(
+        `.meeting-linked-cell[data-route="${route}"] .meeting-linked-summary`,
+      ),
+    ).toContainText("açık");
+    const panel = page.locator("#meeting-record-panel");
+    if (!(await panel.isVisible()))
+      await row(page, "authority").locator(".meeting-title").click();
+    const status = panel.locator(
+      `[data-meeting-route="${route}"] .status-trigger[data-target-id="${id}"]`,
     );
-    await expect(status).toHaveAttribute("data-target-id", id);
     await status.click();
     await expect(menu).toBeVisible();
     await expect(
@@ -362,6 +373,11 @@ test("daily and waiting actions keep their own context while the meeting closes 
     await expect(menu).not.toBeVisible();
     expect(await records(page)).toEqual(bothCreated);
   }
+  await page
+    .locator("#meeting-record-panel")
+    .getByRole("button", { name: "Kapat", exact: true })
+    .first()
+    .click();
   await openSource(page, "authority");
   await expect(form(page).locator('[name="id"]')).toHaveValue("authority");
   await openCreationExtras(page);
@@ -435,15 +451,8 @@ test("daily and waiting actions keep their own context while the meeting closes 
     ),
   ).toHaveText("Kapandı");
   await expect(
-    row(page, "authority").locator(
-      `.status-trigger[data-target-id="${target.id}"]`,
-    ),
-  ).toHaveText("Tamamlandı");
-  await expect(
-    row(page, "authority").locator(
-      `.status-trigger[data-target-id="${waitingTarget.id}"]`,
-    ),
-  ).toHaveText("Kapandı");
+    row(page, "authority").locator(".meeting-linked-summary"),
+  ).toHaveText(["1 iş · kapalı", "1 takip · kapalı"]);
   await undo(page);
   expect(await records(page)).toEqual(dailyCompleted);
   await undo(page);

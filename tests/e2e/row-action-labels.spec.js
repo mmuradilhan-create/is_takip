@@ -89,15 +89,13 @@ test("a meeting with two routes names and opens each exact destination without c
   ]) {
     await page.setViewportSize(viewport);
     await list(page, "meeting");
-    // Linked flows show their status boxes; they open from the panel.
+    // Linked flows show open/closed boxes that open the meeting's panel.
     const routes = row(page, "dual").locator(
-      ".meeting-linked-cell .meeting-linked-row > .status-trigger",
+      ".meeting-linked-cell .meeting-linked-row > .meeting-linked-summary",
     );
-    await expect(routes).toHaveCount(2);
-    await expect(routes.nth(0)).toHaveAccessibleName(/iş durumunu değiştir$/);
-    await expect(routes.nth(1)).toHaveAccessibleName(
-      /takip durumunu değiştir$/,
-    );
+    await expect(routes).toHaveText(["1 iş · açık", "1 takip · açık"]);
+    await expect(routes.nth(0)).toHaveAccessibleName(/ayrıntıları aç$/);
+    await expect(routes.nth(1)).toHaveAccessibleName(/ayrıntıları aç$/);
     await expect(
       row(page, "dual").locator(".status-col > .status-summary"),
     ).toHaveText("Açık");
@@ -172,10 +170,10 @@ test("unrouted and single-route meetings name their separate creation or open ac
   await list(page, "meeting");
   for (const id of ["unrouted", "single"]) {
     const controls = row(page, id).locator(
-      ".meeting-linked-cell .meeting-route, .meeting-linked-cell .meeting-linked-row > .status-trigger",
+      ".meeting-linked-cell .meeting-route, .meeting-linked-cell .meeting-linked-row > .meeting-linked-summary",
     );
     await expect(controls).toHaveText([
-      id === "single" ? "Devam" : "İş oluştur",
+      id === "single" ? "1 iş · açık" : "İş oluştur",
       "Takip oluştur",
     ]);
     for (const control of await controls.all()) {

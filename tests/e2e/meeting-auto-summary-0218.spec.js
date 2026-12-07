@@ -301,16 +301,25 @@ test("linked meetings derive their read-only source status from target lifecycle
   });
   const items = [context, daily, waiting];
   const original = await seed(page, items);
+  // The list shows open/closed boxes; each status sits in the panel.
+  const panel = page.locator("#meeting-record-panel");
+  const openPanel = async () => {
+    await row(page, context.id).locator(".meeting-title").click();
+    await expect(panel).toBeVisible();
+  };
+  const closePanel = () =>
+    panel.getByRole("button", { name: "Kapat", exact: true }).first().click();
   const dailyStatus = () =>
-    row(page, context.id).locator(
-      `.status-trigger[data-target-id="${daily.id}"]`,
-    );
+    panel.locator(`.status-trigger[data-target-id="${daily.id}"]`);
   const waitingStatus = () =>
-    row(page, context.id).locator(
-      `.status-trigger[data-target-id="${waiting.id}"]`,
-    );
+    panel.locator(`.status-trigger[data-target-id="${waiting.id}"]`);
+  await expect(
+    row(page, context.id).locator(".meeting-linked-summary"),
+  ).toHaveText(["1 iş · açık", "1 takip · açık"]);
+  await openPanel();
   await expect(dailyStatus()).toHaveText("Devam");
   await expect(waitingStatus()).toHaveText("Bekleniyor");
+  await closePanel();
   await expect(
     row(page, context.id).locator(
       ".meeting-source-status-col > .status-summary",
@@ -321,6 +330,7 @@ test("linked meetings derive their read-only source status from target lifecycle
       '.meeting-source-status-col [data-action="status-menu"]',
     ),
   ).toHaveCount(0);
+  await openPanel();
   await waitingStatus().click();
   await expect(
     menu(page).getByRole("group", { name: "İşin durumu", exact: true }),
@@ -349,6 +359,7 @@ test("linked meetings derive their read-only source status from target lifecycle
   ];
   expect(await records(page)).toEqual(followed);
   const followedBytes = await saved(page);
+  await closePanel();
 
   await row(page, context.id).locator(".record-edit-trigger").click();
   await expect(form(page).locator('[name="status"]')).toBeDisabled();
@@ -388,8 +399,10 @@ test("linked meetings derive their read-only source status from target lifecycle
     )
     .click();
   await list(page);
+  await openPanel();
   await expect(dailyStatus()).toHaveText("Tamamlandı");
   await expect(waitingStatus()).toHaveText("Takipte");
+  await closePanel();
   await expect(
     row(page, context.id).locator(
       ".meeting-source-status-col > .status-summary",

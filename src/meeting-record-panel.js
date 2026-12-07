@@ -256,7 +256,7 @@ export function createMeetingRecordPanel({
           : "";
         const status =
           typeof renderTargetStatus === "function"
-            ? renderTargetStatus(target)
+            ? renderTargetStatus(target, record)
             : statusMarkup(target);
         const unlink =
           typeof onUnlinkAction === "function"

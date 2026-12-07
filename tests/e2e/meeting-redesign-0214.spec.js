@@ -536,8 +536,10 @@ test("meeting tables show derived source summaries beside independent route cont
   }
   await page.getByRole("searchbox").fill("");
   await list(page);
-  await row(page, "both")
-    .locator('.status-trigger[data-target-id="both-work"]')
+  // The work's status changes in the meeting's panel.
+  await row(page, "both").locator(".meeting-title").click();
+  await page
+    .locator('#meeting-record-panel .status-trigger[data-target-id="both-work"]')
     .click();
   await expect(page.locator("#editor")).not.toBeVisible();
   await page

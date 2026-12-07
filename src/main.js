@@ -1575,13 +1575,24 @@ export async function startMainApp() {
         : "En yakın takip";
     return `<td class="meeting-linked-cell" data-route="${type}"><div class="meeting-linked-row"><button type="button" class="meeting-linked-summary${open.length ? "" : " is-closed"}" data-action="meeting-linked-summary" data-id="${esc(record.id)}" data-route="${type}" aria-haspopup="dialog" aria-controls="meeting-record-panel" aria-label="${esc(record.title)}: bağlı ${linked.length} ${noun}, ${open.length} açık; ayrıntıları aç">${icon(daily ? "list" : "clock")}<span>${label}</span></button></div>${nearest ? `<div class="meeting-linked-date${late ? " is-late" : ""}">${caption}: ${esc(formatDate(nearest))}</div>` : ""}</td>`;
   }
+  // Starting a meeting is one symbol in its row: it opens the panel ready to
+  // write; while it is going on the same place ends it.
+  function meetingLiveControl(record) {
+    const live = typeof record.liveSince === "string";
+    if (!live && !active(effectiveRecord(record))) return "";
+    const text = live ? "Toplantıyı bitir" : "Toplantıyı başlat";
+    const symbol = live
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>';
+    return `<button type="button" class="row-icon-action meeting-row-live${live ? " is-live" : ""}" data-action="meeting-row-live" data-id="${esc(record.id)}" data-live="${live ? "end" : "start"}" aria-label="${esc(record.title)}: ${text.toLocaleLowerCase("tr-TR")}" title="${text}">${symbol}</button>`;
+  }
   // Each meeting is one line however long its decision or linked names get;
   // the decision previews from its own symbol like a note, and everything
   // else is in the details panel the title opens.
   function meetingTable(records) {
     return `<div class="table-wrap"><table class="full-table meeting-table"><thead><tr><th>Aksiyon / Karar</th><th class="status-col meeting-source-status-col">Durum</th><th class="meeting-linked-heading">Bağlı iş</th><th class="meeting-linked-heading">Takip</th><th class="row-action-col">İşlem</th></tr></thead><tbody>${records
       .map((record) => {
-        return `<tr class="record-list-row meeting-row" ${recordRow(record)}><td><div class="meeting-title-line"><button type="button" class="task-name meeting-title ${record.status === "completed" ? "completed" : record.status === "cancelled" ? "cancelled" : ""}" data-action="meeting-record-details" aria-haspopup="dialog" aria-controls="meeting-record-panel" data-id="${esc(record.id)}">${esc(record.title)}</button>${recordNotes?.decisionButton(record) || ""}${recordNotes?.button(record) || ""}</div>${meetingSubLine(record)}</td><td class="status-col meeting-source-status-col">${statusBadge(record)}</td>${meetingLinkedCell(record, "daily")}${meetingLinkedCell(record, "waiting")}<td class="row-action-col"><div class="row-end-actions">${recordEditControl(record)}</div></td></tr>`;
+        return `<tr class="record-list-row meeting-row" ${recordRow(record)}><td><div class="meeting-title-line"><button type="button" class="task-name meeting-title ${record.status === "completed" ? "completed" : record.status === "cancelled" ? "cancelled" : ""}" data-action="meeting-record-details" aria-haspopup="dialog" aria-controls="meeting-record-panel" data-id="${esc(record.id)}">${esc(record.title)}</button>${recordNotes?.decisionButton(record) || ""}${recordNotes?.button(record) || ""}</div>${meetingSubLine(record)}</td><td class="status-col meeting-source-status-col">${statusBadge(record)}</td>${meetingLinkedCell(record, "daily")}${meetingLinkedCell(record, "waiting")}<td class="row-action-col"><div class="row-end-actions">${meetingLiveControl(record)}${recordEditControl(record)}</div></td></tr>`;
       })
       .join("")}</tbody></table></div>`;
   }
@@ -4145,6 +4156,17 @@ export async function startMainApp() {
         waitingInfo?.close();
         recordNotes?.edit(id, button);
         break;
+      case "meeting-row-live": {
+        closeStatusMenu();
+        recordNotes?.close();
+        const start = button.dataset.live === "start";
+        if (!setMeetingLive(id, start) || !start) break;
+        meetingRecordPanel?.open(id, { trigger: button, section: "items" });
+        document
+          .querySelector("#meeting-item-input")
+          ?.focus({ preventScroll: true });
+        break;
+      }
       case "meeting-decision":
         closeStatusMenu();
         datePicker?.close();

@@ -990,7 +990,8 @@ test("meeting source status, routes and pencil share compact left-aligned column
                 ".meeting-route, .meeting-linked-row > .meeting-linked-summary",
               ),
             ],
-            [...cells[4].querySelectorAll(".row-end-actions > button")],
+            // The first square: start the meeting (or edit a closed one).
+            [...cells[4].querySelectorAll(".row-end-actions > button:first-child")],
           ];
           return {
             columnWidths: cells.map(
@@ -1034,10 +1035,11 @@ test("meeting source status, routes and pencil share compact left-aligned column
         expect(entry.columnWidths[1]).toBeLessThanOrEqual(132);
         expect(entry.columnWidths[2]).toBeLessThanOrEqual(linked + 4);
         expect(entry.columnWidths[3]).toBeLessThanOrEqual(linked + 4);
-        expect(entry.columnWidths[4]).toBeLessThanOrEqual(56);
+        // Start-the-meeting and edit symbols.
+        expect(entry.columnWidths[4]).toBeLessThanOrEqual(92);
         expect(
           entry.columnWidths.slice(1).reduce((sum, width) => sum + width, 0),
-        ).toBeLessThanOrEqual(132 + 2 * (linked + 4) + 56);
+        ).toBeLessThanOrEqual(132 + 2 * (linked + 4) + 92);
         if (viewport.width >= 1280)
           expect(entry.columnWidths[0]).toBeGreaterThan(360);
         for (const [index, column] of entry.alignment.entries()) {

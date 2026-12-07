@@ -280,3 +280,34 @@ test("a linked meeting's status is set by hand and kept until everything is done
   await expect.poll(async () => (await stored(page)).status).toBe("completed");
   expect(Object.hasOwn(await stored(page), "statusByHand")).toBe(false);
 });
+
+test("a meeting starts from its row's symbol, which then ends it", async ({
+  page,
+}) => {
+  await seed(page, [
+    make({ id: "m1", type: "meeting", title: "Haftalık", status: "in_progress" }),
+    make({ id: "m2", type: "meeting", title: "Eski", status: "completed" }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  const row = page.locator('.meeting-table tr[data-record-row][data-id="m1"]');
+  const start = row.getByRole("button", { name: "Haftalık: toplantıyı başlat" });
+  await expect(start).toBeVisible();
+  await start.click();
+  const panel = page.locator("#meeting-record-panel");
+  await expect(panel).toHaveAttribute("data-live", "true");
+  await expect(panel.locator("#meeting-item-input")).toBeFocused();
+  await panel.getByRole("button", { name: "Kapat", exact: true }).click();
+  const end = row.getByRole("button", { name: "Haftalık: toplantıyı bitir" });
+  await expect(end).toBeVisible();
+  await end.click();
+  await expect(row.locator(".meeting-live-chip")).toHaveCount(0);
+  await expect(panel).toBeHidden();
+  expect(Object.hasOwn(await stored(page), "liveSince")).toBe(false);
+  // A closed meeting has no start symbol.
+  await page.locator('[data-action="list-scope"][data-scope="all"]').click();
+  await expect(
+    page.locator('.meeting-table tr[data-record-row][data-id="m2"] .meeting-row-live'),
+  ).toHaveCount(0);
+});

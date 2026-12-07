@@ -547,3 +547,22 @@
   border-radius: 50%;
   background: currentColor;
 }
+
+/* The row's start symbol; while a meeting is going on it ends it. */
+.meeting-table .meeting-row-live svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.meeting-table .meeting-row-live.is-live {
+  border-color: #efcfc6;
+  background: #fffaf8;
+  color: #a34a3a;
+}
+
+.meeting-table .meeting-row-live.is-live svg {
+  fill: currentColor;
+  stroke: none;
+}

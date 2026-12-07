@@ -110,9 +110,10 @@ test("a meeting with two routes names and opens each exact destination without c
       row(page, "dual").locator(".priority-col, .date-cell"),
     ).toHaveCount(0);
     await expect(row(page, "dual").locator(".row-end-actions")).toHaveCount(1);
+    // Start the meeting, and edit it.
     await expect(
       row(page, "dual").locator(".row-end-actions > button"),
-    ).toHaveCount(1);
+    ).toHaveCount(2);
     await expect(
       row(page, "dual").locator(".row-end-actions .record-edit-trigger"),
     ).toBeVisible();

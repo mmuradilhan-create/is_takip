@@ -174,9 +174,10 @@ test("action headers and controls share compact left alignment across meeting, g
         "Takip",
         "İşlem",
       ]);
+      // Start the meeting and edit it: two square symbols.
       await expectActionAlignment(page, table, source.id, {
-        count: 1,
-        maximumWidth: 60,
+        count: 2,
+        maximumWidth: 92,
       });
 
       await row.locator(".task-name").click();

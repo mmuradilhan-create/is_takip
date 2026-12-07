@@ -102,7 +102,7 @@
 
 @media (max-width: 560px) {
   .full-table.meeting-table {
-    min-width: 560px;
+    min-width: 600px;
   }
 }
 

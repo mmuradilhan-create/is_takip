@@ -814,6 +814,14 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+TOPLANTI DURUMU VE SATIRDAN BASLATMA (1.16.2)
+
+Bagli kayitli toplantinin durumu da elle degisir. Tiklenmemis karar veya acik
+bagli kayit varken kapatmak bir kez sorar. Elle secilen durum her sey bitene
+kadar korunur; her sey bitince toplanti yine kendiliginden kapanir. Toplanti
+satirinda kalemin yanindaki (o) simgesi toplantiyi baslatir ve paneli yazmaya
+hazir acar; toplanti surerken ayni yerdeki kirmizi kare toplantiyi bitirir.
+
 TOPLANTI KUTULARI VE WIDGET'TA TOPLANTI (1.16.1)
 
 Toplanti listesinde bagli is ve takip "1 is · acik", "1 takip · kapali",

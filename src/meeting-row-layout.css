@@ -184,3 +184,10 @@
     padding: 0 4px;
   }
 }
+
+/* In the form, several linked records each get a button with their name. */
+.meeting-route-actions > button.meeting-route-named {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

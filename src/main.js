@@ -1168,28 +1168,53 @@ export async function startMainApp() {
       return record;
     }
   }
+  // The form's route buttons: create when none is linked, open the one
+  // linked record, or open each of several (by name); in compact rows several
+  // fold into one button that opens the meeting's panel at that list.
   function meetingRouteControls(record, compact = false) {
     const targets = meetingTargets(record);
-    return `<div class="meeting-route-actions${targets.length === 2 ? " has-both" : ""}">${[
+    const byType = {
+      daily: targets.filter((item) => item.type === "daily"),
+      waiting: targets.filter((item) => item.type === "waiting"),
+    };
+    const both = byType.daily.length > 0 && byType.waiting.length > 0;
+    const routeButton = (type, target, text, extraClass = "") =>
+      `<button type="button" class="meeting-route${target ? " linked-action-control" : ""}${extraClass}${compact ? (both ? " route-text-action" : " row-icon-action") : ""}" data-action="${target ? "open-linked-action" : "meeting-route"}" data-route="${type}" data-id="${esc(record.id)}"${target ? ` data-target-id="${esc(target.id)}"` : ""} aria-label="${esc(record.title)}: ${esc(text.toLocaleLowerCase("tr-TR"))}" title="${esc(text)}">${compact ? `${icon(type === "daily" ? "list" : "clock")}${both ? `<span>${esc(text)}</span>` : ""}` : esc(text)}</button>`;
+    return `<div class="meeting-route-actions${both ? " has-both" : ""}${targets.length > 2 ? " has-many" : ""}">${[
       "daily",
       "waiting",
     ]
       .map((type) => {
-        const target = targets.find((item) => item.type === type);
-        const text =
-          type === "daily"
-            ? target
-              ? "İşi aç"
-              : "Ben yapacağım"
-            : target
-              ? "Takibi aç"
-              : "Başkasından bekliyorum";
-        return `<button type="button" class="meeting-route${target ? " linked-action-control" : ""}${compact ? (targets.length === 2 ? " route-text-action" : " row-icon-action") : ""}" data-action="${target ? "open-linked-action" : "meeting-route"}" data-route="${type}" data-id="${esc(record.id)}" aria-label="${esc(record.title)}: ${text.toLocaleLowerCase("tr-TR")}" title="${text}">${compact ? `${icon(type === "daily" ? "list" : "clock")}${targets.length === 2 ? `<span>${text}</span>` : ""}` : text}</button>`;
+        const linked = byType[type];
+        const daily = type === "daily";
+        if (!linked.length)
+          return routeButton(
+            type,
+            null,
+            daily ? "Ben yapacağım" : "Başkasından bekliyorum",
+          );
+        if (linked.length === 1)
+          return routeButton(type, linked[0], daily ? "İşi aç" : "Takibi aç");
+        if (compact) {
+          const text = `${linked.length} ${daily ? "iş" : "takip"}`;
+          return `<button type="button" class="meeting-route${both ? " route-text-action" : " row-icon-action"}" data-action="meeting-linked-summary" data-route="${type}" data-id="${esc(record.id)}" aria-haspopup="dialog" aria-controls="meeting-record-panel" aria-label="${esc(record.title)}: bağlı ${text}, ayrıntıları aç" title="Bağlı ${text}">${icon(daily ? "list" : "clock")}${both ? `<span>${text}</span>` : ""}</button>`;
+        }
+        return linked
+          .map((target) =>
+            routeButton(
+              type,
+              target,
+              `${daily ? "İşi aç" : "Takibi aç"}: ${target.title}`,
+              " meeting-route-named",
+            ),
+          )
+          .join("");
       })
       .join(
         "",
-      )}${!compact && targets.length < 2 ? `<button type="button" class="meeting-route" data-action="meeting-route-both" data-id="${esc(record.id)}">Her ikisi de</button>` : ""}</div>`;
+      )}${!compact && !both ? `<button type="button" class="meeting-route" data-action="meeting-route-both" data-id="${esc(record.id)}">Her ikisi de</button>` : ""}</div>`;
   }
+
   function lifecycleDateControl(record) {
     return (
       inlineFields?.dateControl(record) ||

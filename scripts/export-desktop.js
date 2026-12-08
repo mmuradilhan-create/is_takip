@@ -814,6 +814,13 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+KARARLAR VE NOTLAR (1.16.5)
+
+Toplantinin maddeleri iki gruptur: once kararlar (tiklenir, ilerlemesi
+yazar), sonra notlar. Yazma satiri tektir; Karar/Not dugmesi yeni maddenin
+grubunu belirler. Paneldeki bolum, listedeki balon ve widget ayni gruplari
+gosterir.
+
 WIDGET'TA MADDE DUZENLEME (1.16.4)
 
 Widget'in toplanti gorunumunde maddenin yazisina tiklamak onu yerinde

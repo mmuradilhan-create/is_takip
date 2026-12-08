@@ -1,6 +1,6 @@
 # Odak
 
-PC kullanımına odaklanan, Türkçe kişisel iş ve hedef takibi. HTML/CSS/JavaScript tabanlıdır. Güncel sürüm: **1.16.4**.
+PC kullanımına odaklanan, Türkçe kişisel iş ve hedef takibi. HTML/CSS/JavaScript tabanlıdır. Güncel sürüm: **1.16.5**.
 
 Not, bekleme bilgisi ve çalışma kaydı formlarında Enter kaydeder, Shift+Enter alt satıra geçer; bu kısayol formun altında yazı olarak gösterilmez, ekran okuyuculara açıklama olarak verilir. Bir form metin alanındayken Enter veya Escape ile kaydedilip kapatılınca odak, formu açan düğmeye (örneğin **Not ekle**) alt çizgisiz döner; alt çizgi yeniden Tab veya ok tuşlarıyla gezinince görünür. Kaydedilmemiş değişiklik sorusu da uygulamanın diğer pencereleri gibi kalın yeşil çerçeve göstermez. Bekleyen konular listesindeki durum, tarih ve bekleme kutuları Günlük işler ve hedeflerdeki gibi 96×30 pikseldir; uzun durum adı iki satıra geçer.
 
@@ -17,6 +17,8 @@ Not, bekleme bilgisi ve çalışma kaydı formlarında Enter kaydeder, Shift+Ent
 **1.6.1.** Genel bakış tek ekrana sığarken pencere yüksekliği 680 ile 800 piksel arasında değiştikçe takvim, kart satırı ve boşluklar kademesiz küçülüp büyür; eskiden 740 pikselde hepsi birden bir basamak değişip “atlıyordu”. Yalnız takvimin Teslim/Takip açıklama satırı 740 pikselin altında gizlenir.
 
 **1.7.0 · Dar pencere.** Uygulama hiçbir boyutta yana kaymaz ve Genel bakışta takvim hep Güncel işler’in yanında kalır. 761–1199 piksel genişlikte sol menü 64 piksellik **simge şeridine** iner: yazılar gizlenir (üzerine gelince adı görünür), açık kayıt sayıları simgenin köşesinde küçük rozettir, sıfır olanlar görünmez. **Çalışma notu** kartı şeritte tek düğmedir; çalışılırken yeşil, duraklatılmışken amber nokta taşır. Tıklayınca kart menünün yanında açılır; dışarı tıklamak veya Escape kapatır, bir işe başlanınca kendiliğinden açılır. Bu aralıkta takvim sütunu genişliğe göre 300’den 220 piksele kademesiz daralır; 1000 pikselin altında satır kutuları biraz küçülür ve alt satırda iki kart yan yana, Notlar altta durur (sayfa aşağı doğru uzar); 900 pikselin altında Güncel işler satırı öncelik kutusunu göstermez (öncelik kayıtta ve listelerde durur).
+
+**1.16.5 · Kararlar ve notlar ayrı gruplar.** Toplantının maddeleri artık iki grupta okunur: panelde bölümün başlığı **Kararlar ve notlar**’dır; altında önce tiklenen kararlar (“Kararlar 1/6”), sonra notlar (“Notlar 2”) gelir. Yazma satırı tektir; **Karar/Not** düğmesi yeni maddenin hangi gruba düşeceğini belirler ve yeni madde kendi grubunda görünür kalır. Listedeki karar simgesinin balonu “Kararlar · 1/6” başlığıyla açılır, notlar altta küçük **Notlar** etiketiyle durur. Widget’ın toplantı görünümünde de aynı iki grup vardır; kararların ilerlemesi kartın başlığında yazar.
 
 **1.16.4 · Widget’ta madde düzenleme ve silme.** Widget’ın toplantı görünümünde bir maddenin yazısına tıklamak onu yerinde düzenler: Enter veya kutudan çıkmak kaydeder, Escape vazgeçer. Maddenin üzerine gelince sağda çıkan × onu tek tıkla siler; ana penceredeki **Geri al** ile geri getirilir. Değişiklikler ana penceredeki toplantı paneline hemen yansır.
 

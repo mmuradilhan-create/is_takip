@@ -117,6 +117,7 @@ import {
   addMeetingItem,
   decisionProgress,
   editMeetingItem,
+  isLive,
   linkMeetingItem,
   liveMeeting,
   meetingItemsOf,
@@ -1137,10 +1138,15 @@ export async function startMainApp() {
     } = {},
   ) {
     // A meeting with linked works shows its worked-out status, and can still
-    // be set by hand.
-    if (r.type === "meeting" && !targetId && meetingTargets(r).length)
+    // be set by hand; a status set by hand says so on hover.
+    let byHand = "";
+    if (r.type === "meeting" && !targetId && meetingTargets(r).length) {
+      if (r.statusByHand)
+        byHand =
+          "Elle seçildi; bağlı işler kapanıp kararlar tiklenince kendiliğinden kapanır.\n";
       r = { ...r, status: effectiveRecord(r).status };
-    return `<button type="button" class="badge status-trigger status-${esc(statusForDisplay(r.status, r.type))}" data-action="status-menu" data-id="${esc(sourceId)}"${targetId ? ` data-target-id="${esc(targetId)}"` : ""} aria-label="${esc(caption)}" aria-haspopup="menu" aria-controls="status-menu" aria-expanded="false" title="${esc(cancelNote(r))}Durumu değiştir"><span class="dot"></span>${esc(statusLabel(r.type, r.status))}</button>`;
+    }
+    return `<button type="button" class="badge status-trigger status-${esc(statusForDisplay(r.status, r.type))}${byHand ? " is-by-hand" : ""}" data-action="status-menu" data-id="${esc(sourceId)}"${targetId ? ` data-target-id="${esc(targetId)}"` : ""} aria-label="${esc(caption)}${byHand ? " (elle seçildi)" : ""}" aria-haspopup="menu" aria-controls="status-menu" aria-expanded="false" title="${esc(byHand)}${esc(cancelNote(r))}Durumu değiştir"><span class="dot"></span>${esc(statusLabel(r.type, r.status))}</button>`;
   }
   /** "İptal nedeni: …" for a cancelled record that has one, for tooltips. */
   function cancelNote(r) {
@@ -1343,7 +1349,11 @@ export async function startMainApp() {
     return [start, localDate(date)];
   }
   function matchesSearch(r) {
-    return `${r.title} ${r.description} ${r.nextAction} ${r.owner} ${r.decision || ""} ${r.participants || ""} ${r.expectedFrom || ""} ${r.latestUpdate || ""} ${r.projectCode || ""} ${r.workType || ""} ${r.blockReason || ""} ${r.waitingReason || ""} ${label(TYPES, r.type)}`
+    // A meeting's notes are searched with its decisions.
+    const items = Array.isArray(r.meetingItems)
+      ? r.meetingItems.map((item) => item.text).join(" ")
+      : "";
+    return `${r.title} ${r.description} ${r.nextAction} ${r.owner} ${r.decision || ""} ${items} ${r.participants || ""} ${r.expectedFrom || ""} ${r.latestUpdate || ""} ${r.projectCode || ""} ${r.workType || ""} ${r.blockReason || ""} ${r.waitingReason || ""} ${label(TYPES, r.type)}`
       .toLocaleLowerCase("tr-TR")
       .includes(state.search.toLocaleLowerCase("tr-TR"));
   }
@@ -1578,7 +1588,7 @@ export async function startMainApp() {
   // Starting a meeting is one symbol in its row: it opens the panel ready to
   // write; while it is going on the same place ends it.
   function meetingLiveControl(record) {
-    const live = typeof record.liveSince === "string";
+    const live = isLive(record);
     if (!live && !active(effectiveRecord(record))) return "";
     const text = live ? "Toplantıyı bitir" : "Toplantıyı başlat";
     const symbol = live
@@ -2914,7 +2924,7 @@ export async function startMainApp() {
   // opens it.
   function meetingSubLine(record) {
     const live =
-      typeof record.liveSince === "string"
+      isLive(record)
         ? `<button type="button" class="meeting-live-chip" data-action="meeting-record-details" data-id="${esc(record.id)}" aria-haspopup="dialog" aria-controls="meeting-record-panel" aria-label="${esc(record.title)}: toplantı sürüyor, aç"><span class="meeting-live-dot" aria-hidden="true"></span>Toplantıda</button>`
         : "";
     const date = record.sourceDate
@@ -2947,12 +2957,17 @@ export async function startMainApp() {
     let changed = false;
     const next = state.records.map((record) => {
       if (record.type !== "meeting") return record;
-      const live = typeof record.liveSince === "string";
+      // A forgotten one (see isLive) starts afresh and is cleared with the
+      // others.
+      const live = isLive(record);
       if (record.id === id && start && !live) {
         changed = true;
         return { ...record, liveSince: now, updatedAt: now };
       }
-      if (live && (record.id !== id || !start)) {
+      if (
+        typeof record.liveSince === "string" &&
+        (record.id !== id || !start)
+      ) {
         changed = true;
         const { liveSince, ...rest } = record;
         return { ...rest, updatedAt: now };
@@ -3198,7 +3213,7 @@ export async function startMainApp() {
         )
         .join(
           "",
-        )}${record.type === "daily" && record.status === "waiting" ? `<div class="status-waiting-info"><button type="button" role="menuitem" class="waiting-details-control" data-action="waiting-details" data-id="${esc(id)}">Bekleme bilgisini düzenle</button></div>` : ""}`;
+        )}${record.type === "daily" && record.status === "waiting" ? `<div class="status-waiting-info"><button type="button" role="menuitem" class="waiting-details-control" data-action="waiting-details" data-id="${esc(id)}">Bekleme bilgisini düzenle</button></div>` : ""}${record.type === "meeting" && record.statusByHand && targets.length ? `<div class="status-waiting-info"><p class="meeting-status-by-hand">Elle seçildi</p><button type="button" role="menuitem" class="waiting-details-control" data-action="meeting-status-auto" data-id="${esc(id)}">Kendiliğinden hesaplansın</button></div>` : ""}`;
     statusMenuTrigger = trigger;
     trigger.setAttribute("aria-expanded", "true");
     const rect = trigger.getBoundingClientRect();
@@ -4693,6 +4708,30 @@ export async function startMainApp() {
       case "set-status":
         setRecordStatus(id, button.dataset.status);
         break;
+      case "meeting-status-auto": {
+        // Back to the status its works and decisions give it.
+        closeStatusMenu();
+        const record = state.records.find((r) => r.id === id);
+        if (!record?.statusByHand) break;
+        const { statusByHand: _byHand, ...rest } = record;
+        try {
+          saveRecords(
+            state.records.map((r) =>
+              r.id === id
+                ? {
+                    ...rest,
+                    status: resolveActionSource(rest, state.records).status,
+                    updatedAt: new Date().toISOString(),
+                  }
+                : r,
+            ),
+            "Durum güncelleme",
+          );
+        } catch (error) {
+          toast(error.message, true);
+        }
+        break;
+      }
       case "quick-complete": {
         const record = state.records.find((r) => r.id === id);
         if (record && active(effectiveRecord(record)))

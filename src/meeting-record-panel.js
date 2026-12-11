@@ -8,6 +8,7 @@ import { createRecordPanelHandoff } from "./record-panel-handoff.js";
 import {
   addMeetingItem,
   decisionDone,
+  isLive,
   liveDuration,
   editMeetingItem,
   meetingItemsOf,
@@ -149,7 +150,7 @@ export function createMeetingRecordPanel({
   function itemsMarkup(record, records, targets) {
     const items = meetingItemsOf(record);
     const open = !CLOSED.has(record.status);
-    const live = typeof record.liveSince === "string";
+    const live = isLive(record);
     const decisions = items.filter((item) => item.kind === "decision");
     const done = decisions.filter((item) => decisionDone(item, records)).length;
     const row = (item) => {
@@ -197,7 +198,7 @@ export function createMeetingRecordPanel({
 
   function liveMarkup(record) {
     if (typeof onLive !== "function") return "";
-    const live = typeof record.liveSince === "string";
+    const live = isLive(record);
     if (!live && CLOSED.has(record.status)) return "";
     return live
       ? `<span class="meeting-live-badge"><span class="meeting-live-dot" aria-hidden="true"></span>Toplantıda · <time class="meeting-live-time" datetime="${esc(record.liveSince)}">${esc(liveDuration(record.liveSince))}</time></span><button type="button" class="btn meeting-live-toggle" data-action="meeting-live" data-live="end">Toplantıyı bitir</button>`
@@ -205,11 +206,17 @@ export function createMeetingRecordPanel({
   }
 
   function syncLiveTimer(record) {
-    const live = typeof record?.liveSince === "string";
+    const live = isLive(record);
     if (live) panel.dataset.live = "true";
     else delete panel.dataset.live;
     if (live && !liveTimer)
       liveTimer = owner.setInterval(() => {
+        // A meeting left running ends by itself; redraw without it.
+        if (!isLive(find(selectedId))) {
+          renderKey = "";
+          refresh();
+          return;
+        }
         const time = panel.querySelector(".meeting-live-time");
         if (time) time.textContent = liveDuration(time.dateTime);
       }, 30000);

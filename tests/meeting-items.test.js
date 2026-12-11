@@ -215,3 +215,16 @@ test("a meeting status set by hand stands until everything is done", () => {
     false,
   );
 });
+
+test("a meeting left running counts as ended the next day or after eight hours", async () => {
+  const { isLive, liveMeeting } = await import("../src/meeting-items.js");
+  const started = new Date(2026, 11, 8, 9, 0);
+  const record = meeting({ liveSince: started.toISOString() });
+  assert.equal(isLive(record, new Date(2026, 11, 8, 16, 59)), true);
+  assert.equal(isLive(record, new Date(2026, 11, 8, 17, 0)), false);
+  const late = meeting({ liveSince: new Date(2026, 11, 8, 23, 30).toISOString() });
+  assert.equal(isLive(late, new Date(2026, 11, 8, 23, 50)), true);
+  assert.equal(isLive(late, new Date(2026, 11, 9, 0, 10)), false);
+  assert.equal(liveMeeting([record], new Date(2026, 11, 9, 9, 0)), null);
+  assert.equal(isLive(meeting(), new Date()), false);
+});

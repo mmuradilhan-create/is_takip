@@ -254,6 +254,16 @@ test("meeting mode: one meeting is live, writes from the panel's bottom line and
     "Widget kararı düzeltildi",
   ]);
   await expect(panel.locator(".meeting-item")).toHaveCount(1);
+  // The widget takes back its own deletion.
+  const undoBar = card.locator(".wb-meeting-undo");
+  await expect(undoBar).toBeVisible();
+  await undoBar.getByRole("button", { name: "Geri al" }).click();
+  await expect(card.locator(".wb-meeting-item")).toHaveText([
+    "Widget kararı düzeltildi",
+    "Silinecek not",
+  ]);
+  await expect(undoBar).toBeHidden();
+  await expect(panel.locator(".meeting-item")).toHaveCount(2);
   // Ending it in the widget ends it everywhere and returns to work.
   await card.getByRole("button", { name: "Bitir" }).click();
   await expect(card).toBeHidden();
@@ -298,6 +308,24 @@ test("a linked meeting's status is set by hand and kept until everything is done
   await confirm.getByRole("button", { name: "Kapat", exact: true }).click();
   await expect.poll(async () => (await stored(page)).status).toBe("completed");
   expect((await stored(page)).statusByHand).toBe(true);
+  // A status set by hand says so, and can go back to being worked out.
+  await page.locator('[data-action="list-scope"][data-scope="all"]').click();
+  await expect(status).toHaveAttribute("title", /^Elle seçildi/);
+  await status.click();
+  await expect(page.locator("#status-menu")).toContainText("Elle seçildi");
+  await page
+    .locator("#status-menu")
+    .getByRole("menuitem", { name: "Kendiliğinden hesaplansın" })
+    .click();
+  await expect.poll(async () => (await stored(page)).status).toBe(
+    "in_progress",
+  );
+  expect(Object.hasOwn(await stored(page), "statusByHand")).toBe(false);
+  await expect(status).not.toHaveAttribute("title", /Elle seçildi/);
+  await status.click();
+  await page.locator('#status-menu [data-status="completed"]').click();
+  await confirm.getByRole("button", { name: "Kapat", exact: true }).click();
+  await expect.poll(async () => (await stored(page)).status).toBe("completed");
   // Reopened by hand, then the last decision ticked: it closes by itself.
   await page.locator('[data-action="list-scope"][data-scope="all"]').click();
   await status.click();
@@ -391,4 +419,65 @@ test("the record form sets a linked meeting's status by hand, asking before clos
   const saved = await stored(page);
   expect(saved.status).toBe("completed");
   expect(saved.statusByHand).toBe(true);
+});
+
+test("a meeting's notes are found by the list search", async ({ page }) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Haftalık",
+      status: "in_progress",
+      meetingItems: [
+        { id: "a", kind: "decision", text: "Rapor", done: false },
+        { id: "n", kind: "note", text: "Fiyatlar konuşuldu" },
+      ],
+    }),
+    make({ id: "m2", type: "meeting", title: "Aylık", status: "in_progress" }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  await page.getByRole("searchbox").fill("fiyat");
+  const rows = page.locator(".meeting-table tr[data-record-row]");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveAttribute("data-id", "m1");
+});
+
+test("a meeting left running from an earlier day counts as ended", async ({
+  page,
+  context,
+}) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Unutulan",
+      status: "in_progress",
+      liveSince: "2026-12-06T13:00:00.000Z",
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  const row = page.locator('.meeting-table tr[data-record-row][data-id="m1"]');
+  await expect(row.locator(".meeting-live-chip")).toHaveCount(0);
+  await expect(
+    row.getByRole("button", { name: "Unutulan: toplantıyı başlat" }),
+  ).toBeVisible();
+  const widget = await context.newPage();
+  await widget.setViewportSize({ width: 380, height: 420 });
+  await widget.goto("/#widget");
+  await expect(widget.locator(".widget-shell")).toHaveAttribute(
+    "data-view",
+    "work",
+  );
+  await expect(widget.locator("#widget-meeting-tab")).toBeHidden();
+  // Starting it again begins today.
+  await row.getByRole("button", { name: "Unutulan: toplantıyı başlat" }).click();
+  await expect(page.locator("#meeting-record-panel")).toHaveAttribute(
+    "data-live",
+    "true",
+  );
+  expect((await stored(page)).liveSince).toBe("2026-12-07T09:00:00.000Z");
 });

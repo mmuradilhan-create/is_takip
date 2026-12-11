@@ -148,6 +148,11 @@ export function createWidgetWork({
   const meetingKindButton = root.querySelector('[data-wb="meeting-kind"]');
   let meetingKind = "decision";
   let meetingSaving = false;
+  // The widget's own last deletion, which its Geri al may take back while
+  // nothing else has been saved since.
+  const meetingUndoBar = root.querySelector(".wb-meeting-undo");
+  let meetingUndoEntry = null;
+  let meetingUndoTimer = null;
   // The item being written over in place, and what has been typed so far.
   let meetingEditId = null;
   let meetingEditDraft = "";
@@ -758,6 +763,8 @@ export function createWidgetWork({
       );
       lastRaw = storage.getItem(storageKey);
       records = workspace.records;
+      // A later change is not taken back by an earlier deletion's Geri al.
+      hideMeetingUndo();
       return true;
     } catch (failure) {
       synchronize();
@@ -839,6 +846,50 @@ export function createWidgetWork({
       if (document.activeElement?.id !== "wb-meeting-edit")
         finishMeetingEdit(true);
     }, 0);
+  }
+
+  function hideMeetingUndo() {
+    window.clearTimeout(meetingUndoTimer);
+    meetingUndoTimer = null;
+    meetingUndoEntry = null;
+    if (meetingUndoBar) meetingUndoBar.hidden = true;
+  }
+
+  function offerMeetingUndo() {
+    if (!meetingUndoBar) return;
+    window.clearTimeout(meetingUndoTimer);
+    meetingUndoEntry = JSON.stringify(workspace.history.at(-1) ?? null);
+    meetingUndoBar.hidden = false;
+    meetingUndoTimer = window.setTimeout(hideMeetingUndo, 8000);
+  }
+
+  /** Takes back the widget's own deletion, and nothing saved after it. */
+  function undoMeetingDelete() {
+    const expected = meetingUndoEntry;
+    hideMeetingUndo();
+    if (!workspace || unavailable || !expected) return;
+    synchronize();
+    if (JSON.stringify(workspace.history.at(-1) ?? null) !== expected) {
+      onMessage(
+        "Silmeden sonra başka bir değişiklik kaydedildi; geri almak için ODAK’taki Geri al’ı kullan.",
+        "error",
+      );
+      render();
+      return;
+    }
+    try {
+      workspace.undo();
+      lastRaw = storage.getItem(storageKey);
+      records = workspace.records;
+    } catch (failure) {
+      synchronize();
+      onMessage(
+        failure?.message || "Silinen madde geri getirilemedi.",
+        "error",
+      );
+    }
+    render();
+    meetingInput.focus({ preventScroll: true });
   }
 
   function onMeetingSubmit(event) {
@@ -1015,11 +1066,18 @@ export function createWidgetWork({
         meetingEditId = null;
         meetingEditDraft = "";
       }
-      changeLiveMeeting(
-        (record) => removeMeetingItem(record, id),
-        "Toplantı maddesini silme",
-      );
+      if (
+        changeLiveMeeting(
+          (record) => removeMeetingItem(record, id),
+          "Toplantı maddesini silme",
+        )
+      )
+        offerMeetingUndo();
       meetingInput.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "meeting-undo") {
+      undoMeetingDelete();
       return;
     }
     if (action === "meeting-end") {
@@ -1139,6 +1197,7 @@ export function createWidgetWork({
 
   function destroy() {
     if (destroyed) return;
+    window.clearTimeout(meetingUndoTimer);
     flush();
     try {
       store?.stopOwner();
@@ -1178,7 +1237,10 @@ export function createWidgetWork({
   meetingItems?.addEventListener("input", onMeetingEditInput);
   meetingItems?.addEventListener("focusout", onMeetingEditFocusOut);
   const meetingTimer = window.setInterval(() => {
-    if (meeting && !meeting.hidden && meetingTime.dateTime)
+    if (!meeting || meeting.hidden) return;
+    // A meeting left running ends by itself; the widget goes back to work.
+    if (!liveMeeting(records)) render();
+    else if (meetingTime.dateTime)
       meetingTime.textContent = liveDuration(meetingTime.dateTime);
   }, 30000);
   reminderStrip?.addEventListener("click", onReminderClick);

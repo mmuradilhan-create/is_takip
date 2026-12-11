@@ -294,13 +294,30 @@ export function itemsWithDecisionText(record, text, makeId = newId) {
 }
 
 /** Meetings in progress: at most one is live at a time. */
-export function liveMeeting(records) {
+/** A meeting left running is over by the next day or after this long. */
+export const MAX_LIVE_HOURS = 8;
+
+function localDay(date) {
+  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
+/**
+ * Whether a meeting is going on now. One started on an earlier day, or more
+ * than MAX_LIVE_HOURS ago, was forgotten and counts as ended.
+ */
+export function isLive(record, now = new Date()) {
+  if (record?.type !== "meeting" || typeof record.liveSince !== "string")
+    return false;
+  const since = new Date(record.liveSince);
+  if (Number.isNaN(since.getTime())) return false;
   return (
-    records.find(
-      (record) =>
-        record.type === "meeting" && typeof record.liveSince === "string",
-    ) || null
+    localDay(since) === localDay(now) &&
+    now.getTime() - since.getTime() < MAX_LIVE_HOURS * 3600000
   );
+}
+
+export function liveMeeting(records, now = new Date()) {
+  return records.find((record) => isLive(record, now)) || null;
 }
 
 /** "12 dk", "1 sa 5 dk" since a meeting went live. */

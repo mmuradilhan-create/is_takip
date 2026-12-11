@@ -221,7 +221,8 @@ test("planning screens share compact rows and weekly details open separately wit
     const actionWidth = actionCount === 3 ? 122 : 88;
     expect(dimensions.actions).toBeCloseTo(actionWidth, 1);
     expect(dimensions.actionHeader).toBeCloseTo(actionWidth, 1);
-    expect(dimensions.actionAlignment).toBe("flex-start");
+    // Newer Chromium reports the same start alignment as "flow-start".
+    expect(["flex-start", "flow-start"]).toContain(dimensions.actionAlignment);
     // Progress: a 96x30 box in a 112px column like status and date; − and +
     // appear inside the box's edges.
     if (type !== "daily") expect(dimensions.progress).toBeCloseTo(112, 1);

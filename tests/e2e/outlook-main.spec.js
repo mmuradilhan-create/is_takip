@@ -170,6 +170,25 @@ test("the calendar shows ODAK and Outlook meetings with their times", async ({
   page,
 }) => {
   await open(page);
+  // Under the page title: the meeting going on now.
+  const next = page.locator("#next-meeting");
+  await expect(next).toBeVisible();
+  await expect(next).toHaveClass(/is-now/);
+  await expect(next.locator(".next-meeting-copy")).toHaveText(
+    "ŞimdiProje durum",
+  );
+  await expect(next).toHaveAttribute(
+    "title",
+    "Süren toplantı: 10:30–11:30 Proje durum · Oda 3",
+  );
+  await next.click();
+  await expect(
+    page.locator("#meeting-record-panel .meeting-record-title"),
+  ).toHaveText("Proje durum");
+  await page
+    .locator("#meeting-record-panel")
+    .getByRole("button", { name: "Kapat", exact: true })
+    .click();
   const calendar = page.locator(".dashboard-calendar");
   await expect(calendar.locator(".calendar-legend")).toContainText("Toplantı");
   await expect(
@@ -254,6 +273,7 @@ test("without the Windows package the meetings page has no Outlook part", async 
   page,
 }) => {
   await open(page, { outlook: false });
+  await expect(page.locator("#next-meeting")).toBeHidden();
   const agenda = page.locator(".dashboard-calendar .calendar-day-agenda");
   await expect(agenda.locator(".calendar-meeting strong")).toHaveText([
     "Haftalık durum",

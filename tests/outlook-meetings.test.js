@@ -298,3 +298,29 @@ test("the meetings page groups the next seven days' Outlook meetings by day", as
     "9 Aralık Çarşamba",
   );
 });
+
+test("the top bar points to the meeting going on, else the next one today", async () => {
+  const { nextOutlookMeeting } = await import("../src/outlook-meetings.js");
+  const feed = normalizeOutlookFeed(
+    {
+      readAt: "2026-12-07T10:30:00",
+      state: "ok",
+      items: [
+        meeting("bitti", "2026-12-07T09:00", "2026-12-07T10:00"),
+        meeting("uzun", "2026-12-07T08:00", "2026-12-07T12:00"),
+        meeting("süren", "2026-12-07T10:15", "2026-12-07T11:00"),
+        meeting("sonra", "2026-12-07T14:00", "2026-12-07T15:00"),
+        meeting("yarın", "2026-12-08T09:00", "2026-12-08T10:00"),
+      ],
+    },
+    now,
+  );
+  const pick = (at) => {
+    const next = nextOutlookMeeting(feed, at);
+    return next && [next.item.id, next.phase];
+  };
+  assert.deepEqual(pick(now), ["süren", "now"]);
+  assert.deepEqual(pick(new Date(2026, 11, 7, 12, 30)), ["sonra", "later"]);
+  assert.equal(pick(new Date(2026, 11, 7, 15, 0)), null);
+  assert.equal(nextOutlookMeeting({ state: "closed", items: [] }, now), null);
+});

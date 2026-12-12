@@ -109,6 +109,21 @@ export function outlookStatusText(feed, now = new Date()) {
   }
 }
 
+/**
+ * The meeting the top bar points to: today's meeting going on now (the one
+ * that started last), else the next one still to come today.
+ */
+export function nextOutlookMeeting(feed, now = new Date()) {
+  const today = localDate(now);
+  const clock = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const ahead = (feed?.items || []).filter(
+    (item) => item.date === today && item.end > clock,
+  );
+  const going = ahead.filter((item) => item.start <= clock);
+  if (going.length) return { item: going[going.length - 1], phase: "now" };
+  return ahead.length ? { item: ahead[0], phase: "later" } : null;
+}
+
 /** The Outlook meeting a record was started from, when it is in the feed. */
 export function outlookMeetingOf(record, feed) {
   if (!record?.outlookId) return null;

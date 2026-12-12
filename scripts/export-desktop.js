@@ -821,8 +821,11 @@ ODAK-Outlook.ps1 de ayni klasorde kalmalidir. Pencere yardimcisi onu gizli
 olarak baslatir. Betik yalniz acik olan klasik masaustu Outlook'un takvimini
 dakikada bir okur ve bir hafta oncesinden alti hafta sonrasina kadarki
 toplantilari TAKIP.html'in yanina ODAK-Outlook.js olarak yazar. Outlook'u kendisi acmaz, Outlook'a bir sey
-yazmaz; gun boyu kayitlar, iptal edilen ve reddedilen toplantilar alinmaz. Yeni
-Outlook ve tarayicidaki Outlook okunamaz.
+yazmaz; gun boyu kayitlar, iptal edilen ve reddedilen toplantilar alinmaz.
+"Ozel" isaretli randevular yalniz "(Ozel)" olarak gorunur. Son ODAK penceresi
+kapaninca ODAK-Outlook.js silinir. Outlook'ta saati degisen tek seferlik bir
+toplanti ODAK'taki kaydiyla bagini korur. Yeni Outlook ve tarayicidaki Outlook
+okunamaz.
 
 Widget'in Toplanti sekmesinde, toplanti surmuyorken en ustte "Bugun Outlook'ta"
 bolumu bugunun toplantilarini saatleriyle gosterir; gecmis olanlar soluk,

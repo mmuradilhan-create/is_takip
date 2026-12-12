@@ -814,6 +814,14 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+RESIM YAPISTIRMA (1.17.0)
+
+Panodaki resim Ctrl+V ile calisma notuna (ana pencere ve widget), bir kaydin
+not penceresine ve toplanti paneline eklenir. Listede kaydin adinin yaninda
+resim sayisi gorunur; tiklayinca resim buyuk acilir: Kopyala, Indir, Kaldir
+(Geri al ile geri gelir). Resimler Chrome'un deposunda durur ve JSON yedege
+dahildir; yedek en fazla 400 MB olabilir. Excel aktarimi resim tasimaz.
+
 TOPLANTI EKSIKLERI (1.16.6)
 
 Arama toplanti notlarinda da arar. Baslandigi gunden sonra ya da 8 saatten

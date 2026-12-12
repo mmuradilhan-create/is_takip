@@ -481,3 +481,45 @@ test("a meeting left running from an earlier day counts as ended", async ({
   );
   expect((await stored(page)).liveSince).toBe("2026-12-07T09:00:00.000Z");
 });
+
+test("the decisions bubble does not stay open after the panel it opened closes", async ({
+  page,
+}) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Toplantı denemesi",
+      status: "in_progress",
+      meetingItems: [{ id: "a", kind: "decision", text: "ash", done: false }],
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  const symbol = page.locator(
+    '.meeting-table tr[data-record-row][data-id="m1"] .record-decision-trigger',
+  );
+  const bubble = page.locator("#record-note-popover");
+  await symbol.hover();
+  await expect(bubble).toBeVisible();
+  await symbol.click();
+  const panel = page.locator("#meeting-record-panel");
+  await expect(panel).toBeVisible();
+  // A small move over the clicked symbol does not bring the bubble back.
+  const box = await symbol.boundingBox();
+  await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2 + 1);
+  await page.waitForTimeout(300);
+  await expect(bubble).toBeHidden();
+  await panel.getByRole("button", { name: "Kapat", exact: true }).first().click();
+  await expect(panel).toBeHidden();
+  await page.mouse.move(900, 700);
+  await page.waitForTimeout(400);
+  await expect(bubble).toBeHidden();
+  // A keyboard visit still shows it.
+  await symbol.blur();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(symbol).toBeFocused();
+  await expect(bubble).toBeVisible();
+});

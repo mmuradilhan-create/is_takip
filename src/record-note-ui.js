@@ -119,6 +119,9 @@ export function createRecordNoteUI({
   let hideTimer = null;
   let destroyed = false;
   let restoringFocus = false;
+  // A clicked symbol stays quiet until the pointer leaves it: a small move
+  // over it must not bring back the bubble its click just closed.
+  let clickedControl = null;
   const dismissed = new Set();
   let pointerPosition = null;
   let keyboardNavigation = false;
@@ -437,6 +440,7 @@ export function createRecordNoteUI({
     }
     const control = event.target.closest?.(triggerSelector);
     if (!control || control.contains(event.relatedTarget)) return;
+    if (clickedControl === control) clickedControl = null;
     if (hoverControl === control) hoverControl = null;
     win.clearTimeout(openTimer);
     openTimer = null;
@@ -501,7 +505,13 @@ export function createRecordNoteUI({
       if (isOpen() && !hoverPopup && hoverControl !== trigger) scheduleHide();
     }
     const control = event.target.closest?.(triggerSelector);
-    if (moved && control && root.contains(control) && isDismissed(control)) {
+    if (
+      moved &&
+      control &&
+      control !== clickedControl &&
+      root.contains(control) &&
+      isDismissed(control)
+    ) {
       dismissed.delete(controlKey(control));
       hoverControl = control;
       scheduleOpen(control);
@@ -516,6 +526,7 @@ export function createRecordNoteUI({
     if (!control || !root.contains(control)) return;
     close();
     dismiss(control);
+    if (event.type === "pointerdown") clickedControl = control;
   }
 
   function onNavigation(event) {

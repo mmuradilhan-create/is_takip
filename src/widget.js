@@ -406,6 +406,7 @@ export const widgetDocumentHtml = `<!doctype html>
     .wb-journal-trigger.has-entries:hover { color:#654285; background:#e9def5; border-color:#b895d6; }
     .wb-image-badge { display:inline-flex; align-items:center; gap:3px; flex:0 0 auto; height:26px; min-height:26px; margin:0 0 0 4px; padding:0 6px; border:1px solid #d2decc; border-radius:6px; background:#fff; color:#71816c; font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; }
     .wb-image-badge:hover { background:#f0f5ec; border-color:#b4cba9; }
+    .wb-image-badge > span { display:block; line-height:1; transform:translateY(.5px); }
     .wb-meeting-images { display:inline-flex; flex:0 0 auto; }
     .wb-meeting-images:empty { display:none; }
     .wb-meeting-images .wb-image-badge { height:24px; min-height:24px; margin:0; border-color:#e3c6bd; }

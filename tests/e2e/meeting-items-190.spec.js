@@ -549,3 +549,48 @@ test("the decisions bubble does not stay open after the panel it opened closes",
   await expect(symbol).toBeFocused();
   await expect(bubble).toBeVisible();
 });
+
+test("the widget lists today's meetings first and old ones last, faded", async ({
+  page,
+}) => {
+  const meeting = (id, title, sourceDate) =>
+    make({ id, type: "meeting", title, status: "planned", sourceDate });
+  await seed(page, [
+    meeting("old", "Eski toplantı", "2026-11-01"),
+    meeting("past", "Geçen hafta", "2026-12-01"),
+    meeting("none", "Tarihsiz", ""),
+    meeting("far", "Gelecek ay", "2027-01-05"),
+    meeting("today", "Bugünkü", "2026-12-07"),
+    meeting("soon", "Yarınki", "2026-12-08"),
+    meeting("edge", "Tam iki hafta", "2026-11-23"),
+    make({
+      id: "done",
+      type: "meeting",
+      title: "Kapanmış",
+      status: "completed",
+      sourceDate: "2026-12-07",
+    }),
+  ]);
+  await page.setViewportSize({ width: 380, height: 640 });
+  await page.goto("/#widget");
+  await page.locator("#widget-tab-meeting").click();
+  const rows = page.locator(".wb-meeting-list .wb-meeting-row");
+  await expect(rows.locator(".wb-meeting-row-title")).toHaveText([
+    "Bugünkü",
+    "Yarınki",
+    "Gelecek ay",
+    "Geçen hafta",
+    "Tam iki hafta",
+    "Tarihsiz",
+    "Eski toplantı",
+  ]);
+  await expect(rows.first().locator(".wb-meeting-today")).toHaveText("Bugün");
+  await expect(page.locator(".wb-meeting-today")).toHaveCount(1);
+  await expect(page.locator(".wb-meeting-row.is-old")).toHaveCount(1);
+  await expect(rows.last()).toHaveClass(/is-old/);
+  await expect(
+    rows.last().getByRole("button", {
+      name: "Eski toplantı: toplantıyı başlat",
+    }),
+  ).toBeEnabled();
+});

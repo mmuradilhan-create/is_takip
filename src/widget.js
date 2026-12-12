@@ -208,12 +208,16 @@ export const widgetDocumentHtml = `<!doctype html>
     .wb-meeting-row-copy { display:flex; flex-direction:column; flex:1 1 0; gap:2px; min-width:0; }
     .wb-meeting-row-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; color:#304d37; font-size:12px; font-weight:600; line-height:1.35; overflow-wrap:anywhere; cursor:default; }
     .wb-meeting-row-meta { color:#6c7b65; font-size:10px; font-variant-numeric:tabular-nums; }
+    .wb-meeting-today { color:#2f6b45; font-weight:700; }
+    .wb-meeting-row.is-old .wb-meeting-row-copy { opacity:.55; }
+    .wb-meeting-row.is-old:hover .wb-meeting-row-copy { opacity:.85; }
     .wb-meeting-empty { padding:14px 10px; color:#6c7b65; font-size:11px; text-align:center; }
     .wb-meeting-start svg { fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
     [data-theme="dark"] .wb-meeting-list { color:#d3d8d1; background:#18191b; border-color:#3d4249; }
     [data-theme="dark"] .wb-meeting-list h2, [data-theme="dark"] .wb-meeting-row { border-color:#353b40; }
     [data-theme="dark"] .wb-meeting-row-title { color:#e9eaec; }
     [data-theme="dark"] :is(.wb-meeting-row-meta,.wb-meeting-empty,.wb-meeting-list h2) { color:#b7bbc2; }
+    [data-theme="dark"] .wb-meeting-today { color:#9fd3ae; }
     /* A live meeting has its own view: the whole widget is its minutes. */
     .widget-shell[data-view="meeting"] :is(.widget-day-tabs,.widget-work,.widget-session) { display:none; }
     .widget-shell[data-view="meeting"] .widget-workbench > :not(.wb-meeting, .wb-meeting-list) { display:none !important; }

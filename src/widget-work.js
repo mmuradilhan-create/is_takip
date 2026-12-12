@@ -52,6 +52,8 @@ const icons = {
   pause:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>',
 };
+/** Open meetings older than this sink to the bottom of the list, faded. */
+const OLD_MEETING_DAYS = 14;
 const shortDate = new Intl.DateTimeFormat("tr-TR", {
   day: "numeric",
   month: "short",
@@ -656,14 +658,35 @@ export function createWidgetWork({
           return record;
         }
       })
-      .filter((record) => !CLOSED.has(record.status))
-      .sort(
-        (a, b) =>
-          String(b.sourceDate || "").localeCompare(
-            String(a.sourceDate || ""),
-          ) ||
-          String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")),
-      );
+      .filter((record) => !CLOSED.has(record.status));
+    const today = localDate();
+    const cutoff = new Date(`${today}T12:00:00`);
+    cutoff.setDate(cutoff.getDate() - OLD_MEETING_DAYS);
+    const oldBefore = localDate(cutoff);
+    /* Today first, then what is coming (nearest first), then the last two
+       weeks (newest first), then undated; older ones sink to the bottom. */
+    const group = (date) =>
+      !date
+        ? 3
+        : date === today
+          ? 0
+          : date > today
+            ? 1
+            : date >= oldBefore
+              ? 2
+              : 4;
+    const newer = (a, b) =>
+      String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+    open.sort((a, b) => {
+      const ga = group(a.sourceDate);
+      const gb = group(b.sourceDate);
+      if (ga !== gb) return ga - gb;
+      if (ga === 1)
+        return a.sourceDate.localeCompare(b.sourceDate) || newer(a, b);
+      if (ga === 2 || ga === 4)
+        return b.sourceDate.localeCompare(a.sourceDate) || newer(a, b);
+      return newer(a, b);
+    });
     const start =
       '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>';
     setList(
@@ -672,15 +695,21 @@ export function createWidgetWork({
         ? open
             .map((record) => {
               const { total, done } = decisionProgress(record, records);
-              const meta = [
-                record.sourceDate
-                  ? shortDate.format(new Date(`${record.sourceDate}T12:00:00`))
-                  : "",
-                total ? `${done}/${total} karar` : "",
-              ]
+              const kind = group(record.sourceDate);
+              const date =
+                kind === 0
+                  ? '<b class="wb-meeting-today">Bugün</b>'
+                  : record.sourceDate
+                    ? escapeHtml(
+                        shortDate.format(
+                          new Date(`${record.sourceDate}T12:00:00`),
+                        ),
+                      )
+                    : "";
+              const meta = [date, total ? `${done}/${total} karar` : ""]
                 .filter(Boolean)
                 .join(" · ");
-              return `<li class="wb-meeting-row" data-id="${escapeHtml(record.id)}"><span class="wb-meeting-row-copy"><span class="wb-meeting-row-title" title="${escapeHtml(record.title)}">${escapeHtml(record.title)}</span>${meta ? `<span class="wb-meeting-row-meta">${escapeHtml(meta)}</span>` : ""}</span><button type="button" class="wb-row-start wb-meeting-start" data-wb="meeting-start" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(record.title)}: toplantıyı başlat" title="Toplantıyı başlat"${unavailable || meetingSaving ? " disabled" : ""}>${start}</button></li>`;
+              return `<li class="wb-meeting-row${kind === 4 ? " is-old" : ""}" data-id="${escapeHtml(record.id)}"><span class="wb-meeting-row-copy"><span class="wb-meeting-row-title" title="${escapeHtml(record.title)}">${escapeHtml(record.title)}</span>${meta ? `<span class="wb-meeting-row-meta">${meta}</span>` : ""}</span><button type="button" class="wb-row-start wb-meeting-start" data-wb="meeting-start" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(record.title)}: toplantıyı başlat" title="Toplantıyı başlat"${unavailable || meetingSaving ? " disabled" : ""}>${start}</button></li>`;
             })
             .join("")
         : '<li class="wb-meeting-empty">Açık toplantı yok.</li>',

@@ -814,6 +814,13 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+RESIM SIMGELERI VE DUZELTMELER (1.17.3)
+
+Widget'taki resim simgesi son resmi ana uygulamada buyuk acar. Widget'in
+toplanti gorunumune yapistirilan resim toplantiya eklenir. Widget'ta bir isin
+ayrintisi renkli etiketlerle gosterilir. Toplantida tiklanan madde yesil kalmaz.
+Karar simgesine tiklandiktan sonra balon panelin uzerinde yeniden acilmaz.
+
 RESIM GORUNTULEYICI (1.17.2)
 
 Birden cok resimde buyuk gorunumde kenarlarda buyuk oklar, altta butun

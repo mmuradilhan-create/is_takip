@@ -62,11 +62,14 @@ const journalDate = new Intl.DateTimeFormat("tr-TR", {
 const savedLog = (record) =>
   Array.isArray(record?.workLog) ? record.workLog : [];
 
-/** A work's pictures as a symbol and count, like ODAK's; it opens nothing. */
+/**
+ * A record's pictures as a symbol and count, like ODAK's. The widget is too
+ * small to show them; a click opens the last one large in ODAK.
+ */
 function imageBadge(record) {
-  const count = recordImages(record).length;
-  if (!count) return "";
-  return `<span class="wb-image-badge" role="img" aria-label="${count} resim" title="${count} resim"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm0 11 5-5 4 4 2-2 5 5M15 9.5h.01"/></svg><span>${count}</span></span>`;
+  const images = recordImages(record);
+  if (!images.length) return "";
+  return `<button type="button" class="wb-image-badge" data-wb="image-open" data-id="${escapeHtml(record.id)}" data-image-id="${escapeHtml(images.at(-1).id)}" aria-label="${images.length} resim; ODAK’ta büyük aç" title="${images.length} resim · ODAK’ta aç"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm0 11 5-5 4 4 2-2 5 5M15 9.5h.01"/></svg><span>${images.length}</span></button>`;
 }
 
 /** The same journal entry point as the daily list and the sidebar work card. */
@@ -151,6 +154,7 @@ export function createWidgetWork({
   const meetingTitle = root.querySelector(".wb-meeting-title");
   const meetingTime = root.querySelector(".wb-meeting-time");
   const meetingCount = root.querySelector(".wb-meeting-count");
+  const meetingImages = root.querySelector(".wb-meeting-images");
   const meetingItems = root.querySelector(".wb-meeting-items");
   const meetingForm = root.querySelector("#wb-meeting-form");
   const meetingInput = root.querySelector("#wb-meeting-input");
@@ -525,8 +529,19 @@ export function createWidgetWork({
       ? `${shortDate.format(new Date(`${record.dueDate}T12:00:00`))}${record.dueDate < today ? " (gecikti)" : record.dueDate === today ? " (bugün)" : ""}`
       : "Tarih yok";
     const priority = PRIORITIES[record.priority]?.label || "Normal";
+    // The date and priority read as small tags; a late date in red.
+    const dueTone = !record.dueDate
+      ? ""
+      : record.dueDate < today
+        ? " is-overdue"
+        : record.dueDate === today
+          ? " is-today"
+          : "";
+    const priorityTone = ["high", "urgent"].includes(record.priority)
+      ? " is-high"
+      : "";
     lines.push(
-      `<p class="wb-detail-facts"><span>Teslim: ${escapeHtml(due)}</span><span>${escapeHtml(priority)}</span></p>`,
+      `<p class="wb-detail-facts"><span class="wb-fact${dueTone}">Teslim: ${escapeHtml(due)}</span><span class="wb-fact${priorityTone}">${escapeHtml(priority)}</span></p>`,
     );
     const description = String(record.description || "").trim();
     if (description)
@@ -546,7 +561,7 @@ export function createWidgetWork({
         `<p class="wb-detail-note"><strong>Son çalışma ${escapeHtml(shortDate.format(new Date(`${last.date}T12:00:00`)))}:</strong> ${last.note?.trim() ? escapeHtml(last.note.trim()) : "Sonuç yazılmamış."}</p>`,
       );
     lines.push(
-      `<button type="button" class="wb-detail-edit" data-wb="edit" data-id="${escapeHtml(record.id)}">ODAK’ta düzenle</button>`,
+      `<button type="button" class="wb-detail-edit" data-wb="edit" data-id="${escapeHtml(record.id)}">ODAK’ta düzenle<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-5-5 5 5-5 5"/></svg></button>`,
     );
     return lines.join("");
   }
@@ -692,6 +707,7 @@ export function createWidgetWork({
     const items = meetingItemsOf(live);
     const decisions = items.filter((item) => item.kind === "decision");
     const done = decisions.filter((item) => decisionDone(item, records));
+    if (meetingImages) setList(meetingImages, imageBadge(live));
     meetingCount.textContent = decisions.length
       ? `${done.length}/${decisions.length}`
       : "";
@@ -782,6 +798,25 @@ export function createWidgetWork({
     } finally {
       render();
     }
+  }
+
+  /** A picture pasted during a meeting is kept with the meeting. */
+  async function onMeetingPaste(event) {
+    const file = pastedImage(event);
+    if (!file) return;
+    event.preventDefault();
+    if (!workspace || unavailable || !liveMeeting(records)) return;
+    let imageId;
+    try {
+      imageId = await saveImage(file);
+    } catch (failure) {
+      onMessage(failure?.message || "Resim eklenemedi.", "error");
+      return;
+    }
+    changeLiveMeeting(
+      (record) => attachImage(record, { id: imageId, from: "meeting" }),
+      "Resim ekleme",
+    );
   }
 
   /** A picture pasted into the work note is kept with the work. */
@@ -1107,6 +1142,11 @@ export function createWidgetWork({
     const control = event.target.closest?.("[data-wb]");
     if (!control || !root.contains(control) || control.disabled) return;
     const action = control.dataset.wb;
+    if (action === "image-open") {
+      // ODAK opens the picture large; the widget stays as it is.
+      onOpenRecord(`image:${control.dataset.id}:${control.dataset.imageId}`);
+      return;
+    }
     if (action === "meeting-kind") {
       meetingKind = meetingKind === "decision" ? "note" : "decision";
       render();
@@ -1302,6 +1342,7 @@ export function createWidgetWork({
     }
   root.addEventListener("click", onClick);
   meetingForm?.addEventListener("submit", onMeetingSubmit);
+  meeting?.addEventListener("paste", onMeetingPaste);
   meetingItems?.addEventListener("keydown", onMeetingEditKeydown);
   meetingItems?.addEventListener("input", onMeetingEditInput);
   meetingItems?.addEventListener("focusout", onMeetingEditFocusOut);

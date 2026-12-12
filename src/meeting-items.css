@@ -54,8 +54,9 @@
   border-radius: 6px;
 }
 
+/* Lit while pointed at or reached by keyboard; a click leaves no tint. */
 .meeting-item:hover,
-.meeting-item:focus-within {
+.meeting-item:has(:focus-visible) {
   background: var(--theme-hover, #f4f8f0);
 }
 
@@ -215,7 +216,8 @@
 
 /* Tools show on the item being pointed at or worked on. */
 @media (hover: hover) {
-  .meeting-item:not(:hover, :focus-within) .meeting-item-tools {
+  .meeting-item:not(:hover, :has(:focus-visible), :has(.meeting-item-edit))
+    .meeting-item-tools {
     opacity: 0;
   }
 }
@@ -266,8 +268,22 @@
 .meeting-item-form input {
   min-width: 0;
   min-height: 32px;
+  margin: 0;
   padding: 5px 9px;
+  border: 1px solid #cfdcc8;
+  border-radius: 6px;
+  background: var(--theme-surface, #fff);
+  color: var(--theme-ink, #33503d);
+  font: inherit;
   font-size: 12px;
+  box-shadow: none;
+}
+
+.meeting-item-form input:focus,
+.meeting-item-form input:focus-visible {
+  border-color: #87b89d;
+  outline: none;
+  box-shadow: 0 0 0 2px #d7e9dd;
 }
 
 .meeting-item-kind-toggle {
@@ -600,4 +616,8 @@
   color: #7b8b73;
   font-size: 10.5px;
   font-weight: 650;
+}
+
+[data-theme="dark"] .meeting-item-form input {
+  border-color: #3d4249;
 }

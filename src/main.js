@@ -5418,9 +5418,26 @@ export async function startMainApp() {
   initWorkSessions();
   // Reminders read the notes only once the workspace store exists.
   reminderBell?.refresh();
+  /** The widget asks for a picture as "image:<record id>:<picture id>". */
+  function openImageRequest(value) {
+    const [, recordId, imageId] = String(value).split(":");
+    const record = state.records.find((item) => item.id === recordId);
+    if (!record || !recordImages(record).some((entry) => entry.id === imageId))
+      return false;
+    if (document.querySelector("dialog:modal")) {
+      toast("Önce açık pencereyi kapat; ardından resmi açabilirsin.");
+      return true;
+    }
+    imageViewer?.open(recordId, imageId);
+    return true;
+  }
   function activateMainWindow(id = null) {
     window.focus();
     requestForeground();
+    if (typeof id === "string" && id.startsWith("image:")) {
+      openImageRequest(id);
+      return { focused: document.hasFocus() };
+    }
     const record = state.records.find((item) => item.id === id);
     if (record) {
       if (document.querySelector("dialog:modal")) {
@@ -5471,7 +5488,8 @@ export async function startMainApp() {
       "record",
     );
     const requested = state.records.find((record) => record.id === requestedId);
-    if (requested) {
+    if (requestedId?.startsWith("image:")) openImageRequest(requestedId);
+    else if (requested) {
       navigate(requested.type);
       openEditor(requested.id);
     }

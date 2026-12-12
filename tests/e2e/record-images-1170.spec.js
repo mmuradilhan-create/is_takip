@@ -150,34 +150,57 @@ test("a picture pasted in a note or while working is kept with the work", async 
   ).toContainText("Çalışırken");
 });
 
-test("a picture pasted into the widget's work note is kept with the work, counted in the widget and shown in ODAK", async ({
+test("a picture pasted in the widget, at work or in a meeting, is counted there and opens large in ODAK", async ({
   page,
   context,
 }) => {
   await seed(page, [
     make({ id: "d1", type: "daily", title: "Rapor", status: "in_progress" }),
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Haftalık",
+      status: "in_progress",
+      liveSince: "2026-12-07T08:55:00.000Z",
+    }),
   ]);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const widget = await context.newPage();
   await widget.setViewportSize({ width: 380, height: 520 });
   await widget.goto("/#widget");
+  // In the meeting view: the picture is kept with the meeting.
+  await expect(widget.locator(".widget-shell")).toHaveAttribute(
+    "data-view",
+    "meeting",
+  );
+  await pastePicture(widget.locator("#wb-meeting-input"));
+  const meetingBadge = widget.locator(".wb-meeting-images .wb-image-badge");
+  await expect(meetingBadge).toHaveText("1");
+  expect((await stored(page, "m1")).images[0].from).toBe("meeting");
+  // A click opens it large in ODAK, not in the widget.
+  await meetingBadge.click();
+  const viewer = page.locator("#image-viewer");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator(".image-viewer-heading h2")).toHaveText(
+    "Haftalık",
+  );
+  await expect(widget.locator("#image-viewer")).toHaveCount(0);
+  await viewer.getByRole("button", { name: "Kapat" }).last().click();
+  // At work: the picture is kept with the work.
+  await widget.locator("#widget-view-toggle").click();
   await widget.locator('[data-wb="start"][data-id="d1"]').click();
   const note = widget.locator("#widget-work-note");
   await expect(note).toBeVisible();
   await pastePicture(note);
-  // The widget counts the work's pictures with a symbol that opens nothing.
-  const badge = widget.locator(".wb-image-badge");
+  const badge = widget.locator(".wb-active .wb-image-badge");
   await expect(badge).toHaveText("1");
-  await expect(badge).toHaveAttribute("aria-label", "1 resim");
-  await expect(widget.locator(".wb-active button.wb-image-badge")).toHaveCount(
-    0,
-  );
   expect((await stored(page, "d1")).images[0].from).toBe("work");
   await badge.click();
-  await expect(widget.locator("#image-viewer")).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator(".image-viewer-heading h2")).toHaveText("Rapor");
+  await viewer.getByRole("button", { name: "Kapat" }).last().click();
   // The main window lists the work's pictures beside its note symbol.
-  await page.reload();
   await page.locator('#nav [data-view="daily"]').click();
   await expect(
     page.locator(

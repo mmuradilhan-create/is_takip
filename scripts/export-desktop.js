@@ -814,6 +814,11 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+WIDGET'TA RESIM SIMGESI (1.17.1)
+
+Widget resimleri buyuk acmaz; calisilan isin yaninda resim simgesi ve sayisi
+gorunur, tiklaninca bir sey acmaz. Resimler ana penceredeki listeden acilir.
+
 RESIM YAPISTIRMA (1.17.0)
 
 Panodaki resim Ctrl+V ile calisma notuna (ana pencere ve widget), bir kaydin

@@ -4,6 +4,7 @@ import { createRecord } from "../src/model.js";
 import {
   normalizeOutlookFeed,
   outlookMeetingOf,
+  outlookStatusText,
   outlookTimeRange,
   todaysOutlookMeetings,
 } from "../src/outlook-meetings.js";
@@ -139,5 +140,42 @@ test("only a meeting remembers the Outlook meeting it came from", () => {
       "outlookId",
     ),
     false,
+  );
+});
+
+test("the widget is told why it lists no Outlook meeting", () => {
+  const today = {
+    id: "a",
+    title: "A",
+    start: "2026-12-07T14:00",
+    end: "2026-12-07T15:00",
+    date: "2026-12-07",
+    location: "",
+  };
+  const said = (feed) => outlookStatusText(feed, now);
+  assert.equal(said({ state: "off", items: [] }), "");
+  assert.equal(said({ state: "waiting", items: [] }), "");
+  assert.equal(said({ state: "none", items: [] }), "Outlook okunmuyor.");
+  assert.equal(said({ state: "closed", items: [] }), "Outlook açık değil.");
+  assert.equal(
+    said({ state: "new", items: [] }),
+    "Yeni Outlook okunamıyor; klasik Outlook gerekir.",
+  );
+  assert.equal(said({ state: "error", items: [] }), "Outlook okunamadı.");
+  assert.equal(
+    said({ state: "ok", items: [] }),
+    "Bugün Outlook’ta toplantı yok.",
+  );
+  assert.equal(
+    said({ state: "ok", items: [{ ...today, date: "2026-12-08" }] }),
+    "Bugün Outlook’ta toplantı yok.",
+  );
+  assert.equal(said({ state: "ok", items: [today] }), "");
+  assert.equal(
+    normalizeOutlookFeed(
+      { readAt: "2026-12-07T10:30:00", state: "new", items: [] },
+      now,
+    ).state,
+    "new",
   );
 });

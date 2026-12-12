@@ -29,7 +29,7 @@ export function normalizeOutlookFeed(raw, now = new Date()) {
     now.getTime() - readAt.getTime() > OUTLOOK_STALE_MINUTES * 60000
   )
     return { state: "none", items: [] };
-  const state = ["ok", "closed", "error"].includes(raw.state)
+  const state = ["ok", "closed", "new", "error"].includes(raw.state)
     ? raw.state
     : "none";
   if (state === "error")
@@ -85,6 +85,30 @@ export function todaysOutlookMeetings(feed, records, now = new Date()) {
     }));
 }
 
+/**
+ * What the widget says about Outlook when it lists none of today's meetings:
+ * nothing outside the Windows package or while still looking.
+ */
+export function outlookStatusText(feed, now = new Date()) {
+  const today = localDate(now);
+  switch (feed?.state) {
+    case "none":
+      return "Outlook okunmuyor.";
+    case "closed":
+      return "Outlook açık değil.";
+    case "new":
+      return "Yeni Outlook okunamıyor; klasik Outlook gerekir.";
+    case "error":
+      return "Outlook okunamadı.";
+    case "ok":
+      return feed.items.some((item) => item.date === today)
+        ? ""
+        : "Bugün Outlook’ta toplantı yok.";
+    default:
+      return "";
+  }
+}
+
 /** The Outlook meeting a record was started from, when it is in the feed. */
 export function outlookMeetingOf(record, feed) {
   if (!record?.outlookId) return null;
@@ -106,9 +130,9 @@ export function watchOutlookFeed({
   const enabled =
     win.location.protocol === "file:" ||
     new URLSearchParams(win.location.search).has("outlook");
-  if (!enabled)
-    return { feed: () => ({ state: "none", items: [] }), stop() {} };
-  let current = { state: "none", items: [] };
+  if (!enabled) return { feed: () => ({ state: "off", items: [] }), stop() {} };
+  // Until the file is first looked for, nothing is said about Outlook.
+  let current = { state: "waiting", items: [] };
   let loading = null;
   const settle = () => {
     const raw = win.ODAK_OUTLOOK;

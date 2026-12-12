@@ -815,7 +815,7 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
-OUTLOOK TOPLANTILARI (1.19.0)
+OUTLOOK TOPLANTILARI (1.19.1)
 
 ODAK-Outlook.ps1 de ayni klasorde kalmalidir. Pencere yardimcisi onu gizli
 olarak baslatir. Betik yalniz acik olan klasik masaustu Outlook'un takvimini
@@ -827,8 +827,12 @@ Outlook ve tarayicidaki Outlook okunamaz.
 Widget'in Toplanti sekmesinde, toplanti surmuyorken en ustte "Bugun Outlook'ta"
 bolumu bugunun toplantilarini saatleriyle gosterir; gecmis olanlar soluk,
 suren toplantida "Simdi" yazar. Satirdaki simge toplantiyi ODAK'ta toplanti
-kaydi olarak acar ve hemen baslatir. Outlook okunamazsa "Outlook okunamadi."
-yazar; Outlook kapaliysa bolum gorunmez.
+kaydi olarak acar ve hemen baslatir. Bugun listelenecek toplanti yoksa bolum
+nedenini yazar: "Bugun Outlook'ta toplanti yok.", "Outlook acik degil.",
+"Yeni Outlook okunamiyor; klasik Outlook gerekir.", "Outlook okunamadi." (nedeni
+fare uzerindeyken gorunur) veya betik calismiyorsa "Outlook okunmuyor.". Betik
+dosyayi yazamazsa nedenini Windows'un gecici klasorune
+ODAK-Outlook.<kullanici>.error.txt olarak birakir.
 
 WIDGET'TA UC SEKME VE TOPLANTI LISTESI (1.18.0)
 

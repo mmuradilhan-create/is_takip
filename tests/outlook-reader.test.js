@@ -9,13 +9,23 @@ import {
   OUTLOOK_FEED_FILE,
   outlookReaderSource,
 } from "../scripts/outlook-reader.js";
-import { windowHelperSource } from "../scripts/window-launcher.js";
+import {
+  createWindowsLauncher,
+  windowHelperSource,
+} from "../scripts/window-launcher.js";
 
 const source = outlookReaderSource();
 
 test("the Outlook reader only reads an Outlook that is already open", () => {
-  assert.match(source, /GetActiveObject\('Outlook\.Application'\)/);
-  assert.doesNotMatch(source, /-ComObject|New-Object\s+-Com/i);
+  // Outlook is asked for only once OUTLOOK.EXE is seen running.
+  const attach = source.slice(source.indexOf("function Get-OdakOutlookApp"));
+  const running = attach.indexOf("Get-Process -Name 'OUTLOOK'");
+  assert.ok(running > 0);
+  assert.ok(attach.indexOf("GetActiveObject('Outlook.Application')") > running);
+  assert.ok(
+    attach.indexOf("New-Object -ComObject 'Outlook.Application'") > running,
+  );
+  assert.equal(source.match(/-ComObject/g).length, 1);
   // Nothing is written back to Outlook.
   assert.doesNotMatch(source, /\.(Save|Delete|Send|Move|Display)\(/);
   assert.match(source, /Join-Path \$PSScriptRoot 'ODAK-Outlook\.js'/);
@@ -32,6 +42,18 @@ test("the window helper starts the Outlook reader beside it once it is ready", (
   assert.ok(ready > 0 && start > ready);
   assert.match(helper, /Test-Path -LiteralPath \$outlook -PathType Leaf/);
   assert.match(helper, /-WindowStyle Hidden/);
+});
+
+test("both launchers also start the Outlook reader once the window helper is ready", () => {
+  for (const mode of ["desktop", "widget"]) {
+    const launcher = createWindowsLauncher(mode);
+    const start = launcher.indexOf("'ODAK-Outlook.ps1'");
+    assert.ok(start > launcher.indexOf("$sizingReady=$ready.WaitOne(10000)"));
+    assert.match(
+      launcher.slice(start - 120, start),
+      /if \(\$sizingReady\) \{ \$outlook=Join-Path/,
+    );
+  }
 });
 
 // The reader runs against a stand-in Outlook when PowerShell is at hand
@@ -80,7 +102,21 @@ $broken | Add-Member ScriptMethod GetNamespace { param($name) throw 'Outlook me�
 $out=Join-Path '${folder}' '${OUTLOOK_FEED_FILE}'
 Write-OdakFeed $out (ConvertTo-OdakFeedScript $feed)
 Write-OdakFeed $out (ConvertTo-OdakFeedScript $feed)
+# Which programs run, and what asking Windows for Outlook gives.
+$script:running=@()
+function Get-Process { param([string]$Name,$ErrorAction) if ($script:running -contains $Name) { return [pscustomobject]@{ Name=$Name } } }
+function New-Object { if ($args[0] -eq '-ComObject') { if ($script:attach -is [string]) { throw $script:attach }; return $script:attach }; Microsoft.PowerShell.Utility\\New-Object @args }
+$at=[DateTime]'2026-12-07T09:30:00'
+$none=Read-OdakOutlook $at
+$script:running=@('olk')
+$newOnly=Read-OdakOutlook $at
+$script:running=@('OUTLOOK','olk'); $script:attach=$app
+$classic=Read-OdakOutlook $at
+$script:attach='Sunucu yürütme başarısız'
+$refused=Read-OdakOutlook $at
 [ordered]@{
+  none=(ConvertTo-OdakFeedScript $none); newOnly=(ConvertTo-OdakFeedScript $newOnly)
+  classic=(ConvertTo-OdakFeedScript $classic); refused=(ConvertTo-OdakFeedScript $refused)
   recurrences=$items.IncludeRecurrences; sorted=$items.sorted; filter=$items.filter
   closed=(ConvertTo-OdakFeedScript (Get-OdakOutlookFeed $null ([DateTime]'2026-12-07T09:30:00')))
   broken=(ConvertTo-OdakFeedScript (Get-OdakOutlookFeed $broken ([DateTime]'2026-12-07T09:30:00')))
@@ -125,5 +161,16 @@ Write-OdakFeed $out (ConvertTo-OdakFeedScript $feed)
     assert.equal(broken.state, "error");
     assert.match(broken.message, /Outlook meşgul/);
     assert.ok(!existsSync(`${join(folder, OUTLOOK_FEED_FILE)}.tmp`));
+    // Nothing running: closed; only the new Outlook: said so; the classic
+    // one is read even when Windows does not list it as running; a refusal
+    // is reported with its reason.
+    assert.equal(read(result.none).state, "closed");
+    assert.equal(read(result.newOnly).state, "new");
+    const classic = read(result.classic);
+    assert.equal(classic.state, "ok", classic.message);
+    assert.equal(classic.items.length, 2);
+    const refused = read(result.refused);
+    assert.equal(refused.state, "error");
+    assert.match(refused.message, /Sunucu yürütme başarısız/);
   },
 );

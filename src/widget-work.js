@@ -1,6 +1,7 @@
 import { createRecord, localDate } from "./model.js";
 import {
   outlookMeetingOf,
+  outlookStatusText,
   outlookTimeRange,
   todaysOutlookMeetings,
   watchOutlookFeed,
@@ -701,8 +702,8 @@ export function createWidgetWork({
     const feed = outlook.feed();
     const fromOutlook =
       workspace && !unavailable ? todaysOutlookMeetings(feed, records) : [];
-    const outlookFailed = feed.state === "error";
-    const grouped = fromOutlook.length > 0 || outlookFailed;
+    const outlookStatus = fromOutlook.length ? "" : outlookStatusText(feed);
+    const grouped = fromOutlook.length > 0 || Boolean(outlookStatus);
     if (meetingListHeading) meetingListHeading.hidden = grouped;
     const outlookRows = fromOutlook
       .map((item) => {
@@ -718,8 +719,8 @@ export function createWidgetWork({
       .join("");
     const head = grouped
       ? `<li class="wb-meeting-section">Bugün Outlook’ta</li>${
-          outlookFailed
-            ? `<li class="wb-meeting-empty" title="${escapeHtml(feed.message || "")}">Outlook okunamadı.</li>`
+          outlookStatus
+            ? `<li class="wb-meeting-empty wb-outlook-status"${feed.message ? ` title="${escapeHtml(feed.message)}"` : ""}>${escapeHtml(outlookStatus)}</li>`
             : ""
         }${outlookRows}<li class="wb-meeting-section">Açık toplantılar</li>`
       : "";

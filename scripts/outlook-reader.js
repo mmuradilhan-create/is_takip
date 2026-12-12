@@ -77,9 +77,34 @@ function ConvertTo-OdakFeedScript($feed) {
   return 'window.ODAK_OUTLOOK='+(ConvertTo-Json $feed -Depth 4 -Compress)+';'
 }
 
-# Only an Outlook that is already running is read; none is started.
+# Only a classic Outlook that is already running (OUTLOOK.EXE) is read; none
+# is started. Outlook runs once per user, so asking for it while it runs
+# returns that same Outlook; the running-objects table alone misses it on
+# some PCs.
 function Get-OdakOutlookApp {
-  try { return [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch { return $null }
+  if (!(Get-Process -Name 'OUTLOOK' -ErrorAction SilentlyContinue)) { return $null }
+  try { return [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application') } catch {}
+  return New-Object -ComObject 'Outlook.Application'
+}
+
+# The new Outlook (olk.exe) has no calendar to read from here.
+function Test-OdakNewOutlook {
+  return [bool](Get-Process -Name 'olk' -ErrorAction SilentlyContinue)
+}
+
+# One pass: what the page is told this minute, failures included.
+function Read-OdakOutlook([DateTime]$now) {
+  $app=$null
+  try {
+    $app=Get-OdakOutlookApp
+    $feed=Get-OdakOutlookFeed $app $now
+    if ($null -eq $app -and (Test-OdakNewOutlook)) { $feed.state='new' }
+    return $feed
+  } catch {
+    return [ordered]@{ readAt=$now.ToString('yyyy-MM-ddTHH:mm:ss',$invariant); state='error'; items=@(); message=[string]$_.Exception.Message }
+  } finally {
+    if ($null -ne $app) { try { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($app) } catch {} }
+  }
 }
 
 function Write-OdakFeed([string]$target,[string]$text) {
@@ -98,6 +123,8 @@ if ($MyInvocation.InvocationName -ne '.') {
   $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
   $prefix='Local\\ODAK.WindowSizing.'+$sid
   $target=Join-Path $PSScriptRoot '${OUTLOOK_FEED_FILE}'
+  # Why the page hears nothing, when the file cannot be written at all.
+  $failure=Join-Path ([IO.Path]::GetTempPath()) ('ODAK-Outlook.'+$sid+'.error.txt')
   $single=New-Object System.Threading.Mutex($false,($prefix+'.Outlook'))
   $owned=$false
   try { $owned=$single.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned=$true }
@@ -105,15 +132,17 @@ if ($MyInvocation.InvocationName -ne '.') {
   try {
     $running=$true
     while ($running) {
-      $app=Get-OdakOutlookApp
-      try { $feed=Get-OdakOutlookFeed $app ([DateTime]::Now) }
-      finally { if ($null -ne $app) { [void][Runtime.InteropServices.Marshal]::ReleaseComObject($app) } }
-      try { Write-OdakFeed $target (ConvertTo-OdakFeedScript $feed) } catch {}
+      $feed=Read-OdakOutlook ([DateTime]::Now)
+      try { Write-OdakFeed $target (ConvertTo-OdakFeedScript $feed); [IO.File]::Delete($failure) }
+      catch { try { [IO.File]::WriteAllText($failure,($target+[Environment]::NewLine+($_ | Out-String))) } catch {} }
       for ($i=0; $i -lt 12; $i++) {
         Start-Sleep -Seconds 5
         if (!(Test-OdakHelper $prefix)) { $running=$false; break }
       }
     }
+  } catch {
+    try { [IO.File]::WriteAllText($failure,($Error | Out-String)) } catch {}
+    throw
   } finally {
     $single.ReleaseMutex()
     $single.Dispose()

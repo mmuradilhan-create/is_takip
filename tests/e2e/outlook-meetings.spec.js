@@ -136,9 +136,7 @@ test("today's Outlook meetings are listed in the widget and start as ODAK meetin
   ).toHaveLength(1);
 });
 
-test("an Outlook that could not be read says so; a closed one shows nothing", async ({
-  page,
-}) => {
+test("the widget says why no Outlook meetings are listed", async ({ page }) => {
   await open(page, {
     readAt: "2026-12-07T08:59:30",
     state: "error",
@@ -146,20 +144,81 @@ test("an Outlook that could not be read says so; a closed one shows nothing", as
     items: [],
   });
   const list = page.locator(".wb-meeting-list");
-  const failed = list.getByText("Outlook okunamadı.");
-  await expect(failed).toBeVisible();
-  await expect(failed).toHaveAttribute("title", "Outlook meşgul");
-  await page.unroute("**/ODAK-Outlook.js*");
-  await page.route("**/ODAK-Outlook.js*", (route) =>
-    route.fulfill({
-      contentType: "text/javascript",
-      body: 'window.ODAK_OUTLOOK={"readAt":"2026-12-07T08:59:30","state":"closed","items":[]};',
-    }),
+  const status = list.locator(".wb-outlook-status");
+  await expect(status).toHaveText("Outlook okunamadı.");
+  await expect(status).toHaveAttribute("title", "Outlook meşgul");
+  await expect(list.locator("h2")).toBeHidden();
+  await expect(list.locator(".wb-meeting-section")).toHaveText([
+    "Bugün Outlook’ta",
+    "Açık toplantılar",
+  ]);
+  await expect(list.locator(".wb-meeting-empty").last()).toHaveText(
+    "Açık toplantı yok.",
   );
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(list.locator(".wb-meeting-section")).toHaveCount(0);
+  const answer = async (feed) => {
+    await page.unroute("**/ODAK-Outlook.js*");
+    await page.route("**/ODAK-Outlook.js*", (route) =>
+      route.fulfill(
+        feed
+          ? {
+              contentType: "text/javascript",
+              body: `window.ODAK_OUTLOOK=${JSON.stringify(feed)};`,
+            }
+          : { status: 404, body: "" },
+      ),
+    );
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  };
+  const at = { readAt: "2026-12-07T08:59:30", items: [] };
+  await answer({ ...at, state: "closed" });
+  await expect(status).toHaveText("Outlook açık değil.");
+  await expect(status).not.toHaveAttribute("title");
+  await answer({ ...at, state: "new" });
+  await expect(status).toHaveText(
+    "Yeni Outlook okunamıyor; klasik Outlook gerekir.",
+  );
+  await answer({
+    ...at,
+    state: "ok",
+    items: [
+      {
+        id: "yarın",
+        title: "Yarınki",
+        start: "2026-12-08T10:00",
+        end: "2026-12-08T11:00",
+        location: "",
+      },
+    ],
+  });
+  await expect(status).toHaveText("Bugün Outlook’ta toplantı yok.");
+  // No file, or one not rewritten for a while: the reader is not running.
+  await answer(null);
+  await expect(status).toHaveText("Outlook okunmuyor.");
+  await answer({ ...at, readAt: "2026-12-07T08:40:00", state: "closed" });
+  await expect(status).toHaveText("Outlook okunmuyor.");
+});
+
+test("outside the Windows package nothing is said about Outlook", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "is-takip-v1",
+      JSON.stringify({ version: 1, records: [] }),
+    ),
+  );
+  let asked = false;
+  await page.route("**/ODAK-Outlook.js*", (route) => {
+    asked = true;
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.goto("/#widget");
+  await page.locator("#widget-tab-meeting").click();
+  const list = page.locator(".wb-meeting-list");
   await expect(list.locator("h2")).toBeVisible();
+  await expect(list.locator(".wb-meeting-section")).toHaveCount(0);
   await expect(list.locator(".wb-meeting-empty")).toHaveText(
     "Açık toplantı yok.",
   );
+  expect(asked).toBe(false);
 });

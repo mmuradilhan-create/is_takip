@@ -334,12 +334,11 @@
   }
 }
 
-/* Where the data is and how full (Yedekleme). */
+/* Where the data is and how full (Yedekleme): label, value, buttons. */
 #settings-dialog .settings-storage {
   display: grid;
-  gap: 3px;
+  gap: 4px;
   margin-top: 8px;
-  color: var(--theme-muted, #6c7b65);
   font-size: 11px;
 }
 
@@ -347,14 +346,44 @@
   display: none;
 }
 
-#settings-dialog .settings-storage-row {
+#settings-dialog .settings-storage-item {
   display: grid;
-  grid-template-columns: auto minmax(60px, 1fr) auto;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
+  min-height: 22px;
+}
+
+#settings-dialog .settings-storage-label {
+  color: var(--theme-muted, #6c7b65);
+}
+
+#settings-dialog .settings-storage-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--theme-ink, #35563e);
+}
+
+#settings-dialog .settings-storage-value > b {
+  font-variant-numeric: tabular-nums;
+}
+
+#settings-dialog .settings-storage-item.is-warning .settings-storage-value {
+  color: #a1612a;
+  font-weight: 600;
+}
+
+[data-theme="dark"]
+  #settings-dialog
+  .settings-storage-item.is-warning
+  .settings-storage-value {
+  color: #e0aa6b;
 }
 
 #settings-dialog .settings-storage-bar {
+  flex: 1 1 auto;
   overflow: hidden;
   height: 6px;
   border-radius: 999px;
@@ -368,45 +397,21 @@
   background: #5f8c62;
 }
 
-#settings-dialog .settings-storage-row.is-high .settings-storage-bar > i {
+#settings-dialog .settings-storage-bar.is-high > i {
   background: #c9952e;
 }
 
-#settings-dialog .settings-storage-row.is-full .settings-storage-bar > i {
+#settings-dialog .settings-storage-bar.is-full > i {
   background: #b5483a;
 }
 
-#settings-dialog .settings-storage-row > b {
-  font-variant-numeric: tabular-nums;
-}
-
-#settings-dialog .settings-storage-line {
-  margin: 0;
-}
-
-#settings-dialog .settings-storage-line.is-warning {
-  color: #a1612a;
-  font-weight: 600;
-}
-
-[data-theme="dark"] #settings-dialog .settings-storage-line.is-warning {
-  color: #e0aa6b;
-}
-
-#settings-dialog .settings-auto-backup {
+#settings-dialog .settings-storage-actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px 6px;
-  margin-top: 4px;
+  gap: 4px;
 }
 
-#settings-dialog .settings-auto-backup > .settings-storage-line {
-  flex: 1 1 100%;
-}
-
-#settings-dialog .settings-auto-backup > .btn {
-  min-height: 26px;
-  padding: 3px 8px;
+#settings-dialog .settings-storage-actions > .btn {
+  min-height: 24px;
+  padding: 2px 8px;
   font-size: 11px;
 }

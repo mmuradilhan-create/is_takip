@@ -776,38 +776,30 @@ export async function startMainApp() {
     }
     const percent = Math.min(100, Math.round((used / LOCAL_STORE_LIMIT) * 100));
     const level = percent >= 80 ? "is-full" : percent >= 60 ? "is-high" : "";
-    const [pictures, estimate, persisted] = await Promise.all([
+    const [pictures, persisted] = await Promise.all([
       imageUsage().catch(() => null),
-      navigator.storage?.estimate?.().catch(() => null) ?? null,
       navigator.storage?.persisted?.().catch(() => null) ?? null,
     ]);
-    let last = null;
-    try {
-      last = localStorage.getItem(LAST_BACKUP_KEY);
-    } catch {
-      /* No date to show. */
-    }
-    const lastDate = last ? new Date(last) : null;
-    const days =
-      lastDate && !Number.isNaN(lastDate.getTime())
-        ? Math.floor(
-            (new Date(`${today()}T12:00:00`) -
-              new Date(`${localDate(lastDate)}T12:00:00`)) /
-              86400000,
-          )
-        : null;
+    const lastDate = (() => {
+      const value = readKey(LAST_BACKUP_KEY);
+      const date = value ? new Date(value) : null;
+      return date && !Number.isNaN(date.getTime()) ? date : null;
+    })();
+    const days = lastDate
+      ? Math.floor(
+          (new Date(`${today()}T12:00:00`) -
+            new Date(`${localDate(lastDate)}T12:00:00`)) /
+            86400000,
+        )
+      : null;
     const lastText =
       days === null
-        ? "Henüz yedek alınmadı."
+        ? "yok"
         : days <= 0
-          ? "Son yedek bugün alındı."
+          ? "bugün"
           : days === 1
-            ? "Son yedek dün alındı."
-            : `Son yedek ${days} gün önce alındı.`;
-    const free =
-      estimate && Number.isFinite(estimate.quota)
-        ? ` · tarayıcıda ${sizeText(Math.max(0, estimate.quota - (estimate.usage || 0)))} boş`
-        : "";
+            ? "dün"
+            : `${days} gün önce`;
     // The daily backup's folder, if this browser can keep one.
     let auto = "";
     if (autoBackupSupported(window)) {
@@ -815,24 +807,52 @@ export async function startMainApp() {
       const permission = folder
         ? await folderPermission(folder).catch(() => "denied")
         : null;
-      const lastAuto = readKey(AUTO_BACKUP_KEY);
-      const autoWhen =
-        lastAuto && !Number.isNaN(new Date(lastAuto).getTime())
-          ? new Date(lastAuto).toLocaleString("tr-TR", {
-              day: "numeric",
-              month: "long",
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : "";
+      const button = (action, label, primary = false) =>
+        `<button type="button" class="btn small${primary ? " primary" : ""}" data-action="auto-backup" data-auto-backup="${action}">${label}</button>`;
       auto = !folder
-        ? `<div class="settings-auto-backup"><p class="settings-storage-line">Otomatik yedek: kapalı</p><button type="button" class="btn small" data-action="auto-backup" data-auto-backup="choose">Klasör seç</button></div>`
+        ? storageRow("Otomatik yedek", "kapalı", button("choose", "Klasör seç"))
         : permission === "granted"
-          ? `<div class="settings-auto-backup"><p class="settings-storage-line">Otomatik yedek: “${esc(folder.name)}” klasörüne her gün (son 14 yedek kalır)${autoWhen ? ` · en son ${esc(autoWhen)}` : ""}</p><button type="button" class="btn small" data-action="auto-backup" data-auto-backup="now">Şimdi yedekle</button><button type="button" class="btn small" data-action="auto-backup" data-auto-backup="choose">Klasörü değiştir</button><button type="button" class="btn small" data-action="auto-backup" data-auto-backup="off">Kapat</button></div>`
-          : `<div class="settings-auto-backup"><p class="settings-storage-line is-warning">Otomatik yedek: “${esc(folder.name)}” için izin gerekli</p><button type="button" class="btn small primary" data-action="auto-backup" data-auto-backup="allow">İzin ver</button><button type="button" class="btn small" data-action="auto-backup" data-auto-backup="off">Kapat</button></div>`;
+          ? storageRow(
+              "Otomatik yedek",
+              `${esc(folder.name)} · her gün`,
+              `${button("now", "Şimdi")}${button("choose", "Değiştir")}${button("off", "Kapat")}`,
+              "",
+              "Her gün ilk açılışta yazılır; son 14 yedek kalır.",
+            )
+          : storageRow(
+              "Otomatik yedek",
+              `${esc(folder.name)} · izin gerekli`,
+              `${button("allow", "İzin ver", true)}${button("off", "Kapat")}`,
+              "is-warning",
+            );
     }
     if (!box.isConnected) return;
-    box.innerHTML = `<div class="settings-storage-row ${level}"><span>Kayıt deposu</span><span class="settings-storage-bar" role="meter" aria-label="Kayıt deposu yüzde ${percent} dolu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${Math.max(percent, 1)}%"></i></span><b>%${percent}</b></div><p class="settings-storage-line">Resimler: ${pictures ? `${pictures.count} resim · ${sizeText(pictures.bytes)}` : "okunamadı"}${free}</p><p class="settings-storage-line${days === null || days > 7 ? " is-warning" : ""}">${lastText}</p><p class="settings-storage-line${persisted === false ? " is-warning" : ""}">Kalıcı depolama: ${persisted === true ? "açık (Chrome yer açmak için silmez)" : persisted === false ? "kapalı (disk dolarsa Chrome silebilir; düzenli yedek al)" : "bilinmiyor"}</p>${auto}`;
+    box.innerHTML = `${storageRow(
+      "Kayıt deposu",
+      `<span class="settings-storage-bar ${level}" role="meter" aria-label="Kayıt deposu yüzde ${percent} dolu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${Math.max(percent, 1)}%"></i></span><b>%${percent}</b>`,
+    )}${storageRow(
+      "Resimler",
+      pictures ? `${pictures.count} · ${sizeText(pictures.bytes)}` : "okunamadı",
+    )}${storageRow(
+      "Son yedek",
+      lastText,
+      "",
+      days === null || days > 7 ? "is-warning" : "",
+    )}${
+      persisted === false
+        ? storageRow(
+            "Kalıcı depolama",
+            "kapalı",
+            "",
+            "is-warning",
+            "Disk dolarsa Chrome bu verileri silebilir; yedeğe güven.",
+          )
+        : ""
+    }${auto}`;
+  }
+  /** One line of Yedekleme's list: a label, its value, maybe buttons. */
+  function storageRow(label, value, actions = "", tone = "", hint = "") {
+    return `<div class="settings-storage-item${tone ? ` ${tone}` : ""}"${hint ? ` title="${esc(hint)}"` : ""}><span class="settings-storage-label">${label}</span><span class="settings-storage-value">${value}</span>${actions ? `<span class="settings-storage-actions">${actions}</span>` : ""}</div>`;
   }
   // Ask Chrome once to keep this site's data even when the disk runs low.
   navigator.storage?.persisted?.()

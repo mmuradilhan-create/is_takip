@@ -20,18 +20,23 @@ test("settings show how full the stores are and when the last backup was taken",
   await page.goto("/");
   await page.locator('[data-action="settings"]').click();
   const box = page.locator("#settings-storage");
+  const item = (label) =>
+    box.locator(".settings-storage-item").filter({
+      has: page.locator(".settings-storage-label", { hasText: label }),
+    });
   await expect(box.getByRole("meter")).toHaveAttribute(
     "aria-valuenow",
     /^\d+$/,
   );
-  await expect(box).toContainText("Resimler: 0 resim");
-  const last = box.locator(".settings-storage-line").nth(1);
-  await expect(last).toHaveText("Henüz yedek alınmadı.");
+  await expect(item("Resimler").locator(".settings-storage-value")).toHaveText(
+    "0 · 0 MB",
+  );
+  const last = item("Son yedek");
+  await expect(last.locator(".settings-storage-value")).toHaveText("yok");
   await expect(last).toHaveClass(/is-warning/);
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Kayıt yedeğini indir" }).click();
   await download;
-  await expect(last).toHaveText("Son yedek bugün alındı.");
+  await expect(last.locator(".settings-storage-value")).toHaveText("bugün");
   await expect(last).not.toHaveClass(/is-warning/);
-  await expect(box).toContainText("Kalıcı depolama:");
 });

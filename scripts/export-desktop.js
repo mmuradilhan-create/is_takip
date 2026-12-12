@@ -814,6 +814,14 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+WIDGET'TA UC SEKME VE TOPLANTI LISTESI (1.18.0)
+
+Widget'in basliginda Calisma, Ajanda ve Toplanti sekmeleri vardir. Toplanti
+sekmesi acik toplantilari listeler; her biri satirindaki simgeyle baslar.
+Bugunun toplantilari en usttedir ve "Bugun" yazar; 14 gunden eskiler en altta
+ve soluk durur. Widget'ta basliklarin altinda acilan ayrinti kaldirildi.
+Toplanti panelindeki bagli isler hedeflerin gunluk isleri gibi gorunur.
+
 RESIM SIMGELERI VE DUZELTMELER (1.17.3)
 
 Widget'taki resim simgesi son resmi ana uygulamada buyuk acar. Widget'in

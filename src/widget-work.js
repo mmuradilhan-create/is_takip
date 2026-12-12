@@ -1,4 +1,4 @@
-import { PRIORITIES, localDate } from "./model.js";
+import { localDate } from "./model.js";
 import { appendWorkLog } from "./work-journal.js";
 import { createWorkSessionStore } from "./work-session-store.js";
 import { createWorkspaceStore } from "./workspace-store.js";
@@ -131,7 +131,6 @@ export function createWidgetWork({
   const phase = root.querySelector(".wb-phase");
   const title = root.querySelector(".wb-title");
   const titleText = root.querySelector(".wb-title-text");
-  const activeDetail = root.querySelector("#wb-active-detail");
   const label = root.querySelector(".wb-note-label");
   const note = root.querySelector("#widget-work-note");
   const error = root.querySelector(".wb-error");
@@ -186,8 +185,6 @@ export function createWidgetWork({
   let saveTimer = null;
   let destroyed = false;
   let journalId = null;
-  let detailId = null;
-  let activeDetailId = null;
   const listMarkup = new WeakMap();
 
   function setup() {
@@ -523,58 +520,11 @@ export function createWidgetWork({
   }
 
   /** What a row shows when its title is clicked, without leaving the widget. */
-  function detailLines(record, entry, today) {
-    const lines = [];
-    const due = record.dueDate
-      ? `${shortDate.format(new Date(`${record.dueDate}T12:00:00`))}${record.dueDate < today ? " (gecikti)" : record.dueDate === today ? " (bugün)" : ""}`
-      : "Tarih yok";
-    const priority = PRIORITIES[record.priority]?.label || "Normal";
-    // The date and priority read as small tags; a late date in red.
-    const dueTone = !record.dueDate
-      ? ""
-      : record.dueDate < today
-        ? " is-overdue"
-        : record.dueDate === today
-          ? " is-today"
-          : "";
-    const priorityTone = ["high", "urgent"].includes(record.priority)
-      ? " is-high"
-      : "";
-    lines.push(
-      `<p class="wb-detail-facts"><span class="wb-fact${dueTone}">Teslim: ${escapeHtml(due)}</span><span class="wb-fact${priorityTone}">${escapeHtml(priority)}</span></p>`,
-    );
-    const description = String(record.description || "").trim();
-    if (description)
-      lines.push(`<p class="wb-detail-text">${escapeHtml(description)}</p>`);
-    const draft = draftText(entry).trim();
-    if (draft)
-      lines.push(
-        `<p class="wb-detail-note"><strong>Çalışma notu:</strong> ${escapeHtml(draft)}</p>`,
-      );
-    const last = [...savedLog(record)].sort(
-      (a, b) =>
-        String(b.date).localeCompare(String(a.date)) ||
-        String(b.endedAt || "").localeCompare(String(a.endedAt || "")),
-    )[0];
-    if (last)
-      lines.push(
-        `<p class="wb-detail-note"><strong>Son çalışma ${escapeHtml(shortDate.format(new Date(`${last.date}T12:00:00`)))}:</strong> ${last.note?.trim() ? escapeHtml(last.note.trim()) : "Sonuç yazılmamış."}</p>`,
-      );
-    lines.push(
-      `<button type="button" class="wb-detail-edit" data-wb="edit" data-id="${escapeHtml(record.id)}">ODAK’ta düzenle<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-5-5 5 5-5 5"/></svg></button>`,
-    );
-    return lines.join("");
-  }
-
-  function rowDetail(record, entry, today) {
-    return `<div class="wb-row-detail" id="wb-detail-${escapeHtml(record.id)}">${detailLines(record, entry, today)}</div>`;
-  }
-
   function row(record, action, today, entry = null) {
     const due = dueLabel(record, today);
     const resume = action === "resume";
-    const open = detailId === record.id;
-    return `<li class="wb-row${open ? " is-open" : ""}" data-id="${escapeHtml(record.id)}"><button type="button" class="wb-row-title" data-wb="detail" data-id="${escapeHtml(record.id)}" aria-expanded="${open}" aria-controls="wb-detail-${escapeHtml(record.id)}" title="${escapeHtml(record.title)}">${icons.chevron}<span>${escapeHtml(record.title)}</span></button>${due ? `<span class="wb-row-due${due === "Gecikti" ? " is-overdue" : due === "Bugün" ? " is-today" : dueSoon(record, today) ? " is-soon" : ""}">${escapeHtml(due)}</span>` : ""}${journalButton(record)}<button type="button" class="wb-row-start${resume ? " is-paused" : ""}" data-wb="${resume ? "resume" : "start"}" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(record.title)}: ${resume ? "çalışmaya devam et" : "çalışmaya başla"}" title="${resume ? "Devam et" : "Çalışmaya başla"}"${unavailable || finishing ? " disabled" : ""}>${resume ? icons.resume : icons.play}</button>${open ? rowDetail(record, entry, today) : ""}</li>`;
+    // A title is only read here; its whole text shows on hover.
+    return `<li class="wb-row" data-id="${escapeHtml(record.id)}"><span class="wb-row-title" title="${escapeHtml(record.title)}"><span>${escapeHtml(record.title)}</span></span>${due ? `<span class="wb-row-due${due === "Gecikti" ? " is-overdue" : due === "Bugün" ? " is-today" : dueSoon(record, today) ? " is-soon" : ""}">${escapeHtml(due)}</span>` : ""}${journalButton(record)}<button type="button" class="wb-row-start${resume ? " is-paused" : ""}" data-wb="${resume ? "resume" : "start"}" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(record.title)}: ${resume ? "çalışmaya devam et" : "çalışmaya başla"}" title="${resume ? "Devam et" : "Çalışmaya başla"}"${unavailable || finishing ? " disabled" : ""}>${resume ? icons.resume : icons.play}</button></li>`;
   }
 
   function renderJournal() {
@@ -1042,14 +992,6 @@ export function createWidgetWork({
       titleText.textContent = current.record.title;
       title.title = current.record.title;
       title.dataset.id = current.record.id;
-      // The working note is in the text box, so the details leave it out.
-      const detailOpen = activeDetailId === current.record.id;
-      title.setAttribute("aria-expanded", String(detailOpen));
-      activeDetail.hidden = !detailOpen;
-      setList(
-        activeDetail,
-        detailOpen ? detailLines(current.record, null, today) : "",
-      );
       setList(
         headingJournal,
         `${journalButton(current.record)}${imageBadge(current.record)}`,
@@ -1198,15 +1140,7 @@ export function createWidgetWork({
     }
     if (action === "open" || action === "edit")
       onOpenRecord(control.dataset.id);
-    else if (action === "active-detail") {
-      const id = control.dataset.id;
-      activeDetailId = activeDetailId === id ? null : id;
-      render();
-    } else if (action === "detail") {
-      // One row opens at a time; clicking its title again closes it.
-      detailId = detailId === control.dataset.id ? null : control.dataset.id;
-      render();
-    } else if (action === "journal") {
+    else if (action === "journal") {
       journalId = control.dataset.id;
       render();
       root

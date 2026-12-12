@@ -170,16 +170,15 @@ test("standalone agenda renders today's dated work and follow-ups without touchi
       top: screen.availTop || 0,
     };
   });
-  // An agenda title opens its details; their edit button opens ODAK.
-  await page.locator('[data-agenda-detail="urgent-task"]').click();
+  // Agenda titles are only read; ODAK opens from its own button.
+  await expect(
+    page.locator('[data-id="urgent-task"] .widget-task-open'),
+  ).toHaveJSProperty("tagName", "SPAN");
   const opening = page.waitForEvent("popup");
-  await page.locator('[data-record-id="urgent-task"]').click();
+  await page.getByRole("button", { name: "ODAK’ı aç", exact: true }).click();
   const main = await opening;
-  await expect(main).toHaveURL(/#desktop\?record=urgent-task$/);
-  await expect(main.locator("#editor")).toBeVisible();
-  await expect(main.locator('#record-form [name="title"]')).toHaveValue(
-    records()[0].title,
-  );
+  await expect(main).toHaveURL(/#desktop$/);
+  await expect(main.locator("#editor")).not.toBeVisible();
   await expect(page).toHaveURL(/#widget$/);
   expect(page.isClosed()).toBe(false);
   expect(context.pages()).toHaveLength(2);
@@ -364,12 +363,9 @@ test("widget tasks reuse the existing main and open a separate main after main c
   await expect(main.locator("#page-title")).toHaveText("Genel bakış");
   await widget.goto("/#widget");
   await showAgenda(widget);
-  await widget.locator('[data-agenda-detail="urgent-task"]').click();
-  await widget.locator('[data-record-id="urgent-task"]').click();
-  await expect(main.locator("#editor")).toBeVisible();
-  await expect(main.locator('#record-form [name="title"]')).toHaveValue(
-    items[0].title,
-  );
+  // ODAK comes forward; no second main window opens.
+  await widget.getByRole("button", { name: "ODAK’ı aç", exact: true }).click();
+  await expect(main.locator("#page-title")).toHaveText("Genel bakış");
   await expect(widget).toHaveURL(/#widget$/);
   expect(context.pages()).toHaveLength(2);
   expect(await widget.evaluate((key) => localStorage.getItem(key), KEY)).toBe(
@@ -410,12 +406,6 @@ test("existing main activation also works through storage when BroadcastChannel 
     .toBeGreaterThanOrEqual(1);
   await expect(widget).toHaveURL(/#widget$/);
   expect(context.pages()).toHaveLength(2);
-  await widget.locator('[data-agenda-detail="late-task"]').click();
-  await widget.locator('[data-record-id="late-task"]').click();
-  await expect(main.locator("#editor")).toBeVisible();
-  await expect(main.locator('#record-form [name="title"]')).toHaveValue(
-    records()[1].title,
-  );
   await expect(widget).toHaveURL(/#widget$/);
 });
 

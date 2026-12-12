@@ -1,47 +1,5 @@
 import { WIDGET_VIEWPORT, windowRoleHash } from "./window-size.js";
 import { widgetAgenda } from "./widget-agenda-model.js";
-import { PRIORITIES, statusLabel } from "./model.js";
-
-// The agenda row whose details are open inside the widget (one at a time).
-let agendaDetailId = null;
-/** Open or fold one agenda row's details; only its edit button opens ODAK. */
-export function toggleAgendaDetail(id) {
-  agendaDetailId = agendaDetailId === id ? null : id;
-}
-const shortDay = new Intl.DateTimeFormat("tr-TR", {
-  day: "numeric",
-  month: "short",
-});
-function agendaDetail(entry) {
-  const record = entry.record;
-  const day = (value) =>
-    value ? shortDay.format(new Date(`${value}T12:00:00`)) : "";
-  const facts = [
-    `${entry.kind === "followup" ? "Takip" : "Teslim"}: ${day(entry.date)}`,
-    statusLabel(record.type, record.status),
-    ...(record.type === "daily" || record.type === "weekly"
-      ? [PRIORITIES[record.priority]?.label || "Normal"]
-      : []),
-  ];
-  const lines = [
-    `<p class="wb-detail-facts">${facts.map((fact) => `<span class="wb-fact">${escapeHtml(fact)}</span>`).join("")}</p>`,
-  ];
-  if (record.type === "waiting" && record.expectedFrom)
-    lines.push(
-      `<p class="wb-detail-note"><strong>Kimden:</strong> ${escapeHtml(record.expectedFrom)}</p>`,
-    );
-  if (record.type === "waiting" && record.latestUpdate)
-    lines.push(
-      `<p class="wb-detail-note"><strong>Son gelişme:</strong> ${escapeHtml(record.latestUpdate)}</p>`,
-    );
-  const description = String(record.description || "").trim();
-  if (description)
-    lines.push(`<p class="wb-detail-text">${escapeHtml(description)}</p>`);
-  lines.push(
-    `<button type="button" class="wb-detail-edit" data-record-id="${escapeHtml(record.id)}">ODAK’ta düzenle<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-5-5 5 5-5 5"/></svg></button>`,
-  );
-  return `<div class="wb-row-detail widget-task-detail" id="widget-detail-${escapeHtml(record.id)}">${lines.join("")}</div>`;
-}
 
 const escapeHtml = (value) =>
   String(value ?? "").replace(
@@ -180,8 +138,6 @@ export const widgetDocumentHtml = `<!doctype html>
     .widget-task { min-width:0; padding:9px 10px; border-bottom:1px solid #edf0e9; }
     .widget-task:last-child { border-bottom:0; }
     .widget-task-open { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; width:100%; min-width:0; margin:0; padding:0; border:0; background:none; color:#304d37; font-size:12px; font-weight:600; line-height:1.35; text-align:left; overflow-wrap:anywhere; }
-    .widget-task-open:hover { color:#174d43; text-decoration:underline; }
-    .widget-task > .widget-task-detail { margin:7px 0 0; }
     .widget-task-meta { display:flex; align-items:center; flex-wrap:wrap; gap:4px 7px; min-width:0; margin-top:5px; font-size:10px; line-height:1.3; color:#6c7b65; }
     .widget-event-kind { display:inline-flex; align-items:center; gap:4px; padding:2px 5px; border-radius:5px; color:#476982; background:#edf3f8; }
     .widget-event-kind.followup { color:#886028; background:#fbf2e2; }
@@ -213,7 +169,6 @@ export const widgetDocumentHtml = `<!doctype html>
     [data-theme="dark"] .widget-day-tab[aria-pressed="true"] .widget-day-count { background:#35513c; }
     [data-theme="dark"] :is(.widget-work-header,.widget-task) { border-color:#353b40; }
     [data-theme="dark"] :is(#widget-date,.widget-task-open,.widget-empty strong) { color:#e9eaec; }
-    [data-theme="dark"] .widget-task-open:hover { color:#9dd8b7; }
     [data-theme="dark"] .widget-event-kind { color:#bdd6e8; background:#263746; }
     [data-theme="dark"] .widget-event-kind.followup { color:#efd09a; background:#443824; }
     [data-theme="dark"] #widget-status { color:#ffb9ae; }
@@ -271,15 +226,10 @@ export const widgetDocumentHtml = `<!doctype html>
     .wb-phase[data-phase="paused"] { color:#8a6a2a; }
     .wb-phase[data-phase="finish"] { color:#476982; }
     .wb-title { display:flex; align-items:flex-start; gap:3px; min-width:0; margin:0; padding:0; border:0; background:none; color:#304d37; font-size:12px; font-weight:650; line-height:1.35; text-align:left; }
+    .wb-title, .wb-row-title, .widget-task-open { cursor:default; }
     .wb-title-text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; min-width:0; overflow:hidden; overflow-wrap:anywhere; }
-    .wb-title > .wb-row-chevron { margin-top:2px; }
-    .wb-title:hover { color:#174d43; }
-    .wb-title[aria-expanded="true"] > .wb-row-chevron { transform:rotate(90deg); }
-    .widget-workbench .wb-title[aria-expanded="true"] > .wb-title-text { display:block; -webkit-line-clamp:unset; }
     .wb-heading { flex:0 0 auto; }
     /* Sized by its own lines (not the heading), and scrolls when long so the note and buttons keep their room. */
-    .wb-heading > .wb-active-detail { flex:0 0 auto; align-content:start; max-height:min(42vh, 190px); margin:6px 0 0 15px; overflow-y:auto; overscroll-behavior:contain; }
-    .wb-row-detail[hidden] { display:none; }
     .wb-note-field { display:flex; flex-direction:column; gap:3px; flex:1 1 auto; min-height:0; }
     .wb-note-label { color:#6b7e64; font-size:10px; }
     #widget-work-note { flex:1 1 auto; width:100%; min-height:64px; margin:0; padding:8px; resize:none; border:1px solid #cfdcc8; border-radius:8px; background:#fbfcf9; color:#294735; font:inherit; font-size:12px; line-height:1.45; }
@@ -365,34 +315,9 @@ export const widgetDocumentHtml = `<!doctype html>
     .wb-row:last-child { border-bottom:0; }
     .wb-row-title { display:flex; align-items:center; gap:3px; flex:1 1 0; min-width:0; margin:0; padding:0; overflow:hidden; border:0; background:none; color:#304d37; font-size:12px; font-weight:600; line-height:1.35; text-align:left; }
     .wb-row-title > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .wb-row-title:hover { color:#174d43; }
     .wb-row-chevron { flex:0 0 12px; width:12px; height:12px; fill:none; stroke:#8a9a84; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; transition:transform .12s; }
     .wb-row.is-open .wb-row-chevron { transform:rotate(90deg); }
-    .wb-row.is-open .wb-row-title { align-items:flex-start; }
-    .wb-row.is-open .wb-row-title > span { white-space:normal; overflow-wrap:anywhere; }
     .wb-row.is-open .wb-row-chevron { margin-top:2px; }
-    .wb-row-detail { flex:1 0 100%; display:grid; gap:7px; margin:4px 0 4px 15px; padding:8px 10px; border:1px solid #e1e9dc; border-radius:8px; background:#f8faf6; color:#4b5d46; font-size:11px; line-height:1.45; }
-    .wb-row-detail p { margin:0; overflow-wrap:anywhere; }
-    .wb-detail-facts { display:flex; flex-wrap:wrap; gap:4px; }
-    .wb-fact { display:inline-flex; align-items:center; min-height:20px; padding:1px 8px; border-radius:10px; background:#e9f0e4; color:#4f6448; font-size:10.5px; font-weight:600; }
-    .wb-fact.is-overdue { background:#fbe9e6; color:#a2493c; }
-    .wb-fact.is-today { background:#fff1d6; color:#8a570d; }
-    .wb-fact.is-high { background:#fdeee0; color:#9a5a1c; }
-    .wb-detail-text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; white-space:pre-line; }
-    .wb-detail-note { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
-    .wb-detail-note strong { display:block; color:#7b8b73; font-size:10px; font-weight:600; letter-spacing:.01em; }
-    .wb-detail-edit { display:inline-flex; align-items:center; gap:5px; justify-self:end; margin:0; padding:3px 9px; border:1px solid #cfdcc8; border-radius:6px; background:#fff; color:#2f6a49; font-size:11px; font-weight:600; }
-    .wb-detail-edit svg { width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-    .wb-detail-edit:hover { background:#edf3e8; }
-    [data-theme="dark"] .wb-row-detail { color:#c9cec7; background:#1d2120; border-color:#3d5446; }
-    [data-theme="dark"] .wb-detail-facts { color:#b7bbc2; }
-    [data-theme="dark"] .wb-row-detail { border-color:#33403a; }
-    [data-theme="dark"] .wb-fact { color:#c9cec7; background:#263029; }
-    [data-theme="dark"] .wb-fact.is-overdue { color:#f0a395; background:#3a2522; }
-    [data-theme="dark"] .wb-fact.is-today { color:#f1c77d; background:#3a3020; }
-    [data-theme="dark"] .wb-fact.is-high { color:#f0b98a; background:#3a2c20; }
-    [data-theme="dark"] .wb-detail-note strong { color:#9aa69a; }
-    [data-theme="dark"] .wb-detail-edit { color:#9dd8b7; background:#18191b; border-color:#3d4249; }
     .wb-row-due { flex:0 0 auto; color:#6c7b65; font-size:10px; white-space:nowrap; }
     .wb-row-due.is-today { color:#955400; font-weight:700; }
     .wb-row-due.is-soon { color:#955400; }
@@ -458,7 +383,7 @@ export const widgetDocumentHtml = `<!doctype html>
     <section class="widget-reminders" id="widget-reminders" aria-label="Zamanı gelen hatırlatmalar" hidden><ul id="widget-reminder-list"></ul></section>
     <section class="widget-workbench" id="widget-workbench" aria-label="Çalışma" data-mode="idle">
       <section class="wb-meeting" aria-label="Süren toplantı" hidden><header class="wb-meeting-head"><span class="wb-meeting-dot" aria-hidden="true"></span><span class="wb-meeting-copy"><span class="wb-meeting-label">Toplantıda · <time class="wb-meeting-time"></time></span><strong class="wb-meeting-title"></strong></span><span class="wb-meeting-images"></span><span class="wb-meeting-count"></span><button type="button" class="wb-meeting-end" data-wb="meeting-end">Bitir</button></header><div class="wb-meeting-items"></div><p class="wb-meeting-undo" role="status" hidden><span>Madde silindi.</span><button type="button" data-wb="meeting-undo">Geri al</button></p><form class="wb-meeting-form" id="wb-meeting-form"><button type="button" class="wb-meeting-kind" data-wb="meeting-kind" title="Karar ya da not (↑ ↓)">Karar</button><input id="wb-meeting-input" type="text" maxlength="2000" autocomplete="off" placeholder="Karar yaz, Enter ile ekle" aria-label="Yeni karar"></form></section>
-      <div class="wb-active" hidden><div class="wb-heading"><span class="wb-phase"></span><div class="wb-title-line"><button type="button" class="wb-title" data-wb="active-detail" aria-expanded="false" aria-controls="wb-active-detail"><svg class="wb-row-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span class="wb-title-text"></span></button><span class="wb-heading-journal"></span></div><div class="wb-row-detail wb-active-detail" id="wb-active-detail" hidden></div></div><label class="wb-note-field"><span class="wb-note-label">Çalışma notu</span><textarea id="widget-work-note" maxlength="10000" placeholder="Çalışırken notlarını buraya yaz…"></textarea></label><p class="wb-error" role="alert" hidden></p><div class="wb-conflict" hidden><button type="button" data-wb="use-current">Güncel notu yükle</button><button type="button" data-wb="save-local">Bu notu kaydet</button></div><div class="wb-controls"><button type="button" class="wb-toggle" data-wb="toggle"></button><button type="button" class="wb-finish" data-wb="finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg><span>Bitir</span></button></div><div class="wb-finish-controls" hidden><button type="button" data-wb="finish-cancel">Vazgeç</button><button type="button" class="wb-save" data-wb="finish-save">Kaydet ve bitir</button></div></div>
+      <div class="wb-active" hidden><div class="wb-heading"><span class="wb-phase"></span><div class="wb-title-line"><span class="wb-title"><span class="wb-title-text"></span></span><span class="wb-heading-journal"></span></div></div><label class="wb-note-field"><span class="wb-note-label">Çalışma notu</span><textarea id="widget-work-note" maxlength="10000" placeholder="Çalışırken notlarını buraya yaz…"></textarea></label><p class="wb-error" role="alert" hidden></p><div class="wb-conflict" hidden><button type="button" data-wb="use-current">Güncel notu yükle</button><button type="button" data-wb="save-local">Bu notu kaydet</button></div><div class="wb-controls"><button type="button" class="wb-toggle" data-wb="toggle"></button><button type="button" class="wb-finish" data-wb="finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg><span>Bitir</span></button></div><div class="wb-finish-controls" hidden><button type="button" data-wb="finish-cancel">Vazgeç</button><button type="button" class="wb-save" data-wb="finish-save">Kaydet ve bitir</button></div></div>
       <p class="wb-idle" hidden><span class="wb-idle-text"></span></p>
       <section class="wb-paused" aria-label="Duraklatılan işler" hidden><h2>Duraklatılanlar</h2><ul id="wb-paused-list"></ul></section>
       <section class="wb-upcoming" aria-label="Sıradaki işler" hidden><h2>Sıradaki işler</h2><ul id="wb-upcoming-list"></ul></section>
@@ -503,11 +428,11 @@ export function renderWidgetSummary(
     list.dataset.agendaView === agenda.view;
   const previousScroll = sameDay ? list.scrollTop : 0;
   const focused = document.activeElement?.closest?.(
-    "[data-agenda-detail], [data-record-id]",
+    "[data-record-id]",
   );
   const focusedId =
     focused && list.contains(focused)
-      ? focused.dataset.agendaDetail || focused.dataset.recordId
+      ? focused.dataset.recordId
       : null;
   const restoreFocus = Boolean(focusedId && document.hasFocus());
   const dateElement = document.getElementById("widget-date");
@@ -548,7 +473,7 @@ export function renderWidgetSummary(
     ? agenda.entries
         .map(
           (entry) =>
-            `<li class="widget-task" data-id="${escapeHtml(entry.record.id)}" data-entry-kind="${entry.kind}" data-entry-date="${entry.date}"><button type="button" class="widget-task-open" data-agenda-detail="${escapeHtml(entry.record.id)}" aria-expanded="${agendaDetailId === entry.record.id}" aria-controls="widget-detail-${escapeHtml(entry.record.id)}" title="${escapeHtml(entry.record.title)}">${escapeHtml(entry.record.title)}</button><div class="widget-task-meta"><span class="widget-event-kind ${entry.kind}">${eventIcons[entry.kind]}${entry.kind === "followup" ? "Takip" : "Teslim"}</span><span class="widget-record-type">${escapeHtml(typeLabels[entry.record.type] || entry.record.type)}</span>${agenda.view === "overdue" ? `<time class="widget-entry-date" datetime="${entry.date}">${(entry.date.slice(0, 4) === agenda.today.slice(0, 4) ? entryDateFormatter : olderEntryDateFormatter).format(new Date(`${entry.date}T12:00:00`))}</time>` : ""}</div>${agendaDetailId === entry.record.id ? agendaDetail(entry) : ""}</li>`,
+            `<li class="widget-task" data-id="${escapeHtml(entry.record.id)}" data-entry-kind="${entry.kind}" data-entry-date="${entry.date}"><span class="widget-task-open" title="${escapeHtml(entry.record.title)}">${escapeHtml(entry.record.title)}</span><div class="widget-task-meta"><span class="widget-event-kind ${entry.kind}">${eventIcons[entry.kind]}${entry.kind === "followup" ? "Takip" : "Teslim"}</span><span class="widget-record-type">${escapeHtml(typeLabels[entry.record.type] || entry.record.type)}</span>${agenda.view === "overdue" ? `<time class="widget-entry-date" datetime="${entry.date}">${(entry.date.slice(0, 4) === agenda.today.slice(0, 4) ? entryDateFormatter : olderEntryDateFormatter).format(new Date(`${entry.date}T12:00:00`))}</time>` : ""}</div></li>`,
         )
         .join("")
     : `<li class="widget-empty"><strong>${agenda.view === "overdue" ? "Gecikmiş kayıt yok." : `${agenda.view === "tomorrow" ? "Yarın" : "Bugün"} için kayıt yok.`}</strong><span>Teslim veya takip tarihi olan açık kayıtlar burada görünür.</span></li>`;
@@ -556,8 +481,8 @@ export function renderWidgetSummary(
   if (restoreFocus) {
     const next =
       sameDay &&
-      [...list.querySelectorAll("[data-agenda-detail]")].find(
-        (button) => button.dataset.agendaDetail === focusedId,
+      [...list.querySelectorAll("[data-record-id]")].find(
+        (button) => button.dataset.recordId === focusedId,
       );
     (
       next || document.querySelector(`[data-widget-day="${agenda.view}"]`)

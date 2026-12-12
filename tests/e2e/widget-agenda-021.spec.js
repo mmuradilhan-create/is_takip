@@ -180,7 +180,7 @@ test("today and tomorrow show actual dated events across types without routed du
   expect(await page.evaluate(() => window.widgetPrimaryWrites)).toBe(0);
 });
 
-test("every agenda type opens its saved main record and tomorrow survives live completion and exact Undo", async ({
+test("agenda titles are read here only and tomorrow survives live completion in ODAK and exact Undo", async ({
   page: main,
   context,
 }) => {
@@ -203,30 +203,25 @@ test("every agenda type opens its saved main record and tomorrow survives live c
   for (const item of items.filter(
     (item) => item.id.startsWith("open-") && item.type !== "meeting",
   )) {
-    // The title opens its details here; the edit button opens ODAK.
-    await entry(widget, item.id).locator(".widget-task-open").click();
-    await entry(widget, item.id).locator(".wb-detail-edit").click();
-    await expect(main.locator("#editor")).toBeVisible();
-    await expect(main.locator('#record-form [name="title"]')).toHaveValue(
-      item.title,
+    // A title is only read: its whole text shows on hover, a click opens
+    // nothing here or in ODAK.
+    const title = entry(widget, item.id).locator(".widget-task-open");
+    await expect(title).toHaveJSProperty("tagName", "SPAN");
+    await expect(title).toHaveAttribute("title", item.title);
+    await title.click();
+    await expect(entry(widget, item.id).locator(".wb-row-detail")).toHaveCount(
+      0,
     );
-    await expect(main.locator('#record-form [name="type"]')).toHaveValue(
-      item.type,
-    );
-    await main.locator('#editor [data-action="close"]').first().click();
-    expect(widget.isClosed()).toBe(false);
+    await expect(main.locator("#editor")).not.toBeVisible();
     expect(context.pages()).toHaveLength(2);
   }
   expect(await saved(main)).toBe(before);
   await day(widget, "tomorrow").click();
-  await entry(widget, "tomorrow-daily").locator(".widget-task-open").click();
-  await entry(widget, "tomorrow-daily").locator(".wb-detail-edit").click();
-  await expect(main.locator('#record-form [name="title"]')).toHaveValue(
-    "daily · tomorrow-daily",
-  );
-  await main.locator('#record-form [name="status"]').selectOption("completed");
-  await main.locator('#record-form button[type="submit"]').click();
-  await expect(main.locator("#editor")).not.toBeVisible();
+  await expect(entry(widget, "tomorrow-daily")).toBeVisible();
+  await main.locator('#nav [data-view="daily"]').click();
+  await main
+    .locator('tr[data-record-row][data-id="tomorrow-daily"] .quick-complete')
+    .click();
   await expect(widget.locator("#widget-tomorrow-count")).toHaveText("1");
   await expect(entry(widget, "tomorrow-daily")).toHaveCount(0);
   await expect(day(widget, "tomorrow")).toHaveAttribute("aria-pressed", "true");
@@ -358,15 +353,6 @@ test("a long agenda scrolls only its entries with accessible pinned controls in 
         expect(rect.bottom).toBeLessThanOrEqual(420);
         expect(rect.x + rect.width).toBeLessThanOrEqual(380);
       }
-      const last = page.locator(".widget-task-open").last();
-      const lastId = await last.getAttribute("data-agenda-detail");
-      await last.focus();
-      await page.evaluate(() =>
-        window.dispatchEvent(new Event("odak:refresh")),
-      );
-      await expect(
-        entry(page, lastId).locator(".widget-task-open"),
-      ).toBeFocused();
       await expect(page.locator("#widget-open-main")).toBeVisible();
       expect(await saved(page)).toBe(before);
       expect(await page.evaluate(() => window.widgetPrimaryWrites)).toBe(0);

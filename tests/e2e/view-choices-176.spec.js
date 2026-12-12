@@ -66,7 +66,7 @@ test("the week choice and list sort come back after ODAK is reopened, and Bu haf
   ).toBeDisabled();
 });
 
-test("a widget agenda title opens its details inside the widget; only the edit button opens ODAK", async ({
+test("a widget agenda title is only read: it opens no details and nothing in ODAK", async ({
   context,
 }) => {
   await context.clock.setFixedTime(new Date("2026-11-13T09:00:00.000Z"));
@@ -85,24 +85,12 @@ test("a widget agenda title opens its details inside the widget; only the edit b
   await widget.setViewportSize({ width: 380, height: 520 });
   await widget.goto("/#widget");
   await widget.locator(".widget-view-toggle").click();
-  const title = widget.locator('[data-agenda-detail="topic"]');
-  await expect(title).toHaveAttribute("aria-expanded", "false");
+  // The title is only read: no details open and nothing opens in ODAK.
+  const title = widget.locator('[data-id="topic"] .widget-task-open');
+  await expect(title).toHaveJSProperty("tagName", "SPAN");
   await title.click();
   expect(context.pages()).toHaveLength(1);
-  const detail = widget.locator("#widget-detail-topic");
-  await expect(detail.locator(".wb-detail-facts")).toHaveText(
-    /Takip: 13 Kas\s*Bekleniyor/,
-  );
-  await expect(detail).toContainText("Kimden: Tedarikçi");
-  await expect(detail).toContainText("Son gelişme: Numune gönderildi");
-  await expect(title).toHaveAttribute("aria-expanded", "true");
-  await title.click();
-  await expect(detail).toHaveCount(0);
-  await title.click();
-  const opening = widget.waitForEvent("popup");
-  await widget.getByRole("button", { name: "ODAK’ta düzenle" }).click();
-  const main = await opening;
-  await expect(main).toHaveURL(/#desktop\?record=topic$/);
+  await expect(widget.locator("#widget-detail-topic")).toHaveCount(0);
 });
 
 test("the reminder panel lists due reminders without a heading and stepping progress shows no toast", async ({

@@ -219,36 +219,28 @@ test("a widget survives main closure and opens a separate main without becoming 
   );
 });
 
-test("a widget task opens its record in a separate main and leaves the small widget running", async ({
+test("the widget opens a separate main and keeps running small, while its task titles open nothing", async ({
   page: source,
   context,
 }) => {
   await source.goto("/#desktop");
   const widget = await openWidget(source);
   await source.close();
-  // An agenda title opens its details; their edit button opens ODAK.
-  await widget
-    .locator('[data-agenda-detail="widget-persistent-urgent"]')
-    .click();
+  // Task titles are only read; ODAK opens from its own button.
+  await expect(
+    widget.locator('[data-id="widget-persistent-urgent"] .widget-task-open'),
+  ).toHaveJSProperty("tagName", "SPAN");
   const openingMain = widget.waitForEvent("popup");
-  await widget.locator('[data-record-id="widget-persistent-urgent"]').click();
+  await widget.getByRole("button", { name: "ODAK’ı aç", exact: true }).click();
   const main = await openingMain;
-  await expect(main).toHaveURL(/#desktop\?record=widget-persistent-urgent$/);
-  await expect(main.locator("#editor")).toBeVisible();
-  await expect(main.locator('#record-form [name="title"]')).toHaveValue(
-    "Öncelikli günlük iş",
-  );
+  await expect(main).toHaveURL(/#desktop$/);
+  await expect(main.locator("#editor")).not.toBeVisible();
   await expect(widget).toHaveURL(/#widget$/);
   expect(widget.isClosed()).toBe(false);
   expect(context.pages()).toHaveLength(2);
   await expectCompactWindow(widget);
 
-  await main.locator('#editor [data-action="close"]').first().click();
-  await widget.locator('[data-agenda-detail="widget-persistent-next"]').click();
-  await widget.locator('[data-record-id="widget-persistent-next"]').click();
-  await expect(main.locator('#record-form [name="title"]')).toHaveValue(
-    "Takip edilecek günlük iş",
-  );
+  await widget.getByRole("button", { name: "ODAK’ı aç", exact: true }).click();
   expect(context.pages()).toHaveLength(2);
   expect(widget.isClosed()).toBe(false);
   await expectCompactWindow(widget);
@@ -457,21 +449,12 @@ test("native sizing stays the only owner while widget and record routes retain t
 
     await main.close();
     await showAgenda(widget);
-    const urgentDetail = widget.locator(
-      '[data-agenda-detail="widget-persistent-urgent"]',
-    );
-    if ((await urgentDetail.getAttribute("aria-expanded")) !== "true")
-      await urgentDetail.click();
     const reopened = await clockedPopup(widget, context, () =>
-      widget.locator('[data-record-id="widget-persistent-urgent"]').click(),
+      widget.getByRole("button", { name: "ODAK’ı aç", exact: true }).click(),
     );
     await expect(reopened).toHaveURL(
-      /#desktop\?record=widget-persistent-urgent&windowSizing=native&windowPin=native$/,
+      /#desktop\?windowSizing=native&windowPin=native$/,
     );
-    await expect(reopened.locator('#record-form [name="title"]')).toHaveValue(
-      "Öncelikli günlük iş",
-    );
-    await reopened.locator('#editor [data-action="close"]').first().click();
     await expectReusedSize(reopened, widget, context, manual);
     expect(await widget.evaluate(() => window.widgetResizeRequests)).toEqual(
       [],

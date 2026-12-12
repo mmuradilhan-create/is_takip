@@ -1750,16 +1750,10 @@ test("PC widget handles blocked popups, shows dated daily and planning work with
     "widget-normal",
     "widget-waiting",
   ]);
-  await widget
-    .getByRole("button", { name: "Widget normal işi", exact: true })
-    .click();
-  // The title opens its details in the widget; editing opens ODAK.
-  await widget.getByRole("button", { name: "ODAK’ta düzenle" }).click();
-  await expect(page.locator("#editor")).toBeVisible();
-  await expect(page.locator("#record-form [name=title]")).toHaveValue(
-    "Widget normal işi",
-  );
-  await page.getByRole("button", { name: "Vazgeç", exact: true }).click();
+  // Titles are only read in the widget; they open nothing.
+  await expect(
+    widget.getByRole("button", { name: "Widget normal işi", exact: true }),
+  ).toHaveCount(0);
   await page.locator('#nav [data-view="waiting"]').click();
   await widget.locator("#widget-open-main").click();
   await expect(page.locator("#page-title")).toHaveText("Bekleyen konular");

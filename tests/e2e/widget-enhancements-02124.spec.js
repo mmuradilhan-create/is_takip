@@ -433,7 +433,8 @@ test("three tabs and untimed work fit 380 by 420 in both themes while refresh pr
       await list.evaluate((element) => {
         element.scrollTop = element.scrollHeight;
       });
-      const last = page.locator("#widget-tasks .widget-task-open").last();
+      // The list itself takes focus; its titles are only read.
+      const last = list;
       await last.focus();
       const scroll = await list.evaluate((element) => element.scrollTop);
       expect(scroll).toBeGreaterThan(0);

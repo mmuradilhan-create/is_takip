@@ -45,6 +45,10 @@ export function createRecordNoteEditor({
   onSave = () => false,
   onError = () => {},
   onRestoreFocus = (target) => target.focus({ preventScroll: true }),
+  // A record's pictures show under its note; a pasted picture joins them.
+  renderImages = null,
+  onImagePaste = null,
+  readPastedImage = () => null,
 } = {}) {
   const document = root.ownerDocument;
   const dialog = document.createElement("dialog");
@@ -87,12 +91,39 @@ export function createRecordNoteEditor({
       target.textContent = message;
       target.hidden = !message;
       dialog.querySelector('[type="submit"]').disabled = Boolean(message);
-      if (record)
+      if (record) {
         dialog.querySelector(".record-note-edit-topic").textContent =
           record.title;
+        const images = dialog.querySelector(".record-note-edit-images");
+        const markup = imagesMarkup(record);
+        if (images && images.dataset.markup !== markup) {
+          images.outerHTML = markup;
+        }
+      }
     } catch {
       setError(words().unreadable);
     }
+  }
+
+  function imagesMarkup(record) {
+    if (field !== "description" || typeof renderImages !== "function")
+      return "";
+    const inner = renderImages(record) || "";
+    return `<div class="record-note-edit-images" data-markup="${escapeHtml(inner)}">${inner}</div>`;
+  }
+
+  function onPaste(event) {
+    if (
+      destroyed ||
+      !dialog.open ||
+      field !== "description" ||
+      typeof onImagePaste !== "function"
+    )
+      return;
+    const file = readPastedImage(event);
+    if (!file) return;
+    event.preventDefault();
+    onImagePaste(selectedId, file);
   }
 
   function close() {
@@ -156,7 +187,7 @@ export function createRecordNoteEditor({
       generation++;
       closeRequest = null;
       saving = false;
-      dialog.innerHTML = `<form id="record-note-edit-form"><div class="modal-header"><h2>${escapeHtml(title)}</h2><button type="button" class="close-modal" data-action="record-note-edit-close" aria-label="Pencereyi kapat">${closeIcon}</button></div><div class="modal-body record-note-edit-body"><p class="record-note-edit-topic">${escapeHtml(record.title)}</p><p class="record-note-edit-availability" role="status" hidden></p><label class="field"><span id="record-note-edit-label">${words().label}</span><textarea name="${field}" maxlength="50000" rows="8" aria-labelledby="record-note-edit-label" aria-describedby="record-note-edit-shortcuts">${escapeHtml(expectedDescription)}</textarea><small id="record-note-edit-shortcuts" hidden>Enter ile kaydet, Shift+Enter ile alt satıra geç.</small></label><p id="record-note-edit-error" class="error-message" role="alert" hidden></p></div><div class="modal-footer"><button type="button" class="btn" data-action="record-note-edit-close">Vazgeç</button><button type="submit" class="btn primary">Kaydet</button></div></form>`;
+      dialog.innerHTML = `<form id="record-note-edit-form"><div class="modal-header"><h2>${escapeHtml(title)}</h2><button type="button" class="close-modal" data-action="record-note-edit-close" aria-label="Pencereyi kapat">${closeIcon}</button></div><div class="modal-body record-note-edit-body"><p class="record-note-edit-topic">${escapeHtml(record.title)}</p><p class="record-note-edit-availability" role="status" hidden></p><label class="field"><span id="record-note-edit-label">${words().label}</span><textarea name="${field}" maxlength="50000" rows="8" aria-labelledby="record-note-edit-label" aria-describedby="record-note-edit-shortcuts">${escapeHtml(expectedDescription)}</textarea><small id="record-note-edit-shortcuts" hidden>Enter ile kaydet, Shift+Enter ile alt satıra geç.</small></label>${imagesMarkup(record)}<p id="record-note-edit-error" class="error-message" role="alert" hidden></p></div><div class="modal-footer"><button type="button" class="btn" data-action="record-note-edit-close">Vazgeç</button><button type="submit" class="btn primary">Kaydet</button></div></form>`;
       dialog.showModal();
       textarea().focus({ preventScroll: true });
     } catch (error) {
@@ -278,6 +309,7 @@ export function createRecordNoteEditor({
   }
 
   dialog.addEventListener("submit", onSubmit);
+  dialog.addEventListener("paste", onPaste);
   dialog.addEventListener("click", onClick);
   dialog.addEventListener("keydown", onKeydown);
   dialog.addEventListener("cancel", onCancel);

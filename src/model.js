@@ -1,3 +1,4 @@
+import { normalizeRecordImages } from "./record-images.js";
 import { normalizeWorkLog } from "./work-journal.js";
 import { normalizeDetailText } from "./record-details.js";
 import { normalizeDailyWorkContext } from "./daily-context.js";
@@ -294,6 +295,11 @@ export function createRecord(input = {}) {
   // waits for is done.
   if (type === "meeting" && input.statusByHand === true)
     record.statusByHand = true;
+  // Pictures are kept by id only; a record without any keeps no list.
+  if (Object.hasOwn(input, "images")) {
+    const images = normalizeRecordImages(input.images);
+    if (images.length) record.images = images;
+  }
   if (Object.hasOwn(input, "focusDate")) {
     if (input.focusDate !== null && typeof input.focusDate !== "string")
       throw new Error("Odak tarihi geçerli bir tarih veya boş olmalıdır.");

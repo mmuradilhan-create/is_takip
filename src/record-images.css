@@ -1,0 +1,182 @@
+/*
+ * Pictures kept with a record: a row of small pictures, the work card's
+ * count, and the viewer that shows one large.
+ */
+.record-image-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 8px;
+}
+
+.record-image-tile {
+  display: block;
+  width: 72px;
+  height: 54px;
+  min-height: 54px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--theme-border, #d6e2cf);
+  border-radius: 6px;
+  background: var(--theme-soft, #f4f8f0);
+  cursor: zoom-in;
+}
+
+.record-image-tile:hover {
+  border-color: #a9c19e;
+}
+
+.record-image-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.record-image-tile.is-missing {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.record-image-tile:focus-visible,
+.record-image-chip:focus-visible {
+  outline: 2px solid var(--theme-accent, #80b8a6);
+  outline-offset: 1px;
+}
+
+.record-note-edit-images:empty {
+  display: none;
+}
+
+.meeting-record-images {
+  min-width: 0;
+  margin-top: 16px;
+}
+
+/* The work card: the count of a work's pictures beside its journal. */
+.record-image-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 26px;
+  margin: 0 0 0 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--theme-border, #d6e2cf);
+  border-radius: 6px;
+  background: var(--theme-surface, #fff);
+  color: var(--theme-muted, #5d715a);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.record-image-chip:hover {
+  background: var(--theme-hover, #f0f5eb);
+}
+
+.record-image-chip svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.image-viewer {
+  width: min(1100px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 32px);
+}
+
+.image-viewer[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.image-viewer-heading {
+  min-width: 0;
+}
+
+.image-viewer-heading h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-viewer-heading p {
+  margin: 2px 0 0;
+  color: var(--theme-muted, #74836a);
+  font-size: 12px;
+}
+
+.image-viewer-body {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px 16px;
+  overflow: hidden;
+  background: var(--theme-soft, #f4f8f0);
+}
+
+.image-viewer-body img {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(100vh - 220px);
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 1px 6px rgb(40 60 40 / 18%);
+}
+
+.image-viewer-step {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid var(--theme-border, #d6e2cf);
+  border-radius: 50%;
+  background: var(--theme-surface, #fff);
+  color: var(--theme-ink, #33503d);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.image-viewer-step:disabled {
+  opacity: 0.35;
+}
+
+.image-viewer .modal-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.image-viewer-spacer {
+  flex: 1 1 auto;
+}
+
+.image-viewer .danger-text {
+  color: #a2493c;
+}
+
+/* In a list row, beside the note symbol. */
+.record-image-chip.is-compact {
+  flex: 0 0 auto;
+  min-height: 22px;
+  margin-left: 2px;
+  padding: 1px 5px;
+  font-size: 10px;
+}
+
+.record-image-chip.is-compact svg {
+  width: 13px;
+  height: 13px;
+}

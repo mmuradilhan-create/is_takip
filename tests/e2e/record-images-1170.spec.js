@@ -1,0 +1,247 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { createRecord } from "../../src/model.js";
+
+const STAMP = "2026-11-01T09:00:00.000Z";
+const make = (input) =>
+  createRecord({ createdAt: STAMP, updatedAt: STAMP, ...input });
+const stored = (page, id) =>
+  page.evaluate(
+    (id) =>
+      JSON.parse(localStorage.getItem("is-takip-v1")).records.find(
+        (record) => record.id === id,
+      ),
+    id,
+  );
+
+async function seed(page, records) {
+  await page.clock.setFixedTime(new Date("2026-12-07T09:00:00.000Z"));
+  await page.addInitScript(
+    (raw) => {
+      if (sessionStorage.getItem("record-images-1170")) return;
+      sessionStorage.setItem("record-images-1170", "1");
+      localStorage.setItem("is-takip-v1", raw);
+    },
+    JSON.stringify({ version: 1, records }),
+  );
+}
+
+/** Pastes a small drawn picture into the element, as Ctrl+V would. */
+async function pastePicture(locator, color = "#4c7d45") {
+  await locator.evaluate(async (element, color) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 120;
+    canvas.height = 80;
+    const context = canvas.getContext("2d");
+    context.fillStyle = color;
+    context.fillRect(0, 0, 120, 80);
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/png"),
+    );
+    const data = new DataTransfer();
+    data.items.add(new File([blob], "ekran.png", { type: "image/png" }));
+    element.focus();
+    element.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, color);
+}
+
+test("a picture pasted in a meeting's panel is kept with it, viewed large, taken away and brought back", async ({
+  page,
+}) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Haftalık",
+      status: "in_progress",
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  await page
+    .locator('.meeting-table tr[data-record-row][data-id="m1"] .meeting-title')
+    .click();
+  const panel = page.locator("#meeting-record-panel");
+  await pastePicture(panel.locator("#meeting-item-input"));
+  const tiles = panel.locator(".meeting-record-images .record-image-tile");
+  await expect(tiles).toHaveCount(1);
+  await expect(tiles.locator("img")).toHaveAttribute("data-loaded", "true");
+  const saved = await stored(page, "m1");
+  expect(saved.images).toHaveLength(1);
+  expect(saved.images[0].from).toBe("meeting");
+  // Typing text in the same line still works as before.
+  await expect(panel.locator("#meeting-item-input")).toHaveValue("");
+  await pastePicture(panel.locator("#meeting-item-input"), "#a34a3a");
+  await expect(tiles).toHaveCount(2);
+  await tiles.first().click();
+  const viewer = page.locator("#image-viewer");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator(".image-viewer-heading p")).toContainText(
+    "Toplantıda",
+  );
+  await expect(viewer.locator(".image-viewer-heading p")).toContainText("1/2");
+  await viewer.press("ArrowRight");
+  await expect(viewer.locator(".image-viewer-heading p")).toContainText("2/2");
+  await viewer.getByRole("button", { name: "Kaldır" }).click();
+  await expect(viewer.locator(".image-viewer-heading p")).not.toContainText(
+    "/",
+  );
+  await viewer.getByRole("button", { name: "Kapat" }).last().click();
+  await expect(viewer).toBeHidden();
+  await expect(tiles).toHaveCount(1);
+  await page.getByRole("button", { name: "Geri al", exact: true }).click();
+  await expect(tiles).toHaveCount(2);
+});
+
+test("a picture pasted in a note or while working is kept with the work", async ({
+  page,
+}) => {
+  await seed(page, [
+    make({
+      id: "d1",
+      type: "daily",
+      title: "Rapor",
+      status: "in_progress",
+      description: "Kısa not",
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="daily"]').click();
+  const row = page.locator('.full-table tr[data-record-row][data-id="d1"]');
+  // In the note window.
+  await row.locator(".record-note-trigger").first().click();
+  const editor = page.locator("#record-note-editor");
+  await expect(editor).toBeVisible();
+  await pastePicture(editor.locator("textarea"));
+  await expect(editor.locator(".record-image-tile")).toHaveCount(1);
+  expect((await stored(page, "d1")).images[0].from).toBe("note");
+  await editor.getByRole("button", { name: "Vazgeç" }).click();
+  // While working on it.
+  await row.locator(".work-start, [data-action='work-start']").first().click();
+  const note = page.locator("#work-session-note");
+  await expect(note).toBeVisible();
+  await pastePicture(note);
+  await expect
+    .poll(async () => (await stored(page, "d1")).images.length)
+    .toBe(2);
+  expect((await stored(page, "d1")).images[1].from).toBe("work");
+  const chip = page.locator("#work-session-panel .record-image-chip");
+  await expect(chip).toHaveText("2");
+  await expect(row.locator(".record-image-chip.is-compact")).toHaveText("2");
+  await chip.click();
+  await expect(page.locator("#image-viewer")).toBeVisible();
+  await expect(
+    page.locator("#image-viewer .image-viewer-heading p"),
+  ).toContainText("Çalışırken");
+});
+
+test("a picture pasted into the widget's work note is kept with the work and shown there", async ({
+  page,
+  context,
+}) => {
+  await seed(page, [
+    make({ id: "d1", type: "daily", title: "Rapor", status: "in_progress" }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const widget = await context.newPage();
+  await widget.setViewportSize({ width: 380, height: 520 });
+  await widget.goto("/#widget");
+  await widget.locator('[data-wb="start"][data-id="d1"]').click();
+  const note = widget.locator("#widget-work-note");
+  await expect(note).toBeVisible();
+  await pastePicture(note);
+  const chip = widget.locator(".wb-image-chip");
+  await expect(chip).toHaveText("1");
+  expect((await stored(page, "d1")).images[0].from).toBe("work");
+  await chip.click();
+  const viewer = widget.locator("#image-viewer");
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator("img")).toHaveAttribute("data-loaded", "true");
+  await viewer.getByRole("button", { name: "Kaldır" }).click();
+  await expect(viewer).toBeHidden();
+  await expect(chip).toHaveCount(0);
+  // The main window lists the work's pictures beside its note symbol.
+  await page.reload();
+  await page.locator('#nav [data-view="daily"]').click();
+  await expect(
+    page.locator(
+      '.full-table tr[data-record-row][data-id="d1"] .record-image-chip',
+    ),
+  ).toHaveCount(0);
+});
+
+test("the JSON backup carries pictures and a restore brings them back into an empty store", async ({
+  page,
+}) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Haftalık",
+      status: "in_progress",
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  const title = page.locator(
+    '.meeting-table tr[data-record-row][data-id="m1"] .meeting-title',
+  );
+  await title.click();
+  const panel = page.locator("#meeting-record-panel");
+  await pastePicture(panel.locator("#meeting-item-input"));
+  await expect(panel.locator(".record-image-tile")).toHaveCount(1);
+  await panel
+    .getByRole("button", { name: "Kapat", exact: true })
+    .first()
+    .click();
+  const settings = page.locator("#settings-dialog");
+  await page.getByRole("button", { name: "Ayarlar", exact: true }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    settings
+      .getByRole("button", { name: "Kayıt yedeğini indir", exact: true })
+      .click(),
+  ]);
+  const backup = JSON.parse(await readFile(await download.path(), "utf8"));
+  expect(backup.images).toHaveLength(1);
+  expect(backup.images[0].id).toBe(backup.records[0].images[0].id);
+  expect(backup.images[0].type).toBe("image/png");
+  // An empty picture store, as on another computer.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const request = indexedDB.deleteDatabase("odak-images");
+        request.onsuccess = request.onerror = request.onblocked = resolve;
+      }),
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Ayarlar", exact: true }).click();
+  const section = settings.locator(".settings-backup");
+  if (!(await section.evaluate((element) => element.open)))
+    await section.locator("summary").click();
+  await settings.locator("#restore-file").setInputFiles({
+    name: "kayit-yedegi.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(backup)),
+  });
+  const confirm = page.locator(".app-confirm-dialog");
+  await expect(confirm).toContainText("1 resim");
+  await confirm.getByRole("button", { name: "Yedeği yükle" }).click();
+  await expect(settings).not.toBeVisible();
+  await page.locator('#nav [data-view="meeting"]').click();
+  await title.click();
+  await expect(panel.locator(".record-image-tile img")).toHaveAttribute(
+    "data-loaded",
+    "true",
+  );
+});

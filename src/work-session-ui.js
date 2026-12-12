@@ -41,6 +41,9 @@ export function createWorkSessionUI({
   onError = () => {},
   onMessage = () => {},
   journalButton = () => "",
+  // A picture pasted into the note is kept with the work.
+  onImagePaste = null,
+  readPastedImage = () => null,
 } = {}) {
   if (!root || typeof getRecords !== "function")
     throw new TypeError("Çalışma notu için kayıt listesi gereklidir.");
@@ -1500,6 +1503,14 @@ export function createWorkSessionUI({
   form.addEventListener("keydown", onNoteKeydown);
   journal.addEventListener("click", onNoteAreaClick);
   noteArea.addEventListener("toggle", scheduleNoteFit, true);
+  note.addEventListener("paste", (event) => {
+    const recordId = finishDraft?.recordId || editorState?.recordId;
+    if (!recordId || typeof onImagePaste !== "function") return;
+    const file = readPastedImage(event);
+    if (!file) return;
+    event.preventDefault();
+    onImagePaste(recordId, file);
+  });
   note.addEventListener("input", onNoteInput);
   // A failed save waits for the explicit retry; it is not retried here.
   const flushNow = () => {

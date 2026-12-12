@@ -77,6 +77,7 @@ import "./row-states.css";
 import "./title-centering.css";
 import "./meeting-row-layout.css";
 import "./meeting-items.css";
+import "./record-images.css";
 import { createOutcomePrompt } from "./outcome-prompt.js";
 import { windowSizingMode } from "./window-size.js";
 import { trackTriggerToggle } from "./trigger-toggle.js";
@@ -113,6 +114,23 @@ import {
   readRecordEditorNumeric,
 } from "./record-editor-layout.js";
 import { renderMeetingStatusMenu } from "./meeting-status-menu.js";
+import {
+  attachImage,
+  detachImage,
+  imageIdsIn,
+  recordImages,
+} from "./record-images.js";
+import {
+  createImageViewer,
+  exportImages,
+  forgetUnusedImages,
+  imageStripMarkup,
+  imagesFromBackup,
+  pastedImage,
+  saveImage,
+  storeImages,
+  watchImages,
+} from "./image-store.js";
 import {
   addMeetingItem,
   decisionProgress,
@@ -274,6 +292,8 @@ export async function startMainApp() {
     upload: "M12 16V3m-5 5 5-5 5 5M3 15v5a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-5",
     download: "M12 3v13m-5-5 5 5 5-5M3 16v4a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-4",
     arrow: "M4 12h16m-5-5 5 5-5 5",
+    image:
+      "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm0 11 5-5 4 4 2-2 5 5M15 9.5h.01",
     openLink:
       "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
     archive: "M3 4h18v4H3zM5 8v12h14V8m-10 4h6",
@@ -403,6 +423,7 @@ export async function startMainApp() {
   let waitingFollowUps = null;
   let waitingRecordPanel = null;
   let meetingRecordPanel = null;
+  let imageViewer = null;
   let waitingDetails = null;
   let waitingInfo = null;
   let recordNotes = null;
@@ -785,7 +806,7 @@ export async function startMainApp() {
       );
     }
   }
-  function backupRecords() {
+  async function backupRecords() {
     try {
       workspaceStore.synchronize(localStorage.getItem(STORAGE_KEY));
       syncWorkspaceView();
@@ -793,14 +814,20 @@ export async function startMainApp() {
         workSessions.getDraftSnapshot(),
         state.records,
       );
+      const records = state.records;
+      // The pictures the records point to travel with them.
+      const images = await exportImages(
+        records.flatMap((record) => recordImages(record).map((entry) => entry.id)),
+      );
       const data = JSON.stringify(
         {
-          ...validateStore({ version: 1, records: state.records }),
+          ...validateStore({ version: 1, records }),
           ...(Object.hasOwn(preferences, "choiceLists")
             ? { choiceLists: normalizeChoiceLists(preferences.choiceLists) }
             : {}),
           ...(workspaceStore?.hasNotes ? { notes: workspaceStore.notes } : {}),
           workDrafts: drafts,
+          ...(images.length ? { images } : {}),
         },
         null,
         2,
@@ -815,7 +842,7 @@ export async function startMainApp() {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       toast(
-        `Kayıt yedeği indirildi. ${drafts.entries.length} çalışma taslağı dahil.`,
+        `Kayıt yedeği indirildi. ${drafts.entries.length} çalışma taslağı${images.length ? ` ve ${images.length} resim` : ""} dahil.`,
       );
     } catch (error) {
       toast(error.message || "Kayıt yedeği hazırlanamadı.", true);
@@ -828,10 +855,12 @@ export async function startMainApp() {
     const errorElement = dialog.querySelector("#settings-backup-error");
     errorElement.textContent = "";
     try {
-      if (file.size > 20 * 1024 * 1024)
-        throw new Error("Kayıt yedeği en fazla 20 MB olabilir.");
+      // Pictures make a backup larger than records alone.
+      if (file.size > 400 * 1024 * 1024)
+        throw new Error("Kayıt yedeği en fazla 400 MB olabilir.");
       const parsed = JSON.parse(await file.text());
       const store = validateStore(parsed);
+      const restoredImages = imagesFromBackup(parsed.images);
       const restoredNotes = notesFromBackup(parsed);
       const restoredDrafts = workDraftsFromBackup(parsed, store.records);
       const hasChoiceLists = Object.hasOwn(parsed, "choiceLists");
@@ -855,7 +884,7 @@ export async function startMainApp() {
         state.records,
         preferences,
       );
-      const contents = `${store.records.length} kayıt${restoredNotes.present ? ` ve ${restoredNotes.notes.length} not` : ""}${restoredDrafts.present ? ` ve ${restoredDrafts.drafts.entries.length} çalışma taslağı` : ""}${hasChoiceLists ? " ve seçenek listeleri" : ""}`;
+      const contents = `${store.records.length} kayıt${restoredImages.length ? `, ${restoredImages.length} resim` : ""}${restoredNotes.present ? ` ve ${restoredNotes.notes.length} not` : ""}${restoredDrafts.present ? ` ve ${restoredDrafts.drafts.entries.length} çalışma taslağı` : ""}${hasChoiceLists ? " ve seçenek listeleri" : ""}`;
       if (
         !(await confirmAction({
           root: app,
@@ -887,6 +916,9 @@ export async function startMainApp() {
         throw new Error(
           "Çalışma alanı onay penceresi açıkken değişti. Güncel kayıtları kontrol edip yedeği yeniden seç.",
         );
+      // Pictures are stored first, so restored records never point at
+      // nothing; an extra stored picture is harmless.
+      await storeImages(restoredImages);
       const restored = saveWorkspaceSnapshot(
         store.records,
         {
@@ -1519,7 +1551,7 @@ export async function startMainApp() {
         const contextMarkup = context.length
           ? `<div class="task-meta-line"><div class="task-sub" data-record-context title="${esc(subtitle)}">${context.map((part) => (part.targetId ? `<button type="button" class="record-context-link" data-context-kind="${esc(part.kind)}" data-action="${part.kind === "parent" ? "goal-details" : "edit"}" data-id="${esc(part.targetId)}" title="${esc(part.text)}" aria-label="${esc(part.text)}: ${part.kind === "parent" ? "üst hedefi aç" : part.kind === "source" ? "kaynak kaydı aç" : "bilgiyi düzenle"}">${part.kind === "parent" ? parentContextLabel(part.text) : esc(part.text)}</button>` : `<span class="record-context-part" data-context-kind="${esc(part.kind)}">${esc(part.text)}</span>`)).join('<span class="record-context-separator" aria-hidden="true">·</span>')}</div></div>`
           : "";
-        return `<tr class="${isWeekly ? "weekly-goal-row" : "record-list-row"}${record.type === "daily" && active(record) && record.focusDate === today() ? " is-day-focus" : ""}" ${recordRow(record, opensGoalDetails)}><td><div class="task-title-cell">${completionControl(record)}<div class="task-copy${record.type === "daily" ? " daily-task-copy" : ""}"><div class="task-name-line">${dayFocusButton(record)}${recordTitleContent(record, `<button class="task-name ${record.status === "completed" ? "completed" : record.status === "cancelled" ? "cancelled" : ""}" data-action="${opensGoalDetails ? "goal-details" : "edit"}" data-id="${esc(record.id)}">${esc(record.title)}</button>`, recordNotes?.button(record) || "", contextParts)}</div>${contextMarkup}</div></div></td><td class="status-col">${statusBadge(record)}</td><td class="priority-col">${inlineFields ? inlineFields.priorityControl(record) : priorityBadge(record)}</td>${withDeadline ? `<td class="date-col date-cell ${deadlineTone(record, today())}">${lifecycleDateControl(record)}</td>` : ""}${withProgress ? progressCell(record) : ""}<td class="row-action-col"><div class="row-end-actions">${rowEndControl(record)}</div></td></tr>`;
+        return `<tr class="${isWeekly ? "weekly-goal-row" : "record-list-row"}${record.type === "daily" && active(record) && record.focusDate === today() ? " is-day-focus" : ""}" ${recordRow(record, opensGoalDetails)}><td><div class="task-title-cell">${completionControl(record)}<div class="task-copy${record.type === "daily" ? " daily-task-copy" : ""}"><div class="task-name-line">${dayFocusButton(record)}${recordTitleContent(record, `<button class="task-name ${record.status === "completed" ? "completed" : record.status === "cancelled" ? "cancelled" : ""}" data-action="${opensGoalDetails ? "goal-details" : "edit"}" data-id="${esc(record.id)}">${esc(record.title)}</button>`, noteAndImages(record), contextParts)}</div>${contextMarkup}</div></div></td><td class="status-col">${statusBadge(record)}</td><td class="priority-col">${inlineFields ? inlineFields.priorityControl(record) : priorityBadge(record)}</td>${withDeadline ? `<td class="date-col date-cell ${deadlineTone(record, today())}">${lifecycleDateControl(record)}</td>` : ""}${withProgress ? progressCell(record) : ""}<td class="row-action-col"><div class="row-end-actions">${rowEndControl(record)}</div></td></tr>`;
       })
       .join("")}</tbody></table></div>`;
   }
@@ -1602,12 +1634,12 @@ export async function startMainApp() {
   function meetingTable(records) {
     return `<div class="table-wrap"><table class="full-table meeting-table"><thead><tr><th>Aksiyon / Karar</th><th class="status-col meeting-source-status-col">Durum</th><th class="meeting-linked-heading">Bağlı iş</th><th class="meeting-linked-heading">Takip</th><th class="row-action-col">İşlem</th></tr></thead><tbody>${records
       .map((record) => {
-        return `<tr class="record-list-row meeting-row" ${recordRow(record)}><td><div class="meeting-title-line"><button type="button" class="task-name meeting-title ${record.status === "completed" ? "completed" : record.status === "cancelled" ? "cancelled" : ""}" data-action="meeting-record-details" aria-haspopup="dialog" aria-controls="meeting-record-panel" data-id="${esc(record.id)}">${esc(record.title)}</button>${recordNotes?.decisionButton(record) || ""}${recordNotes?.button(record) || ""}</div>${meetingSubLine(record)}</td><td class="status-col meeting-source-status-col">${statusBadge(record)}</td>${meetingLinkedCell(record, "daily")}${meetingLinkedCell(record, "waiting")}<td class="row-action-col"><div class="row-end-actions">${meetingLiveControl(record)}${recordEditControl(record)}</div></td></tr>`;
+        return `<tr class="record-list-row meeting-row" ${recordRow(record)}><td><div class="meeting-title-line"><button type="button" class="task-name meeting-title ${record.status === "completed" ? "completed" : record.status === "cancelled" ? "cancelled" : ""}" data-action="meeting-record-details" aria-haspopup="dialog" aria-controls="meeting-record-panel" data-id="${esc(record.id)}">${esc(record.title)}</button>${recordNotes?.decisionButton(record) || ""}${noteAndImages(record)}</div>${meetingSubLine(record)}</td><td class="status-col meeting-source-status-col">${statusBadge(record)}</td>${meetingLinkedCell(record, "daily")}${meetingLinkedCell(record, "waiting")}<td class="row-action-col"><div class="row-end-actions">${meetingLiveControl(record)}${recordEditControl(record)}</div></td></tr>`;
       })
       .join("")}</tbody></table></div>`;
   }
   function waitingTable(records) {
-    return `<div class="table-wrap"><table class="full-table waiting-table"><thead><tr><th>Konu / Beklenen</th><th>Durum</th><th class="waiting-last-col">Son takip</th><th class="waiting-next-col">Sonraki takip</th><th class="waiting-age-col">Bekleme</th><th class="row-action-col">İşlem</th></tr></thead><tbody>${records.map((record) => `<tr class="record-list-row" ${recordRow(record)}><td><div class="task-title-cell">${completionControl(record)}<div class="task-copy"><div class="task-name-line">${dayFocusButton(record)}${recordTitleContent(record, `<a class="task-name ${record.status === "completed" ? "completed" : record.status === "cancelled" ? "cancelled" : ""}" href="#waiting-record-panel" role="button" data-action="waiting-record-details" data-id="${esc(record.id)}" aria-haspopup="dialog" aria-controls="waiting-record-panel">${esc(record.title)}</a>`, `${recordNotes?.button(record) || ""}${recordNotes?.historyButton(record) || ""}`)}</div>${record.expectedFrom ? `<div class="task-sub" title="${esc(record.expectedFrom)}">${esc(record.expectedFrom)}</div>` : ""}${record.latestUpdate ? `<div class="waiting-latest" title="${esc(record.latestUpdate)}">${esc(record.latestUpdate)}</div>` : ""}</div></div></td><td>${statusBadge(record)}</td><td class="waiting-last-col">${waitingLastControl(record)}</td><td class="waiting-next-col">${inlineFields?.followUpDateControl(record) || ""}</td><td class="waiting-age-col">${inlineFields?.waitingStartControl(record) || waitingAgeMarkup(record)}</td><td class="row-action-col"><div class="row-end-actions">${recordEditControl(record)}${workControl(record)}</div></td></tr>`).join("")}</tbody></table></div>`;
+    return `<div class="table-wrap"><table class="full-table waiting-table"><thead><tr><th>Konu / Beklenen</th><th>Durum</th><th class="waiting-last-col">Son takip</th><th class="waiting-next-col">Sonraki takip</th><th class="waiting-age-col">Bekleme</th><th class="row-action-col">İşlem</th></tr></thead><tbody>${records.map((record) => `<tr class="record-list-row" ${recordRow(record)}><td><div class="task-title-cell">${completionControl(record)}<div class="task-copy"><div class="task-name-line">${dayFocusButton(record)}${recordTitleContent(record, `<a class="task-name ${record.status === "completed" ? "completed" : record.status === "cancelled" ? "cancelled" : ""}" href="#waiting-record-panel" role="button" data-action="waiting-record-details" data-id="${esc(record.id)}" aria-haspopup="dialog" aria-controls="waiting-record-panel">${esc(record.title)}</a>`, `${noteAndImages(record)}${recordNotes?.historyButton(record) || ""}`)}</div>${record.expectedFrom ? `<div class="task-sub" title="${esc(record.expectedFrom)}">${esc(record.expectedFrom)}</div>` : ""}${record.latestUpdate ? `<div class="waiting-latest" title="${esc(record.latestUpdate)}">${esc(record.latestUpdate)}</div>` : ""}</div></div></td><td>${statusBadge(record)}</td><td class="waiting-last-col">${waitingLastControl(record)}</td><td class="waiting-next-col">${inlineFields?.followUpDateControl(record) || ""}</td><td class="waiting-age-col">${inlineFields?.waitingStartControl(record) || waitingAgeMarkup(record)}</td><td class="row-action-col"><div class="row-end-actions">${recordEditControl(record)}${workControl(record)}</div></td></tr>`).join("")}</tbody></table></div>`;
   }
   function progressDescription(r, p) {
     if (p.basis === "linked")
@@ -1913,7 +1945,7 @@ export async function startMainApp() {
     return `<button type="button" class="record-context-link record-parent-link" data-context-kind="parent" data-action="goal-details" data-id="${esc(target.id)}" data-record-link-tooltip="${esc(caption)}" aria-label="${esc(caption)}: üst hedefi aç" aria-haspopup="dialog" aria-controls="goal-detail-panel">${icon("target")}</button>`;
   }
   function focusTitleContent(record) {
-    return `<div class="record-title-content"><button class="focus-title${record.status === "cancelled" ? " cancelled" : ""}" data-action="edit" data-id="${esc(record.id)}" title="${esc(record.title)}">${esc(record.title)}</button>${parentTitleControl(record)}${sourceContextControl(record)}${waitingInfo?.button(record) || ""}${recordNotes?.button(record) || ""}</div>`;
+    return `<div class="record-title-content"><button class="focus-title${record.status === "cancelled" ? " cancelled" : ""}" data-action="edit" data-id="${esc(record.id)}" title="${esc(record.title)}">${esc(record.title)}</button>${parentTitleControl(record)}${sourceContextControl(record)}${waitingInfo?.button(record) || ""}${noteAndImages(record)}</div>`;
   }
   function recordTitleContent(record, title, extras = "", parts) {
     const parent = parentTitleControl(record, parts);
@@ -3350,6 +3382,64 @@ export async function startMainApp() {
   });
   const topbarClock = createTopbarClock({ root: app });
   window.addEventListener("pagehide", topbarClock.destroy, { once: true });
+  /**
+   * A pasted picture is kept in the image store and the record points to
+   * it, as one Undo step; taking it away is one too, and Undo brings it back.
+   */
+  async function addRecordImage(recordId, file, from) {
+    let imageId;
+    try {
+      imageId = await saveImage(file);
+    } catch (error) {
+      toast(error?.message || "Resim eklenemedi.", true);
+      return false;
+    }
+    try {
+      workspaceStore.synchronize(localStorage.getItem(STORAGE_KEY));
+      syncWorkspaceView();
+      const record = state.records.find((item) => item.id === recordId);
+      if (!record) throw new Error("Resmin ekleneceği kayıt artık bulunamıyor.");
+      const saved = saveRecords(
+        state.records.map((item) =>
+          item.id === recordId
+            ? attachImage(item, { id: imageId, from })
+            : item,
+        ),
+        "Resim ekleme",
+      );
+      if (saved) toast("Resim eklendi.");
+      return Boolean(saved);
+    } catch (error) {
+      toast(error?.message || "Resim eklenemedi.", true);
+      return false;
+    }
+  }
+  function removeRecordImage(recordId, imageId) {
+    try {
+      const saved = saveRecords(
+        state.records.map((item) =>
+          item.id === recordId ? detachImage(item, imageId) : item,
+        ),
+        "Resim kaldırma",
+      );
+      if (saved) toast("Resim kaldırıldı. Geri al ile geri getirebilirsin.");
+      return Boolean(saved);
+    } catch (error) {
+      toast(error?.message || "Resim kaldırılamadı.", true);
+      return false;
+    }
+  }
+  // Beside a record's note symbol in lists and panels: its pictures.
+  function noteAndImages(record) {
+    return `${recordNotes?.button(record) || ""}${imageChip(record, { compact: true })}`;
+  }
+  // The work card shows how many pictures a work has; it opens the last.
+  function imageChip(record, { compact = false } = {}) {
+    const images = recordImages(record);
+    if (!images.length) return "";
+    const last = images.at(-1);
+    return `<button type="button" class="record-image-chip${compact ? " is-compact" : ""}" data-action="image-view" data-id="${esc(record.id)}" data-image-id="${esc(last.id)}" aria-label="${esc(record.title)}: ${images.length} resim, aç" title="Resimler">${icon("image")}<span>${images.length}</span></button>`;
+  }
   function initWorkSessions() {
     workSessions = createWorkSessionUI({
       root: app,
@@ -3359,7 +3449,9 @@ export async function startMainApp() {
       onRunningChange: refreshDashboardRunningOrder,
       onHistory: () => workJournal?.openWeek(),
       journalButton: (record) =>
-        workJournal?.button(record, { compact: true }) || "",
+        `${workJournal?.button(record, { compact: true }) || ""}${imageChip(record)}`,
+      onImagePaste: (recordId, file) => addRecordImage(recordId, file, "work"),
+      readPastedImage: pastedImage,
       onCompleteSession: (recordId, draft) => {
         const record = state.records.find((r) => r.id === recordId);
         if (!record || record.type !== "daily") {
@@ -3590,10 +3682,32 @@ export async function startMainApp() {
     },
     onError: (message) => toast(message, true),
   });
+  imageViewer = createImageViewer({
+    root: app,
+    getRecords: () => state.records,
+    onRemove: removeRecordImage,
+    onMessage: (message, error = false) => toast(message, error),
+  });
+  // Every small picture anywhere in the app fills in from the image store.
+  watchImages(app);
+  // Pictures no record and no Undo step points to any more are forgotten a
+  // day after they were added; the saved workspace holds both.
+  window.setTimeout(() => {
+    try {
+      void forgetUnusedImages(
+        imageIdsIn(localStorage.getItem(STORAGE_KEY)),
+      ).catch(() => {});
+    } catch {
+      /* Pictures stay; the next start tries again. */
+    }
+  }, 5000);
   recordNotes = createRecordNoteUI({
     root: app,
     getRecord: (id) => state.records.find((record) => record.id === id),
     getRecords: () => state.records,
+    renderImages: (record) => imageStripMarkup(record, { label: "Resimler" }),
+    onImagePaste: (recordId, file) => addRecordImage(recordId, file, "note"),
+    readPastedImage: pastedImage,
     // Saves a record's note, or a meeting's decision, as one Undo step.
     onSaveNote: (id, value, expected, field = "description") => {
       const decision = field === "decision";
@@ -3850,7 +3964,7 @@ export async function startMainApp() {
     renderComplete: completionControl,
     renderWork: workControl,
     renderJournal: (record) => journalControl(record),
-    renderNote: (record) => recordNotes?.button(record) || "",
+    renderNote: (record) => noteAndImages(record),
     renderBlocked: (record) => waitingInfo?.button(record) || "",
     renderDateControl: (record) =>
       active(record) ? lifecycleDateControl(record) : "",
@@ -3897,7 +4011,7 @@ export async function startMainApp() {
     renderComplete: completionControl,
     renderWork: workControl,
     renderJournal: (record) => journalControl(record),
-    renderNote: (record) => recordNotes?.button(record) || "",
+    renderNote: (record) => noteAndImages(record),
     // A linked record's status changes from the meeting's own menu, which
     // names whose status it is and leaves completion to the tick.
     renderTargetStatus: (record, source) =>
@@ -3939,6 +4053,10 @@ export async function startMainApp() {
     onItemAction: (meetingId, itemId, type) =>
       openPanelRoute(meetingId, type, { create: true, itemId }),
     onLive: setMeetingLive,
+    renderImages: (record) => imageStripMarkup(record, { label: "Resimler" }),
+    onImagePaste: (recordId, file) =>
+      addRecordImage(recordId, file, "meeting"),
+    readPastedImage: pastedImage,
     onError: (message) => toast(message, true),
   });
   window.addEventListener("pagehide", meetingRecordPanel.destroy, {
@@ -4177,6 +4295,9 @@ export async function startMainApp() {
         inlineFields?.close();
         waitingInfo?.close();
         recordNotes?.edit(id, button);
+        break;
+      case "image-view":
+        imageViewer?.open(id, button.dataset.imageId, button);
         break;
       case "meeting-row-live": {
         closeStatusMenu();

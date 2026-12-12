@@ -76,6 +76,9 @@ export function createRecordNoteUI({
   getRecords = () => [],
   onSaveNote,
   onError = () => {},
+  renderImages = null,
+  onImagePaste = null,
+  readPastedImage = () => null,
 } = {}) {
   if (!root || typeof getRecord !== "function")
     throw new TypeError("Kayıt notu için kayıt seçimi gereklidir.");
@@ -86,6 +89,9 @@ export function createRecordNoteUI({
     getRecord,
     onSave: onSaveNote,
     onError,
+    renderImages,
+    onImagePaste,
+    readPastedImage,
     onRestoreFocus(control) {
       dismiss(control);
       restoringFocus = true;

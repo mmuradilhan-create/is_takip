@@ -62,6 +62,10 @@ export function createMeetingRecordPanel({
   onChangeMeeting = null,
   onItemAction = null,
   onLive = null,
+  // Pictures pasted in the panel are kept with the meeting.
+  renderImages = null,
+  onImagePaste = null,
+  readPastedImage = () => null,
   onError = () => {},
 } = {}) {
   if (!root || typeof getRecords !== "function")
@@ -194,6 +198,23 @@ export function createMeetingRecordPanel({
     const decisionCount = `<small aria-label="${done} / ${decisions.length} karar yapıldı">${done}/${decisions.length}</small>`;
     const noteCount = `<small aria-label="${notes.length} not">${notes.length}</small>`;
     return `<section class="meeting-items${live ? " is-live" : ""}"><div class="meeting-record-section-heading"><h3 tabindex="-1" data-meeting-section-heading="items">Kararlar ve notlar</h3></div>${items.length ? `${group("decision", decisions, decisionCount)}${group("note", notes, noteCount)}` : `<p class="meeting-record-muted meeting-record-empty">Henüz karar veya not yok.</p>`}${form}</section>`;
+  }
+
+  function imagesMarkup(record) {
+    const strip =
+      typeof renderImages === "function" ? renderImages(record) || "" : "";
+    if (!strip) return "";
+    const count = Array.isArray(record.images) ? record.images.length : 0;
+    return `<section class="meeting-record-images"><div class="meeting-record-section-heading"><h3>Resimler <small aria-label="${count} resim">${count}</small></h3></div>${strip}</section>`;
+  }
+
+  function onPaste(event) {
+    if (!panel.open || !selectedId || typeof onImagePaste !== "function")
+      return;
+    const file = readPastedImage(event);
+    if (!file) return;
+    event.preventDefault();
+    onImagePaste(selectedId, file);
   }
 
   function liveMarkup(record) {
@@ -355,7 +376,7 @@ export function createMeetingRecordPanel({
       .map((type) => routeMarkup(record, type, targets, candidates[type]))
       .join("");
     panel.dataset.recordId = record.id;
-    panel.innerHTML = `<div class="modal-header"><div class="meeting-record-heading"><p>Toplantı${record.sourceDate ? ` · <time datetime="${esc(record.sourceDate)}">${esc(formatDate(record.sourceDate))}</time>` : ""}</p><h2 class="meeting-record-title">${esc(record.title)}</h2><div class="meeting-record-summary">${statusMarkup(record)}${liveMarkup(record)}</div></div><button type="button" class="close-modal" data-action="meeting-record-close" aria-label="Pencereyi kapat">${closeIcon}</button></div><div class="modal-body meeting-record-body" tabindex="0" aria-label="Maddeler ve bağlantılar">${itemsMarkup(record, records, targets)}${routes ? `<div class="meeting-record-routes">${routes}</div>` : ""}${String(record.description || "").trim() ? `<section class="meeting-record-note"><h3>Notlar</h3><p>${esc(record.description)}</p></section>` : ""}</div><div class="modal-footer"><button type="button" class="btn" data-action="meeting-record-edit" data-id="${esc(record.id)}">Kaydı düzenle</button><button type="button" class="btn primary" data-action="meeting-record-close">Kapat</button></div>`;
+    panel.innerHTML = `<div class="modal-header"><div class="meeting-record-heading"><p>Toplantı${record.sourceDate ? ` · <time datetime="${esc(record.sourceDate)}">${esc(formatDate(record.sourceDate))}</time>` : ""}</p><h2 class="meeting-record-title">${esc(record.title)}</h2><div class="meeting-record-summary">${statusMarkup(record)}${liveMarkup(record)}</div></div><button type="button" class="close-modal" data-action="meeting-record-close" aria-label="Pencereyi kapat">${closeIcon}</button></div><div class="modal-body meeting-record-body" tabindex="0" aria-label="Maddeler ve bağlantılar">${itemsMarkup(record, records, targets)}${imagesMarkup(record)}${routes ? `<div class="meeting-record-routes">${routes}</div>` : ""}${String(record.description || "").trim() ? `<section class="meeting-record-note"><h3>Notlar</h3><p>${esc(record.description)}</p></section>` : ""}</div><div class="modal-footer"><button type="button" class="btn" data-action="meeting-record-edit" data-id="${esc(record.id)}">Kaydı düzenle</button><button type="button" class="btn primary" data-action="meeting-record-close">Kapat</button></div>`;
     const body = panel.querySelector(".meeting-record-body");
     body.scrollTop = scrollTop;
     renderKey = nextKey;
@@ -906,6 +927,7 @@ export function createMeetingRecordPanel({
   }
 
   panel.addEventListener("click", onClick);
+  panel.addEventListener("paste", onPaste);
   panel.addEventListener("submit", onSubmit);
   panel.addEventListener("input", onInput);
   panel.addEventListener("keydown", onKeydown);

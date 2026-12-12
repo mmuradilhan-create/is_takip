@@ -815,14 +815,14 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
-OTOMATIK GUNLUK YEDEK
+OTOMATIK GUNLUK YEDEK (1.21.0)
 
 Ayarlar > Yedekleme > Klasor sec ile bir kez bir klasor (or. OneDrive'da
 "ODAK Yedek") sec. ODAK her gun o gunun ilk acilisinda Yedegi indir ile ayni
 dosyayi kayit-yedegi-YYYY-AA-GG.json adiyla bu klasore yazar; ODAK'in son 14
 yedegi kalir, daha eskileri silinir, baska dosyalara dokunulmaz. Chrome klasor
-iznini yeniden sorarsa Ayarlar'da Izin ver cikar. Simdi yedekle, Klasoru
-degistir ve Kapat ayni yerdedir.
+iznini yeniden sorarsa Ayarlar'da Izin ver cikar. Simdi, Degistir ve Kapat
+ayni satirdadir.
 
 VERIN NEREDE (1.20.1)
 

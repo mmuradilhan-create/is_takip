@@ -260,6 +260,14 @@ ${native}
   $nextSweep=0
   $pinReady.Set()
   $ready.Set()
+  # Outlook meetings are read by a separate process, so a slow or busy
+  # Outlook never holds up folding, pinning or sizing here.
+  if ($folder) {
+    $outlook=Join-Path $folder 'ODAK-Outlook.ps1'
+    if (Test-Path -LiteralPath $outlook -PathType Leaf) {
+      try { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',([char]34+$outlook+[char]34)) } catch {}
+    }
+  }
   while ($true) {
     $now=$clock.ElapsedMilliseconds
     # Folding, pinning and come-forward requests are answered within 40 ms;

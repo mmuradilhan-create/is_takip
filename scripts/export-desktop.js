@@ -7,6 +7,7 @@ import {
   windowHelperSource,
 } from "./window-launcher.js";
 import { createWindowsIcon } from "./app-icon.js";
+import { OUTLOOK_READER_FILE, outlookReaderSource } from "./outlook-reader.js";
 import {
   createWindowsShortcutSetup,
   createWindowsShortcutSetupLauncher,
@@ -732,7 +733,7 @@ gerçek iş teslimini ve bekleyen konunun sonraki takip tarihini kullanır.
 Bekleyen konu için e-posta veya telefon gibi günlük bir temas adımı
 açılabilir. Bu işi bitirmek dış yanıtı almak değildir; bekleyen konuyu
 kapatmaz. Konunun takibi, kendi durumu ve tarihleriyle devam eder ve takip
-kuyruğunda kalabilir. Outlook bağlantısı bu sürümde bulunmaz.
+kuyruğunda kalabilir. ODAK Outlook'a hiçbir şey yazmaz.
 
 Kaydedilen iş günlüğü ve bitmemiş çalışma notu taslakları JSON kayıt yedeğine
 dahildir. Yedekte bulunmayan işe ait taslak içeri alınmaz.
@@ -813,6 +814,21 @@ simgeli, gecikenler kirmizi ve uyari simgelidir. Listeler, kartlar, paneller
 ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
+
+OUTLOOK TOPLANTILARI
+
+ODAK-Outlook.ps1 de ayni klasorde kalmalidir. Pencere yardimcisi onu gizli
+olarak baslatir. Betik yalniz acik olan klasik masaustu Outlook'un takvimini
+dakikada bir okur ve bugunden itibaren yedi gunun toplantilarini TAKIP.html'in
+yanina ODAK-Outlook.js olarak yazar. Outlook'u kendisi acmaz, Outlook'a bir sey
+yazmaz; gun boyu kayitlar, iptal edilen ve reddedilen toplantilar alinmaz. Yeni
+Outlook ve tarayicidaki Outlook okunamaz.
+
+Widget'in Toplanti sekmesinde, toplanti surmuyorken en ustte "Bugun Outlook'ta"
+bolumu bugunun toplantilarini saatleriyle gosterir; gecmis olanlar soluk,
+suren toplantida "Simdi" yazar. Satirdaki simge toplantiyi ODAK'ta toplanti
+kaydi olarak acar ve hemen baslatir. Outlook okunamazsa "Outlook okunamadi."
+yazar; Outlook kapaliysa bolum gorunmez.
 
 WIDGET'TA UC SEKME VE TOPLANTI LISTESI (1.18.0)
 
@@ -1064,6 +1080,11 @@ await writeFile(
   "\ufeff" + windowHelperSource(),
   { mode: 0o600 },
 );
+await writeFile(
+  resolve(directory, OUTLOOK_READER_FILE),
+  "\ufeff" + outlookReaderSource(),
+  { mode: 0o600 },
+);
 await writeFile(resolve(directory, "KULLANIM.txt"), "\ufeff" + guide, {
   mode: 0o600,
 });
@@ -1092,6 +1113,7 @@ execFileSync(
     "ODAK.cmd",
     "ODAK-Widget.cmd",
     "ODAK-Pencere.ps1",
+    OUTLOOK_READER_FILE,
     "KULLANIM.txt",
     "ODAK.ico",
     "ODAK-Widget.ico",

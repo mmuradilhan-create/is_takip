@@ -1,0 +1,155 @@
+/**
+ * Meetings read from the classic Outlook on this PC. The Windows package's
+ * reader writes them beside TAKIP.html as ODAK-Outlook.js; the page loads
+ * that file now and then. ODAK only shows them: an Outlook meeting becomes a
+ * record only when it is started here, and it then remembers its Outlook id.
+ */
+import { localDate } from "./model.js";
+
+export const OUTLOOK_FEED_FILE = "ODAK-Outlook.js";
+/** A file not rewritten for this long is left over from an earlier day. */
+export const OUTLOOK_STALE_MINUTES = 10;
+const MAX_ITEMS = 400;
+const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+const text = (value, limit) =>
+  typeof value === "string" ? value.trim().slice(0, limit) : "";
+
+const localTime = (value) => {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+/** What the page may use of a feed: a state and well-formed meetings. */
+export function normalizeOutlookFeed(raw, now = new Date()) {
+  if (!raw || typeof raw !== "object") return { state: "none", items: [] };
+  const readAt = localTime(String(raw.readAt || ""));
+  if (
+    !readAt ||
+    now.getTime() - readAt.getTime() > OUTLOOK_STALE_MINUTES * 60000
+  )
+    return { state: "none", items: [] };
+  const state = ["ok", "closed", "error"].includes(raw.state)
+    ? raw.state
+    : "none";
+  if (state === "error")
+    return { state, items: [], message: text(raw.message, 300) };
+  if (state !== "ok") return { state, items: [] };
+  const seen = new Set();
+  const items = [];
+  for (const entry of Array.isArray(raw.items) ? raw.items : []) {
+    if (items.length >= MAX_ITEMS) break;
+    const id = text(entry?.id, 300);
+    const title = text(entry?.title, 300);
+    const start = text(entry?.start, 16);
+    const end = text(entry?.end, 16);
+    if (!id || !title || seen.has(id)) continue;
+    if (!STAMP.test(start) || !STAMP.test(end) || end <= start) continue;
+    if (!localTime(start) || !localTime(end)) continue;
+    seen.add(id);
+    items.push({
+      id,
+      title,
+      start,
+      end,
+      date: start.slice(0, 10),
+      location: text(entry?.location, 200),
+    });
+  }
+  items.sort((a, b) => a.start.localeCompare(b.start));
+  return { state, items };
+}
+
+/** "10:00–11:00" */
+export function outlookTimeRange(item) {
+  return `${item.start.slice(11)}–${item.end.slice(11)}`;
+}
+
+/**
+ * Today's Outlook meetings not yet started in ODAK, each with where it stands
+ * now: over, going on, or still to come.
+ */
+export function todaysOutlookMeetings(feed, records, now = new Date()) {
+  const today = localDate(now);
+  const linked = new Set(
+    (records || [])
+      .filter((record) => record?.type === "meeting" && record.outlookId)
+      .map((record) => record.outlookId),
+  );
+  const clock = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  return (feed?.items || [])
+    .filter((item) => item.date === today && !linked.has(item.id))
+    .map((item) => ({
+      ...item,
+      phase: item.end <= clock ? "over" : item.start <= clock ? "now" : "later",
+    }));
+}
+
+/** The Outlook meeting a record was started from, when it is in the feed. */
+export function outlookMeetingOf(record, feed) {
+  if (!record?.outlookId) return null;
+  return (
+    (feed?.items || []).find((item) => item.id === record.outlookId) || null
+  );
+}
+
+/**
+ * Loads ODAK-Outlook.js now, every minute and whenever the window comes back
+ * into view. Only the Windows package (file://) has the reader; elsewhere
+ * nothing is loaded unless asked for (?outlook, used by the tests).
+ */
+export function watchOutlookFeed({
+  onChange,
+  win = window,
+  intervalMs = 60000,
+} = {}) {
+  const enabled =
+    win.location.protocol === "file:" ||
+    new URLSearchParams(win.location.search).has("outlook");
+  if (!enabled)
+    return { feed: () => ({ state: "none", items: [] }), stop() {} };
+  let current = { state: "none", items: [] };
+  let loading = null;
+  const settle = () => {
+    const raw = win.ODAK_OUTLOOK;
+    try {
+      delete win.ODAK_OUTLOOK;
+    } catch {
+      win.ODAK_OUTLOOK = undefined;
+    }
+    current = normalizeOutlookFeed(raw, new Date());
+    // Called after every load: what is "now" changes with the clock too.
+    onChange?.(current);
+  };
+  const load = () => {
+    if (loading) return;
+    const script = win.document.createElement("script");
+    script.src = `${OUTLOOK_FEED_FILE}?t=${Date.now()}`;
+    script.charset = "utf-8";
+    script.async = true;
+    loading = script;
+    const done = () => {
+      script.remove();
+      loading = null;
+      settle();
+    };
+    script.addEventListener("load", done);
+    script.addEventListener("error", done);
+    win.document.head.append(script);
+  };
+  const onVisible = () => {
+    if (win.document.visibilityState === "visible") load();
+  };
+  load();
+  const timer = win.setInterval(load, intervalMs);
+  win.document.addEventListener("visibilitychange", onVisible);
+  win.addEventListener("focus", load);
+  return {
+    feed: () => current,
+    stop() {
+      win.clearInterval(timer);
+      win.document.removeEventListener("visibilitychange", onVisible);
+      win.removeEventListener("focus", load);
+    },
+  };
+}

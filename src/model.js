@@ -295,6 +295,11 @@ export function createRecord(input = {}) {
   // waits for is done.
   if (type === "meeting" && input.statusByHand === true)
     record.statusByHand = true;
+  // A meeting started from Outlook remembers which one it was.
+  if (type === "meeting" && typeof input.outlookId === "string") {
+    const outlookId = input.outlookId.trim().slice(0, 300);
+    if (outlookId) record.outlookId = outlookId;
+  }
   // Pictures are kept by id only; a record without any keeps no list.
   if (Object.hasOwn(input, "images")) {
     const images = normalizeRecordImages(input.images);

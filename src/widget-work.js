@@ -1,4 +1,10 @@
-import { localDate } from "./model.js";
+import { createRecord, localDate } from "./model.js";
+import {
+  outlookMeetingOf,
+  outlookTimeRange,
+  todaysOutlookMeetings,
+  watchOutlookFeed,
+} from "./outlook-meetings.js";
 import { appendWorkLog } from "./work-journal.js";
 import { createWorkSessionStore } from "./work-session-store.js";
 import { createWorkspaceStore } from "./workspace-store.js";
@@ -161,6 +167,9 @@ export function createWidgetWork({
   const meetingItems = root.querySelector(".wb-meeting-items");
   const meetingList = root.querySelector(".wb-meeting-list");
   const meetingListItems = root.querySelector("#wb-meeting-list");
+  const meetingListHeading = meetingList?.querySelector("h2");
+  // Today's Outlook meetings, read by the Windows package beside TAKIP.html.
+  const outlook = watchOutlookFeed({ win: window, onChange: () => render() });
   const meetingForm = root.querySelector("#wb-meeting-form");
   const meetingInput = root.querySelector("#wb-meeting-input");
   const meetingKindButton = root.querySelector('[data-wb="meeting-kind"]');
@@ -689,38 +698,69 @@ export function createWidgetWork({
     });
     const start =
       '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>';
+    const feed = outlook.feed();
+    const fromOutlook =
+      workspace && !unavailable ? todaysOutlookMeetings(feed, records) : [];
+    const outlookFailed = feed.state === "error";
+    const grouped = fromOutlook.length > 0 || outlookFailed;
+    if (meetingListHeading) meetingListHeading.hidden = grouped;
+    const outlookRows = fromOutlook
+      .map((item) => {
+        const meta = [
+          item.phase === "now" ? '<b class="wb-meeting-today">Şimdi</b>' : "",
+          escapeHtml(outlookTimeRange(item)),
+          escapeHtml(item.location),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return `<li class="wb-meeting-row wb-outlook-row${item.phase === "over" ? " is-old" : ""}" data-outlook-id="${escapeHtml(item.id)}"><span class="wb-meeting-row-copy"><span class="wb-meeting-row-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</span><span class="wb-meeting-row-meta">${meta}</span></span><button type="button" class="wb-row-start wb-meeting-start" data-wb="outlook-start" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title)}: toplantıyı başlat" title="Toplantıyı başlat"${unavailable || meetingSaving ? " disabled" : ""}>${start}</button></li>`;
+      })
+      .join("");
+    const head = grouped
+      ? `<li class="wb-meeting-section">Bugün Outlook’ta</li>${
+          outlookFailed
+            ? `<li class="wb-meeting-empty" title="${escapeHtml(feed.message || "")}">Outlook okunamadı.</li>`
+            : ""
+        }${outlookRows}<li class="wb-meeting-section">Açık toplantılar</li>`
+      : "";
     setList(
       meetingListItems,
-      open.length
-        ? open
-            .map((record) => {
-              const { total, done } = decisionProgress(record, records);
-              const kind = group(record.sourceDate);
-              const date =
-                kind === 0
-                  ? '<b class="wb-meeting-today">Bugün</b>'
-                  : record.sourceDate
-                    ? escapeHtml(
-                        shortDate.format(
-                          new Date(`${record.sourceDate}T12:00:00`),
-                        ),
-                      )
-                    : "";
-              const meta = [date, total ? `${done}/${total} karar` : ""]
-                .filter(Boolean)
-                .join(" · ");
-              return `<li class="wb-meeting-row${kind === 4 ? " is-old" : ""}" data-id="${escapeHtml(record.id)}"><span class="wb-meeting-row-copy"><span class="wb-meeting-row-title" title="${escapeHtml(record.title)}">${escapeHtml(record.title)}</span>${meta ? `<span class="wb-meeting-row-meta">${meta}</span>` : ""}</span><button type="button" class="wb-row-start wb-meeting-start" data-wb="meeting-start" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(record.title)}: toplantıyı başlat" title="Toplantıyı başlat"${unavailable || meetingSaving ? " disabled" : ""}>${start}</button></li>`;
-            })
-            .join("")
-        : '<li class="wb-meeting-empty">Açık toplantı yok.</li>',
+      head +
+        (open.length
+          ? open
+              .map((record) => {
+                const { total, done } = decisionProgress(record, records);
+                const kind = group(record.sourceDate);
+                const timed = outlookMeetingOf(record, feed);
+                const day =
+                  kind === 0
+                    ? '<b class="wb-meeting-today">Bugün</b>'
+                    : record.sourceDate
+                      ? escapeHtml(
+                          shortDate.format(
+                            new Date(`${record.sourceDate}T12:00:00`),
+                          ),
+                        )
+                      : "";
+                const date =
+                  timed && timed.date === record.sourceDate
+                    ? `${day} ${escapeHtml(outlookTimeRange(timed))}`
+                    : day;
+                const meta = [date, total ? `${done}/${total} karar` : ""]
+                  .filter(Boolean)
+                  .join(" · ");
+                return `<li class="wb-meeting-row${kind === 4 ? " is-old" : ""}" data-id="${escapeHtml(record.id)}"><span class="wb-meeting-row-copy"><span class="wb-meeting-row-title" title="${escapeHtml(record.title)}">${escapeHtml(record.title)}</span>${meta ? `<span class="wb-meeting-row-meta">${meta}</span>` : ""}</span><button type="button" class="wb-row-start wb-meeting-start" data-wb="meeting-start" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(record.title)}: toplantıyı başlat" title="Toplantıyı başlat"${unavailable || meetingSaving ? " disabled" : ""}>${start}</button></li>`;
+              })
+              .join("")
+          : '<li class="wb-meeting-empty">Açık toplantı yok.</li>'),
     );
   }
 
   /** Starts one meeting here; any other going on ends, as in ODAK. */
-  function startMeeting(id) {
+  function startMeeting(id, added = null) {
     if (!workspace || unavailable || meetingSaving) return;
     synchronize();
-    const before = workspace.records;
+    const before = added ? [...workspace.records, added] : workspace.records;
     if (!before.some((record) => record.id === id)) {
       onMessage("Toplantı artık bulunamıyor.", "error");
       render();
@@ -755,6 +795,36 @@ export function createWidgetWork({
       render();
     }
     meetingInput.focus({ preventScroll: true });
+  }
+
+  /** An Outlook meeting becomes an ODAK meeting when it starts here. */
+  function startOutlookMeeting(outlookId) {
+    if (!workspace || unavailable || meetingSaving) return;
+    synchronize();
+    const linked = workspace.records.find(
+      (record) => record.type === "meeting" && record.outlookId === outlookId,
+    );
+    if (linked) {
+      startMeeting(linked.id);
+      return;
+    }
+    const item = outlook.feed().items.find((entry) => entry.id === outlookId);
+    if (!item) {
+      onMessage("Outlook toplantısı artık bulunamıyor.", "error");
+      render();
+      return;
+    }
+    const now = new Date().toISOString();
+    const record = createRecord({
+      type: "meeting",
+      title: item.title,
+      sourceDate: item.date,
+      outlookId: item.id,
+      liveSince: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+    startMeeting(record.id, record);
   }
 
   function renderMeeting() {
@@ -1205,6 +1275,10 @@ export function createWidgetWork({
     const action = control.dataset.wb;
     if (action === "meeting-start") {
       startMeeting(control.dataset.id);
+      return;
+    }
+    if (action === "outlook-start") {
+      startOutlookMeeting(control.dataset.id);
       return;
     }
     if (action === "image-open") {

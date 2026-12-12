@@ -12,13 +12,8 @@ import {
   withNoteReminder,
 } from "./note-reminders.js";
 import { createReminderBell } from "./reminder-bell.js";
-import {
-  createImageViewer,
-  pastedImage,
-  saveImage,
-  watchImages,
-} from "./image-store.js";
-import { attachImage, detachImage, recordImages } from "./record-images.js";
+import { pastedImage, saveImage } from "./image-store.js";
+import { attachImage } from "./record-images.js";
 import { normalizeNotes } from "./workspace-notes.js";
 import {
   addMeetingItem,
@@ -66,13 +61,6 @@ const journalDate = new Intl.DateTimeFormat("tr-TR", {
 });
 const savedLog = (record) =>
   Array.isArray(record?.workLog) ? record.workLog : [];
-
-/** The work's pictures, like the sidebar work card's count. */
-function imageButton(record) {
-  const images = recordImages(record);
-  if (!images.length) return "";
-  return `<button type="button" class="record-image-chip wb-image-chip" data-wb="image-view" data-id="${escapeHtml(record.id)}" data-image-id="${escapeHtml(images.at(-1).id)}" aria-label="${escapeHtml(record.title)}: ${images.length} resim, aç" title="Resimler"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm0 11 5-5 4 4 2-2 5 5M15 9.5h.01"/></svg><span>${images.length}</span></button>`;
-}
 
 /** The same journal entry point as the daily list and the sidebar work card. */
 function journalButton(record) {
@@ -786,7 +774,6 @@ export function createWidgetWork({
       return false;
     } finally {
       render();
-      imageViewer.refresh();
     }
   }
 
@@ -811,22 +798,9 @@ export function createWidgetWork({
         "Resim ekleme",
       )
     )
-      onMessage("Resim eklendi.", "info");
+      // The widget is too small to show pictures; ODAK lists them.
+      onMessage("Resim işe eklendi; ODAK’ta görebilirsin.", "info");
   }
-
-  const imageViewer = createImageViewer({
-    root: document.body,
-    getRecords: () => records,
-    onRemove: (recordId, imageId) =>
-      changeRecord(
-        recordId,
-        (record) => detachImage(record, imageId),
-        "Resim kaldırma",
-      ),
-    onMessage: (message, error = false) =>
-      onMessage(message, error ? "error" : "info"),
-  });
-  const stopImages = watchImages(document.body);
 
   /** Save a change to the live meeting the way the main window does. */
   function changeLiveMeeting(change, label) {
@@ -1037,10 +1011,7 @@ export function createWidgetWork({
         activeDetail,
         detailOpen ? detailLines(current.record, null, today) : "",
       );
-      setList(
-        headingJournal,
-        `${journalButton(current.record)}${imageButton(current.record)}`,
-      );
+      setList(headingJournal, journalButton(current.record));
       label.textContent = finishingDraft
         ? "Sonuç (isteğe bağlı)"
         : "Çalışma notu";
@@ -1129,10 +1100,6 @@ export function createWidgetWork({
     const control = event.target.closest?.("[data-wb]");
     if (!control || !root.contains(control) || control.disabled) return;
     const action = control.dataset.wb;
-    if (action === "image-view") {
-      imageViewer.open(control.dataset.id, control.dataset.imageId, control);
-      return;
-    }
     if (action === "meeting-kind") {
       meetingKind = meetingKind === "decision" ? "note" : "decision";
       render();
@@ -1293,7 +1260,6 @@ export function createWidgetWork({
   function destroy() {
     if (destroyed) return;
     window.clearTimeout(meetingUndoTimer);
-    stopImages();
     flush();
     try {
       store?.stopOwner();

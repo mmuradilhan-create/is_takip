@@ -143,7 +143,7 @@ test("a picture pasted in a note or while working is kept with the work", async 
   ).toContainText("Çalışırken");
 });
 
-test("a picture pasted into the widget's work note is kept with the work and shown there", async ({
+test("a picture pasted into the widget's work note is kept with the work and shown in ODAK, not in the widget", async ({
   page,
   context,
 }) => {
@@ -159,16 +159,13 @@ test("a picture pasted into the widget's work note is kept with the work and sho
   const note = widget.locator("#widget-work-note");
   await expect(note).toBeVisible();
   await pastePicture(note);
-  const chip = widget.locator(".wb-image-chip");
-  await expect(chip).toHaveText("1");
+  await expect(widget.locator("#widget-status")).toContainText(
+    "Resim işe eklendi",
+  );
   expect((await stored(page, "d1")).images[0].from).toBe("work");
-  await chip.click();
-  const viewer = widget.locator("#image-viewer");
-  await expect(viewer).toBeVisible();
-  await expect(viewer.locator("img")).toHaveAttribute("data-loaded", "true");
-  await viewer.getByRole("button", { name: "Kaldır" }).click();
-  await expect(viewer).toBeHidden();
-  await expect(chip).toHaveCount(0);
+  // The widget is too small to show pictures.
+  await expect(widget.locator(".record-image-chip")).toHaveCount(0);
+  await expect(widget.locator("#image-viewer")).toHaveCount(0);
   // The main window lists the work's pictures beside its note symbol.
   await page.reload();
   await page.locator('#nav [data-view="daily"]').click();
@@ -176,7 +173,7 @@ test("a picture pasted into the widget's work note is kept with the work and sho
     page.locator(
       '.full-table tr[data-record-row][data-id="d1"] .record-image-chip',
     ),
-  ).toHaveCount(0);
+  ).toHaveText("1");
 });
 
 test("the JSON backup carries pictures and a restore brings them back into an empty store", async ({

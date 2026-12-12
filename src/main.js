@@ -802,13 +802,30 @@ export async function startMainApp() {
             : `${days} gün önce`;
     // The daily backup's folder, if this browser can keep one.
     let auto = "";
-    if (autoBackupSupported(window)) {
+    const button = (action, label, primary = false) =>
+      `<button type="button" class="btn small${primary ? " primary" : ""}" data-action="auto-backup" data-auto-backup="${action}">${label}</button>`;
+    if (!autoBackupSupported(window))
+      auto =
+        readKey(AUTO_DOWNLOAD_KEY) === "on"
+          ? storageRow(
+              "Otomatik yedek",
+              "İndirilenler · her gün",
+              `${button("now", "Şimdi")}${button("downloads-off", "Kapat")}`,
+              "",
+              "Her gün ilk açılışta günün yedeği İndirilenler klasörüne iner.",
+            )
+          : storageRow(
+              "Otomatik yedek",
+              "kapalı",
+              button("downloads-on", "Aç"),
+              "",
+              "Açılınca her gün ilk açılışta günün yedeği İndirilenler klasörüne iner.",
+            );
+    else {
       const folder = await savedFolder().catch(() => null);
       const permission = folder
         ? await folderPermission(folder).catch(() => "denied")
         : null;
-      const button = (action, label, primary = false) =>
-        `<button type="button" class="btn small${primary ? " primary" : ""}" data-action="auto-backup" data-auto-backup="${action}">${label}</button>`;
       auto = !folder
         ? storageRow("Otomatik yedek", "kapalı", button("choose", "Klasör seç"))
         : permission === "granted"
@@ -1017,18 +1034,22 @@ export async function startMainApp() {
       /* The backup itself is done; only its date is not kept. */
     }
   }
+  /** Hands the backup file to the browser's downloads. */
+  function downloadBackup(blob) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `kayit-yedegi-${today()}.json`;
+    noteBackupTaken();
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   async function backupRecords() {
     try {
       const { blob, drafts, exported, fits, images } = await buildBackup();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `kayit-yedegi-${today()}.json`;
-      noteBackupTaken();
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBackup(blob);
       const lost = exported.missing
         ? ` ${exported.missing} resim bulunamadığı için yedekte yok.`
         : "";
@@ -1055,6 +1076,8 @@ export async function startMainApp() {
    */
   const AUTO_BACKUP_KEY = `${STORAGE_KEY}-auto-backup`;
   const AUTO_BACKUP_ASKED_KEY = `${STORAGE_KEY}-auto-backup-asked`;
+  // Where no folder can be chosen, the day's backup goes to the downloads.
+  const AUTO_DOWNLOAD_KEY = `${STORAGE_KEY}-auto-backup-downloads`;
   let autoBackupRunning = false;
   const readKey = (key) => {
     try {
@@ -1078,9 +1101,28 @@ export async function startMainApp() {
     );
   }
   async function runDailyBackup({ ask = false, force = false } = {}) {
-    if (!autoBackupSupported(window) || autoBackupRunning || storageError)
-      return false;
+    if (autoBackupRunning || storageError) return false;
     if (!force && autoBackupDoneToday()) return false;
+    if (!autoBackupSupported(window)) {
+      if (readKey(AUTO_DOWNLOAD_KEY) !== "on") return false;
+      autoBackupRunning = true;
+      try {
+        const built = await buildBackup();
+        downloadBackup(built.blob);
+        writeKey(AUTO_BACKUP_KEY, new Date().toISOString());
+        toast("Günün yedeği İndirilenler’e indirildi.");
+        return true;
+      } catch (error) {
+        toast(
+          `Otomatik yedek hazırlanamadı: ${error?.message || "yeniden dene."}`,
+          true,
+        );
+        return false;
+      } finally {
+        autoBackupRunning = false;
+        void renderStorageUsage();
+      }
+    }
     const folder = await savedFolder().catch(() => null);
     if (!folder) return false;
     const permission = await folderPermission(folder, { ask }).catch(
@@ -1131,6 +1173,16 @@ export async function startMainApp() {
       else if (action === "off") {
         await forgetFolder();
         toast("Otomatik yedek kapatıldı. Klasördeki yedekler yerinde kalır.");
+      } else if (action === "downloads-on") {
+        writeKey(AUTO_DOWNLOAD_KEY, "on");
+        await runDailyBackup({ force: true });
+      } else if (action === "downloads-off") {
+        try {
+          localStorage.removeItem(AUTO_DOWNLOAD_KEY);
+        } catch {
+          /* Nothing kept, nothing to take back. */
+        }
+        toast("Otomatik yedek kapatıldı.");
       }
     } catch (error) {
       // Closing the folder picker is not an error.
@@ -2578,7 +2630,7 @@ export async function startMainApp() {
     const contextBanner = pendingInbox
       ? '<div class="daily-context-banner"><span>Eski Pop-Up işleri haftalık hedeften ayırıp Anlık işler grubunda takip edebilirsin.</span><button type="button" class="text-btn" data-action="migrate-daily-inbox">Anlık işlere taşı</button></div>'
       : "";
-    return `${state.view === "meeting" ? outlookPanel?.render() || "" : ""}<section class="panel">${planningPeriodBar()}<div class="list-controls-bar">${listToolbar()}<div class="filters">${contextFilter}${statusFilter}${priorityFilter}${dateFilter}${hasListFilters() ? `<button type="button" class="clear-filters" data-action="clear-filters" aria-label="Liste filtrelerini temizle">${icon("close")}Temizle</button>` : ""}<span class="result-count">${state.search ? `“${esc(state.search)}” için ` : ""}${page.total} sonuç</span></div>${listSortControl()}</div>${contextBanner}${state.view === "daily" && state.listScope !== "completed" && pendingGoalLinks.length ? `<div class="link-warning">${icon("link")}<span>${pendingGoalLinks.length} açık işin hedef bağlantısı eksik.</span><button type="button" class="text-btn" data-action="unlinked">${state.onlyUnlinked ? "Tüm açık işleri göster" : "Bu işleri göster"}</button></div>` : ""}${state.view === "weekly" && state.status === "transferred" ? '<p class="weekly-archive-note">Eski hafta aktarımları. İlerleme ve bağlı işler bu kayıtlarda korunur.</p>' : ""}${planningBacklog()}${["weekly", "monthly"].includes(state.view) && !records.length ? planningEmpty() : table(records)}${listPagination(page)}<button class="add-inline" data-action="new">${icon("plus")}Yeni kayıt ekle</button></section>`;
+    return `<section class="panel">${state.view === "meeting" ? outlookPanel?.render() || "" : ""}${planningPeriodBar()}<div class="list-controls-bar">${listToolbar()}<div class="filters">${contextFilter}${statusFilter}${priorityFilter}${dateFilter}${hasListFilters() ? `<button type="button" class="clear-filters" data-action="clear-filters" aria-label="Liste filtrelerini temizle">${icon("close")}Temizle</button>` : ""}<span class="result-count">${state.search ? `“${esc(state.search)}” için ` : ""}${page.total} sonuç</span></div>${listSortControl()}</div>${contextBanner}${state.view === "daily" && state.listScope !== "completed" && pendingGoalLinks.length ? `<div class="link-warning">${icon("link")}<span>${pendingGoalLinks.length} açık işin hedef bağlantısı eksik.</span><button type="button" class="text-btn" data-action="unlinked">${state.onlyUnlinked ? "Tüm açık işleri göster" : "Bu işleri göster"}</button></div>` : ""}${state.view === "weekly" && state.status === "transferred" ? '<p class="weekly-archive-note">Eski hafta aktarımları. İlerleme ve bağlı işler bu kayıtlarda korunur.</p>' : ""}${planningBacklog()}${["weekly", "monthly"].includes(state.view) && !records.length ? planningEmpty() : table(records)}${listPagination(page)}<button class="add-inline" data-action="new">${icon("plus")}Yeni kayıt ekle</button></section>`;
   }
   const navCount = (count) =>
     `<span class="count${count ? "" : " is-zero"}">${count}</span>`;

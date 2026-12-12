@@ -110,3 +110,44 @@ test("a folder chosen once gets the day's backup and keeps the newest fourteen",
     ),
   ).toBe(true);
 });
+
+test("where no folder can be chosen, the day's backup goes to the downloads", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-07T10:40:00+03:00"));
+  await page.addInitScript(() => {
+    delete window.showDirectoryPicker;
+  });
+  await page.addInitScript(
+    (raw) => {
+      if (sessionStorage.getItem("auto-backup")) return;
+      sessionStorage.setItem("auto-backup", "1");
+      localStorage.setItem("is-takip-v1", raw);
+    },
+    JSON.stringify({
+      version: 1,
+      records: [createRecord({ id: "a", title: "İş" })],
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('[data-action="settings"]').click();
+  const box = page.locator("#settings-storage");
+  const value = (label) =>
+    box
+      .locator(".settings-storage-item")
+      .filter({
+        has: page.locator(".settings-storage-label", { hasText: label }),
+      })
+      .locator(".settings-storage-value");
+  await expect(value("Otomatik yedek")).toHaveText("kapalı");
+  const download = page.waitForEvent("download");
+  await box.getByRole("button", { name: "Aç" }).click();
+  expect((await download).suggestedFilename()).toBe(
+    "kayit-yedegi-2026-12-07.json",
+  );
+  await expect(value("Otomatik yedek")).toHaveText("İndirilenler · her gün");
+  await expect(value("Son yedek")).toHaveText("bugün");
+  await box.getByRole("button", { name: "Kapat" }).click();
+  await expect(value("Otomatik yedek")).toHaveText("kapalı");
+});

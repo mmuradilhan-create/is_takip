@@ -192,6 +192,11 @@ export function watchOutlookFeed({
     win.location.protocol === "file:" ||
     new URLSearchParams(win.location.search).has("outlook");
   if (!enabled) return { feed: () => ({ state: "off", items: [] }), stop() {} };
+  // Only the Windows package (its window helper starts the reader) can say
+  // anything about Outlook; elsewhere a missing file means nothing.
+  const params = new URLSearchParams(win.location.search);
+  const reader =
+    params.get("windowSizing") === "native" || params.has("outlook");
   // Until the file is first looked for, nothing is said about Outlook.
   let current = { state: "waiting", items: [] };
   let loading = null;
@@ -203,6 +208,8 @@ export function watchOutlookFeed({
       win.ODAK_OUTLOOK = undefined;
     }
     current = normalizeOutlookFeed(raw, new Date());
+    if (current.state === "none" && !reader)
+      current = { state: "off", items: [] };
     // Called after every load: what is "now" changes with the clock too.
     onChange?.(current);
   };

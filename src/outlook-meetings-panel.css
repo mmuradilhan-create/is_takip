@@ -3,7 +3,24 @@
  * bar, with one chip per meeting today; a chip not over yet carries a start
  * symbol joined to it.
  */
-.outlook-strip > .planning-prompt-actions {
+.outlook-strip-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.outlook-strip-main > h2 {
+  margin: 0;
+  color: var(--theme-ink, #35563e);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.outlook-strip-main > .planning-prompt-actions {
   flex: 1 1 auto;
 }
 
@@ -79,7 +96,6 @@
 
 .outlook-strip > .outlook-strip-calendar {
   flex: 0 0 auto;
-  margin-left: auto;
 }
 
 [data-theme="dark"] .outlook-chip-title {

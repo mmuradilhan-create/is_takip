@@ -53,8 +53,6 @@ export function startStandaloneWidget() {
       document.importNode(node, true),
     ),
   );
-  document.querySelector(".widget-live").title =
-    "Kayıtlar değiştikçe güncellenir";
   const pin = document.getElementById("widget-pin");
   const pinSupported = windowPinSupported(window);
   pin.disabled = !pinSupported;
@@ -129,8 +127,8 @@ export function startStandaloneWidget() {
   let workTone = "";
   let workMessageTimer = null;
   const shell = document.querySelector(".widget-shell");
-  const paneToggle = document.getElementById("widget-view-toggle");
-  const meetingTab = document.getElementById("widget-meeting-tab");
+  const tabs = [...document.querySelectorAll(".widget-tab")];
+  const meetingDot = document.querySelector(".widget-tab-dot");
   // The live meeting, if any; starting one moves the widget to its view.
   let liveMeetingId = null;
   const stopTheme = watchTheme(document, () => preferences, window);
@@ -207,18 +205,16 @@ export function startStandaloneWidget() {
     else delete status.dataset.tone;
   }
 
+  /** Work, agenda or meetings: the open tab names itself. */
   function setPane(next) {
-    pane = next === "meeting" && !liveMeetingId ? "work" : next;
+    pane = ["work", "agenda", "meeting"].includes(next) ? next : "work";
     const agenda = pane === "agenda";
     shell.dataset.view = pane;
-    paneToggle.title = pane === "work" ? "Ajandayı göster" : "Çalışmaya dön";
-    paneToggle.querySelector("span").textContent =
-      pane === "work" ? "Ajanda" : "Çalışma";
-    document.querySelector(".widget-live").textContent = agenda
-      ? "Mini ajanda"
-      : pane === "meeting"
-        ? "Toplantı"
-        : "Çalışma";
+    for (const tab of tabs) {
+      const current = tab.dataset.pane === pane;
+      tab.classList.toggle("is-current", current);
+      tab.setAttribute("aria-selected", String(current));
+    }
     syncMeetingTab();
     if (agenda) refresh(true);
     else work?.refresh();
@@ -226,17 +222,18 @@ export function startStandaloneWidget() {
   }
 
   function syncMeetingTab() {
-    meetingTab.hidden = !liveMeetingId || pane === "meeting";
+    meetingDot.hidden = !liveMeetingId;
     if (liveMeetingId) shell.dataset.meeting = "";
     else delete shell.dataset.meeting;
   }
 
+  // A meeting that starts brings the meetings part forward; one that ends
+  // leaves it on the list of open meetings.
   function onMeeting(id) {
     if (id === liveMeetingId) return;
     const started = Boolean(id);
     liveMeetingId = id;
     if (started) setPane("meeting");
-    else if (pane === "meeting") setPane("work");
     else syncMeetingTab();
   }
 
@@ -373,13 +370,11 @@ export function startStandaloneWidget() {
   document.body.addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (target.closest("#widget-view-toggle")) {
-      setPane(pane === "work" ? "agenda" : "work");
-      return;
-    }
-    if (target.closest("#widget-meeting-tab")) {
-      setPane("meeting");
-      document.getElementById("wb-meeting-input")?.focus();
+    const tab = target.closest(".widget-tab");
+    if (tab) {
+      setPane(tab.dataset.pane);
+      if (tab.dataset.pane === "meeting" && liveMeetingId)
+        document.getElementById("wb-meeting-input")?.focus();
       return;
     }
     if (target.closest("#widget-pin")) {

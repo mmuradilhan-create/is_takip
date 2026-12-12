@@ -188,7 +188,7 @@ test("a picture pasted in the widget, at work or in a meeting, is counted there 
   await expect(widget.locator("#image-viewer")).toHaveCount(0);
   await viewer.getByRole("button", { name: "Kapat" }).last().click();
   // At work: the picture is kept with the work.
-  await widget.locator("#widget-view-toggle").click();
+  await widget.locator("#widget-tab-work").click();
   await widget.locator('[data-wb="start"][data-id="d1"]').click();
   const note = widget.locator("#widget-work-note");
   await expect(note).toBeVisible();

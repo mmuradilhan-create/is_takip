@@ -84,7 +84,7 @@ test("a widget agenda title is only read: it opens no details and nothing in ODA
   const widget = await context.newPage();
   await widget.setViewportSize({ width: 380, height: 520 });
   await widget.goto("/#widget");
-  await widget.locator(".widget-view-toggle").click();
+  await widget.locator("#widget-tab-agenda").click();
   // The title is only read: no details open and nothing opens in ODAK.
   const title = widget.locator('[data-id="topic"] .widget-task-open');
   await expect(title).toHaveJSProperty("tagName", "SPAN");

@@ -2,7 +2,7 @@ import { localDate } from "./model.js";
 import { appendWorkLog } from "./work-journal.js";
 import { createWorkSessionStore } from "./work-session-store.js";
 import { createWorkspaceStore } from "./workspace-store.js";
-import { syncActionLinks } from "./action-links.js";
+import { resolveActionSource, syncActionLinks } from "./action-links.js";
 import { stampWaitingClosures } from "./waiting-age.js";
 import { cleanupMeetingContacts } from "./meeting-contact-cleanup.js";
 import {
@@ -18,6 +18,8 @@ import { normalizeNotes } from "./workspace-notes.js";
 import {
   addMeetingItem,
   decisionDone,
+  decisionProgress,
+  isLive,
   editMeetingItem,
   liveMeeting,
   meetingItemsOf,
@@ -155,6 +157,8 @@ export function createWidgetWork({
   const meetingCount = root.querySelector(".wb-meeting-count");
   const meetingImages = root.querySelector(".wb-meeting-images");
   const meetingItems = root.querySelector(".wb-meeting-items");
+  const meetingList = root.querySelector(".wb-meeting-list");
+  const meetingListItems = root.querySelector("#wb-meeting-list");
   const meetingForm = root.querySelector("#wb-meeting-form");
   const meetingInput = root.querySelector("#wb-meeting-input");
   const meetingKindButton = root.querySelector('[data-wb="meeting-kind"]');
@@ -640,13 +644,99 @@ export function createWidgetWork({
    * Meeting mode: while a meeting is going on (started in ODAK), its newest
    * items show here and new decisions and notes are written straight in.
    */
+  /** The open meetings, newest meeting date first, each ready to start. */
+  function renderMeetingList() {
+    if (!meetingListItems) return;
+    const open = records
+      .filter((record) => record.type === "meeting")
+      .map((record) => {
+        try {
+          return resolveActionSource(record, records);
+        } catch {
+          return record;
+        }
+      })
+      .filter((record) => !CLOSED.has(record.status))
+      .sort(
+        (a, b) =>
+          String(b.sourceDate || "").localeCompare(
+            String(a.sourceDate || ""),
+          ) ||
+          String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")),
+      );
+    const start =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>';
+    setList(
+      meetingListItems,
+      open.length
+        ? open
+            .map((record) => {
+              const { total, done } = decisionProgress(record, records);
+              const meta = [
+                record.sourceDate
+                  ? shortDate.format(new Date(`${record.sourceDate}T12:00:00`))
+                  : "",
+                total ? `${done}/${total} karar` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return `<li class="wb-meeting-row" data-id="${escapeHtml(record.id)}"><span class="wb-meeting-row-copy"><span class="wb-meeting-row-title" title="${escapeHtml(record.title)}">${escapeHtml(record.title)}</span>${meta ? `<span class="wb-meeting-row-meta">${escapeHtml(meta)}</span>` : ""}</span><button type="button" class="wb-row-start wb-meeting-start" data-wb="meeting-start" data-id="${escapeHtml(record.id)}" aria-label="${escapeHtml(record.title)}: toplantıyı başlat" title="Toplantıyı başlat"${unavailable || meetingSaving ? " disabled" : ""}>${start}</button></li>`;
+            })
+            .join("")
+        : '<li class="wb-meeting-empty">Açık toplantı yok.</li>',
+    );
+  }
+
+  /** Starts one meeting here; any other going on ends, as in ODAK. */
+  function startMeeting(id) {
+    if (!workspace || unavailable || meetingSaving) return;
+    synchronize();
+    const before = workspace.records;
+    if (!before.some((record) => record.id === id)) {
+      onMessage("Toplantı artık bulunamıyor.", "error");
+      render();
+      return;
+    }
+    const now = new Date().toISOString();
+    const next = before.map((record) => {
+      if (record.type !== "meeting") return record;
+      if (record.id === id)
+        return isLive(record)
+          ? record
+          : { ...record, liveSince: now, updatedAt: now };
+      if (typeof record.liveSince !== "string") return record;
+      const { liveSince: _, ...rest } = record;
+      return { ...rest, updatedAt: now };
+    });
+    try {
+      meetingSaving = true;
+      workspace.saveRecords(next, "Toplantıyı başlatma");
+      lastRaw = storage.getItem(storageKey);
+      records = workspace.records;
+    } catch (failure) {
+      synchronize();
+      onMessage(
+        failure?.name === "WorkspaceConflictError"
+          ? "Kayıtlar başka bir pencerede değişti; yeniden deneyebilirsin."
+          : failure?.message || "Toplantı başlatılamadı.",
+        "error",
+      );
+    } finally {
+      meetingSaving = false;
+      render();
+    }
+    meetingInput.focus({ preventScroll: true });
+  }
+
   function renderMeeting() {
     if (!meeting) return;
     const live = workspace && !unavailable ? liveMeeting(records) : null;
     meeting.hidden = !live;
+    if (meetingList) meetingList.hidden = Boolean(live);
     onMeeting(live ? live.id : null);
     if (!live) {
       setList(meetingItems, "");
+      renderMeetingList();
       return;
     }
     meeting.dataset.id = live.id;
@@ -1084,6 +1174,10 @@ export function createWidgetWork({
     const control = event.target.closest?.("[data-wb]");
     if (!control || !root.contains(control) || control.disabled) return;
     const action = control.dataset.wb;
+    if (action === "meeting-start") {
+      startMeeting(control.dataset.id);
+      return;
+    }
     if (action === "image-open") {
       // ODAK opens the picture large; the widget stays as it is.
       onOpenRecord(`image:${control.dataset.id}:${control.dataset.imageId}`);

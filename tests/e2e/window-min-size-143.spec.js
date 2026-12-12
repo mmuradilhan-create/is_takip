@@ -132,7 +132,9 @@ test("a small widget never scrolls sideways; below 320px tall it scrolls down", 
     sideways: false,
   });
   // The header drops its words instead of pushing the pin out of view.
-  await expect(page.locator(".widget-live")).toBeHidden();
+  await expect(
+    page.locator(".widget-tab.is-current .widget-tab-label"),
+  ).toBeHidden();
   await expect(page.locator("#widget-pin")).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 380, height: 420 });
   await expect.poll(size).toEqual({

@@ -204,22 +204,23 @@ test("meeting mode: one meeting is live, writes from the panel's bottom line and
   await widget.goto("/#widget");
   // A live meeting has its own view that fills the widget.
   const shell = widget.locator(".widget-shell");
-  const tab = widget.locator("#widget-meeting-tab");
+  const tab = widget.locator("#widget-tab-meeting");
+  const dot = tab.locator(".widget-tab-dot");
   const card = widget.locator(".wb-meeting");
   await expect(shell).toHaveAttribute("data-view", "meeting");
   await expect(card).toBeVisible();
   await expect(card.locator(".wb-meeting-title")).toHaveText("Haftalık");
   await expect(widget.locator(".wb-idle")).toBeHidden();
   await expect(widget.locator(".wb-upcoming")).toBeHidden();
-  await expect(tab).toBeHidden();
-  // Work and agenda are a click away; the meeting tab brings it back.
-  await widget.locator("#widget-view-toggle").click();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+  await expect(dot).toBeVisible();
+  // Work and agenda are a tab away; the meeting tab brings it back.
+  await widget.locator("#widget-tab-work").click();
   await expect(shell).toHaveAttribute("data-view", "work");
   await expect(card).toBeHidden();
-  await expect(tab).toBeVisible();
-  await widget.locator("#widget-view-toggle").click();
+  await expect(dot).toBeVisible();
+  await widget.locator("#widget-tab-agenda").click();
   await expect(shell).toHaveAttribute("data-view", "agenda");
-  await expect(tab).toBeVisible();
   await tab.click();
   await expect(shell).toHaveAttribute("data-view", "meeting");
   await expect(widget.locator("#wb-meeting-input")).toBeFocused();
@@ -264,11 +265,22 @@ test("meeting mode: one meeting is live, writes from the panel's bottom line and
   ]);
   await expect(undoBar).toBeHidden();
   await expect(panel.locator(".meeting-item")).toHaveCount(2);
-  // Ending it in the widget ends it everywhere and returns to work.
+  // Ending it in the widget ends it everywhere; the meetings part then
+  // lists the open meetings, each ready to start.
   await card.getByRole("button", { name: "Bitir" }).click();
   await expect(card).toBeHidden();
-  await expect(shell).toHaveAttribute("data-view", "work");
-  await expect(tab).toBeHidden();
+  await expect(shell).toHaveAttribute("data-view", "meeting");
+  await expect(dot).toBeHidden();
+  const list = widget.locator(".wb-meeting-list");
+  await expect(list).toBeVisible();
+  await expect(list.locator(".wb-meeting-row")).toHaveCount(2);
+  // A meeting starts from the widget's list too.
+  await list
+    .getByRole("button", { name: "Test planlaması: toplantıyı başlat" })
+    .click();
+  await expect(card.locator(".wb-meeting-title")).toHaveText("Test planlaması");
+  await expect(dot).toBeVisible();
+  await expect(row("m1").locator(".meeting-live-chip")).toBeVisible();
   await expect(panel).not.toHaveAttribute("data-live", "true");
   // Starting one in the main window moves the open widget to it.
   await panel.getByRole("button", { name: "Toplantıyı başlat" }).click();
@@ -317,9 +329,9 @@ test("a linked meeting's status is set by hand and kept until everything is done
     .locator("#status-menu")
     .getByRole("menuitem", { name: "Kendiliğinden hesaplansın" })
     .click();
-  await expect.poll(async () => (await stored(page)).status).toBe(
-    "in_progress",
-  );
+  await expect
+    .poll(async () => (await stored(page)).status)
+    .toBe("in_progress");
   expect(Object.hasOwn(await stored(page), "statusByHand")).toBe(false);
   await expect(status).not.toHaveAttribute("title", /Elle seçildi/);
   await status.click();
@@ -330,9 +342,9 @@ test("a linked meeting's status is set by hand and kept until everything is done
   await page.locator('[data-action="list-scope"][data-scope="all"]').click();
   await status.click();
   await page.locator('#status-menu [data-status="in_progress"]').click();
-  await expect.poll(async () => (await stored(page)).status).toBe(
-    "in_progress",
-  );
+  await expect
+    .poll(async () => (await stored(page)).status)
+    .toBe("in_progress");
   await row.locator(".meeting-title").click();
   await page
     .locator("#meeting-record-panel .meeting-item")
@@ -346,14 +358,21 @@ test("a meeting starts from its row's symbol, which then ends it", async ({
   page,
 }) => {
   await seed(page, [
-    make({ id: "m1", type: "meeting", title: "Haftalık", status: "in_progress" }),
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Haftalık",
+      status: "in_progress",
+    }),
     make({ id: "m2", type: "meeting", title: "Eski", status: "completed" }),
   ]);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.locator('#nav [data-view="meeting"]').click();
   const row = page.locator('.meeting-table tr[data-record-row][data-id="m1"]');
-  const start = row.getByRole("button", { name: "Haftalık: toplantıyı başlat" });
+  const start = row.getByRole("button", {
+    name: "Haftalık: toplantıyı başlat",
+  });
   await expect(start).toBeVisible();
   await start.click();
   const panel = page.locator("#meeting-record-panel");
@@ -369,7 +388,9 @@ test("a meeting starts from its row's symbol, which then ends it", async ({
   // A closed meeting has no start symbol.
   await page.locator('[data-action="list-scope"][data-scope="all"]').click();
   await expect(
-    page.locator('.meeting-table tr[data-record-row][data-id="m2"] .meeting-row-live'),
+    page.locator(
+      '.meeting-table tr[data-record-row][data-id="m2"] .meeting-row-live',
+    ),
   ).toHaveCount(0);
 });
 
@@ -472,9 +493,11 @@ test("a meeting left running from an earlier day counts as ended", async ({
     "data-view",
     "work",
   );
-  await expect(widget.locator("#widget-meeting-tab")).toBeHidden();
+  await expect(widget.locator(".widget-tab-dot")).toBeHidden();
   // Starting it again begins today.
-  await row.getByRole("button", { name: "Unutulan: toplantıyı başlat" }).click();
+  await row
+    .getByRole("button", { name: "Unutulan: toplantıyı başlat" })
+    .click();
   await expect(page.locator("#meeting-record-panel")).toHaveAttribute(
     "data-live",
     "true",
@@ -511,7 +534,10 @@ test("the decisions bubble does not stay open after the panel it opened closes",
   await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2 + 1);
   await page.waitForTimeout(300);
   await expect(bubble).toBeHidden();
-  await panel.getByRole("button", { name: "Kapat", exact: true }).first().click();
+  await panel
+    .getByRole("button", { name: "Kapat", exact: true })
+    .first()
+    .click();
   await expect(panel).toBeHidden();
   await page.mouse.move(900, 700);
   await page.waitForTimeout(400);

@@ -38,14 +38,15 @@ export const widgetDocumentHtml = `<!doctype html>
     /* A smaller window scrolls instead of squeezing the widget. */
     @media (max-height:319px) { html,body { overflow-y:auto; overflow-x:hidden; } }
     /* A narrow widget never scrolls sideways: the header drops its words. */
-    @media (max-width:339px) { .widget-live { display:none; } .widget-view-toggle > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } .widget-view-toggle { padding-inline:7px; } }
+    @media (max-width:339px) { .widget-tab.is-current .widget-tab-label { display:none; } .widget-tab { padding-inline:5px; } .widget-header-tools { gap:5px; } }
+    /* In a very narrow widget the name gives way to the controls. */
+    @media (max-width:279px) { .widget-header h1 { display:none; } .widget-header { justify-content:flex-end; } }
     button { font:inherit; cursor:pointer; }
     button:focus-visible { outline:3px solid #87b89d; outline-offset:2px; }
     .widget-shell { display:flex; flex-direction:column; gap:9px; width:100%; height:100%; height:100dvh; min-width:0; min-height:320px; padding:12px; }
     .widget-header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex:0 0 auto; }
     .widget-header-tools { display:flex; align-items:center; gap:8px; }
     h1 { margin:0; color:#174d43; font-size:20px; line-height:1.2; font-weight:850; letter-spacing:2px; }
-    .widget-live { color:#64775f; font-size:11px; }
     .widget-pin { display:inline-flex; align-items:center; justify-content:center; flex:0 0 26px; width:26px; height:26px; padding:4px; border:1px solid #dce5d7; border-radius:6px; color:#5d715a; background:#fff; }
     .widget-pin:disabled { opacity:.5; cursor:default; }
     .widget-strip-toggle { display:inline-flex; align-items:center; justify-content:center; flex:0 0 26px; width:26px; height:26px; padding:4px; border:1px solid #dce5d7; border-radius:6px; color:#5d715a; background:#fff; cursor:pointer; }
@@ -56,7 +57,7 @@ export const widgetDocumentHtml = `<!doctype html>
     .widget-strip-line { display:none; }
     html[data-widget-strip] .widget-shell { height:auto; min-height:0; padding:8px 10px; gap:0; }
     html[data-widget-strip] .widget-shell > :not(.widget-header) { display:none !important; }
-    html[data-widget-strip] .widget-header h1, html[data-widget-strip] .widget-live, html[data-widget-strip] .widget-view-toggle, html[data-widget-strip] .widget-reminder-trigger { display:none; }
+    html[data-widget-strip] .widget-header h1, html[data-widget-strip] .widget-tabs, html[data-widget-strip] .widget-reminder-trigger { display:none; }
     /* Folded: a due reminder still shows its bell; pressing it opens the widget. */
     html[data-widget-strip] .widget-reminder-trigger.is-due { display:inline-flex; }
     .widget-strip-meta { flex:0 0 auto; color:#64775f; font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -161,7 +162,7 @@ export const widgetDocumentHtml = `<!doctype html>
     #widget-status { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; max-height:44px; margin:7px 0 0; overflow:hidden; overflow-wrap:anywhere; color:#9c4a36; font-size:10px; line-height:1.35; }
     :root[data-theme="dark"] { color:#e9eaec; background:#0d0e10; color-scheme:dark; }
     [data-theme="dark"] h1 { color:#9dd8b7; }
-    [data-theme="dark"] :is(.widget-live,#widget-task-count,.widget-task-meta,.widget-empty) { color:#b7bbc2; }
+    [data-theme="dark"] :is(#widget-task-count,.widget-task-meta,.widget-empty) { color:#b7bbc2; }
     [data-theme="dark"] :is(.widget-day-tab,.widget-work,.widget-pin) { color:#d3d8d1; background:#18191b; border-color:#3d4249; }
     [data-theme="dark"] .widget-pin[aria-pressed="true"] { color:#c3e7ce; background:#263b2c; border-color:#719b74; }
     [data-theme="dark"] .widget-day-tab[aria-pressed="true"] { color:#c3e7ce; background:#263b2c; border-color:#719b74; }
@@ -179,25 +180,47 @@ export const widgetDocumentHtml = `<!doctype html>
     [data-theme="dark"] #widget-session-phase { color:#b7bbc2; }
     [data-theme="dark"] #widget-session-title { color:#e9eaec; }
     [data-theme="dark"] #widget-session-time { color:#9dd8b7; }
-    .widget-view-toggle { display:inline-flex; align-items:center; gap:5px; min-height:26px; padding:3px 8px; border:1px solid #dce5d7; border-radius:6px; color:#5d715a; background:#fff; font-size:11px; font-weight:600; }
-    .widget-view-toggle svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
-    .widget-view-toggle:hover { background:#f0f5ec; }
     .widget-shell[data-view="work"] :is(.widget-day-tabs,.widget-work,.widget-session) { display:none; }
     .widget-shell[data-view="agenda"] .widget-workbench { display:none; }
+    /* Three parts: work, agenda, meetings. The open part names itself; the
+       others are symbols, and a live meeting puts a red dot on its tab. */
+    .widget-tabs { display:inline-flex; align-items:center; gap:2px; padding:2px; border:1px solid #dce5d7; border-radius:8px; background:#f6f9f3; }
+    .widget-tab { position:relative; display:inline-flex; align-items:center; gap:5px; min-height:24px; margin:0; padding:3px 7px; border:0; border-radius:6px; background:transparent; color:#6c7f66; font-size:11px; font-weight:600; }
+    .widget-tab svg { flex:0 0 14px; width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+    .widget-tab:hover { color:#2f5f45; background:#eef4ea; }
+    .widget-tab.is-current { color:#1f4f3b; background:#fff; box-shadow:0 1px 2px rgb(40 60 40 / 14%); }
+    .widget-tab:not(.is-current) .widget-tab-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+    .widget-tab:focus-visible { outline:2px solid #87b89d; outline-offset:1px; }
+    .widget-tab-dot { position:absolute; top:3px; right:3px; width:6px; height:6px; border-radius:50%; background:#d0604c; box-shadow:0 0 0 2px #f6f9f3; }
+    .widget-tab.is-current .widget-tab-dot { position:static; flex:0 0 7px; width:7px; height:7px; box-shadow:0 0 0 2px #f8e1dc; }
+    .widget-tab-dot[hidden] { display:none; }
+    [data-theme="dark"] .widget-tabs { background:#1d2120; border-color:#3d4249; }
+    [data-theme="dark"] .widget-tab { color:#b7bbc2; background:transparent; }
+    [data-theme="dark"] .widget-tab.is-current { color:#e9eaec; background:#2a2f2c; }
+    /* With no meeting going on, the meetings part lists the open ones. */
+    .widget-shell[data-view="meeting"] .widget-workbench > .wb-meeting-list { flex:1 1 auto; min-height:0; }
+    .widget-shell:not([data-view="meeting"]) .widget-workbench > .wb-meeting-list { display:none !important; }
+    .wb-meeting-list { display:flex; flex-direction:column; min-height:0; overflow:hidden; border:1px solid #dfe7da; border-radius:10px; background:#fff; }
+    .wb-meeting-list h2 { flex:0 0 auto; margin:0; padding:7px 10px; border-bottom:1px solid #e8eee4; color:#64775f; font-size:10px; font-weight:650; line-height:1.3; }
+    .wb-meeting-list ul { flex:1 1 auto; list-style:none; min-height:0; margin:0; padding:0; overflow-y:auto; }
+    .wb-meeting-row { display:flex; align-items:center; gap:8px; min-width:0; padding:7px 8px 7px 10px; border-bottom:1px solid #edf0e9; }
+    .wb-meeting-row:last-child { border-bottom:0; }
+    .wb-meeting-row-copy { display:flex; flex-direction:column; flex:1 1 0; gap:2px; min-width:0; }
+    .wb-meeting-row-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; color:#304d37; font-size:12px; font-weight:600; line-height:1.35; overflow-wrap:anywhere; cursor:default; }
+    .wb-meeting-row-meta { color:#6c7b65; font-size:10px; font-variant-numeric:tabular-nums; }
+    .wb-meeting-empty { padding:14px 10px; color:#6c7b65; font-size:11px; text-align:center; }
+    .wb-meeting-start svg { fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }
+    [data-theme="dark"] .wb-meeting-list { color:#d3d8d1; background:#18191b; border-color:#3d4249; }
+    [data-theme="dark"] .wb-meeting-list h2, [data-theme="dark"] .wb-meeting-row { border-color:#353b40; }
+    [data-theme="dark"] .wb-meeting-row-title { color:#e9eaec; }
+    [data-theme="dark"] :is(.wb-meeting-row-meta,.wb-meeting-empty,.wb-meeting-list h2) { color:#b7bbc2; }
     /* A live meeting has its own view: the whole widget is its minutes. */
     .widget-shell[data-view="meeting"] :is(.widget-day-tabs,.widget-work,.widget-session) { display:none; }
-    .widget-shell[data-view="meeting"] .widget-workbench > :not(.wb-meeting) { display:none !important; }
+    .widget-shell[data-view="meeting"] .widget-workbench > :not(.wb-meeting, .wb-meeting-list) { display:none !important; }
     .widget-shell:not([data-view="meeting"]) .widget-workbench > .wb-meeting { display:none !important; }
     .widget-shell[data-view="meeting"] .widget-workbench { overflow:hidden; }
     .widget-shell[data-view="meeting"] .wb-meeting { flex:1 1 auto; min-height:0; }
     .widget-shell[data-view="meeting"] .wb-meeting-items { flex:1 1 auto; max-height:none; }
-    .widget-shell[data-meeting] .widget-live { display:none; }
-    .widget-meeting-tab { display:inline-flex; align-items:center; gap:6px; min-height:26px; padding:3px 8px; border:1px solid #efcfc6; border-radius:6px; color:#94473a; background:#fffaf8; font-size:11px; font-weight:600; }
-    .widget-meeting-tab[hidden] { display:none; }
-    .widget-meeting-tab:hover { background:#fbeee9; }
-    .widget-meeting-tab-dot { flex:0 0 7px; width:7px; height:7px; border-radius:50%; background:#d0604c; box-shadow:0 0 0 2px #f8e1dc; }
-    [data-theme="dark"] .widget-meeting-tab { color:#f0a395; background:#201a19; border-color:#5a3c36; }
-    html[data-widget-strip] .widget-meeting-tab { display:none; }
     .widget-reminders { flex:0 0 auto; min-width:0; border:1px solid #e5c082; border-radius:10px; background:#fff6e3; }
     .widget-reminders[hidden] { display:none; }
     .widget-reminders ul { list-style:none; margin:0; padding:0; }
@@ -314,10 +337,8 @@ export const widgetDocumentHtml = `<!doctype html>
     .wb-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; padding:6px 8px 6px 6px; border-bottom:1px solid #edf0e9; }
     .wb-row:last-child { border-bottom:0; }
     .wb-row-title { display:flex; align-items:center; gap:3px; flex:1 1 0; min-width:0; margin:0; padding:0; overflow:hidden; border:0; background:none; color:#304d37; font-size:12px; font-weight:600; line-height:1.35; text-align:left; }
-    .wb-row-title > span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .wb-row-chevron { flex:0 0 12px; width:12px; height:12px; fill:none; stroke:#8a9a84; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; transition:transform .12s; }
-    .wb-row.is-open .wb-row-chevron { transform:rotate(90deg); }
-    .wb-row.is-open .wb-row-chevron { margin-top:2px; }
+    /* A long title wraps like the agenda's, up to two lines. */
+    .wb-row-title > span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; min-width:0; overflow:hidden; overflow-wrap:anywhere; }
     .wb-row-due { flex:0 0 auto; color:#6c7b65; font-size:10px; white-space:nowrap; }
     .wb-row-due.is-today { color:#955400; font-weight:700; }
     .wb-row-due.is-soon { color:#955400; }
@@ -363,7 +384,7 @@ export const widgetDocumentHtml = `<!doctype html>
     .wb-row-start svg { width:13px; height:13px; fill:currentColor; stroke:none; }
     .wb-row-start.is-paused { border-color:#e2cf9e; background:#fbf6e8; color:#8a6a2a; }
     .wb-row-start.is-paused svg { fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; }
-    [data-theme="dark"] :is(.widget-view-toggle,.wb-active,.wb-paused,.wb-upcoming,.wb-row-start,.wb-controls button,.wb-finish-controls button) { color:#d3d8d1; background:#18191b; border-color:#3d4249; }
+    [data-theme="dark"] :is(.widget-tab,.wb-active,.wb-paused,.wb-upcoming,.wb-row-start,.wb-controls button,.wb-finish-controls button) { color:#d3d8d1; background:#18191b; border-color:#3d4249; }
     [data-theme="dark"] :is(.wb-title,.wb-row-title) { color:#e9eaec; }
     [data-theme="dark"] :is(.wb-note-label,.wb-row-due,.wb-idle,.wb-paused h2,.wb-upcoming h2) { color:#b7bbc2; }
     [data-theme="dark"] :is(.wb-paused h2,.wb-upcoming h2,.wb-row) { border-color:#353b40; }
@@ -379,10 +400,10 @@ export const widgetDocumentHtml = `<!doctype html>
 </head>
 <body>
   <main class="widget-shell" data-view="work">
-    <header class="widget-header"><h1>ODAK</h1><button type="button" class="widget-strip-line" id="widget-strip-line" data-phase="idle" title="Widget'ı büyüt"><span class="widget-strip-dot" aria-hidden="true"></span><span class="widget-strip-text">Çalışılan iş yok</span><span class="widget-strip-meta" id="widget-strip-meta"></span></button><button type="button" class="widget-strip-action" id="widget-strip-action" hidden></button><div class="widget-header-tools"><span class="widget-live">Çalışma</span><button type="button" class="widget-view-toggle" id="widget-view-toggle" aria-controls="widget-agenda-views" title="Ajandayı göster"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></svg><span>Ajanda</span></button><button type="button" class="widget-meeting-tab" id="widget-meeting-tab" title="Toplantıya geç" hidden><span class="widget-meeting-tab-dot" aria-hidden="true"></span><span>Toplantı</span></button><button type="button" id="widget-reminder-button" class="widget-reminder-trigger" aria-haspopup="dialog" aria-controls="reminder-panel" aria-expanded="false" aria-label="Hatırlatmalar" title="Hatırlatmalar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Zm4 11a2 2 0 0 0 4 0"/></svg><span class="reminder-count" hidden></span></button><button type="button" class="widget-strip-toggle" id="widget-strip" aria-label="Şeride küçült" aria-pressed="false" title="Şeride küçült"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><button type="button" class="widget-pin" id="widget-pin" aria-label="Üstte tut" aria-pressed="false" title="Üstte tut Windows paketiyle kullanılabilir." disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 1-3 4v4l-2 2-3-6-6-3 2-2h4l4-3zM9 15l-6 6"/></svg></button></div></header>
+    <header class="widget-header"><h1>ODAK</h1><button type="button" class="widget-strip-line" id="widget-strip-line" data-phase="idle" title="Widget'ı büyüt"><span class="widget-strip-dot" aria-hidden="true"></span><span class="widget-strip-text">Çalışılan iş yok</span><span class="widget-strip-meta" id="widget-strip-meta"></span></button><button type="button" class="widget-strip-action" id="widget-strip-action" hidden></button><div class="widget-header-tools"><div class="widget-tabs" role="tablist" aria-label="Widget bölümü"><button type="button" class="widget-tab is-current" id="widget-tab-work" data-pane="work" role="tab" aria-selected="true" title="Çalışma"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v4l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg><span class="widget-tab-label">Çalışma</span></button><button type="button" class="widget-tab" id="widget-tab-agenda" data-pane="agenda" role="tab" aria-selected="false" title="Ajanda"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16"/></svg><span class="widget-tab-label">Ajanda</span></button><button type="button" class="widget-tab" id="widget-tab-meeting" data-pane="meeting" role="tab" aria-selected="false" title="Toplantı"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0"/></svg><span class="widget-tab-dot" aria-hidden="true" hidden></span><span class="widget-tab-label">Toplantı</span></button></div><button type="button" id="widget-reminder-button" class="widget-reminder-trigger" aria-haspopup="dialog" aria-controls="reminder-panel" aria-expanded="false" aria-label="Hatırlatmalar" title="Hatırlatmalar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Zm4 11a2 2 0 0 0 4 0"/></svg><span class="reminder-count" hidden></span></button><button type="button" class="widget-strip-toggle" id="widget-strip" aria-label="Şeride küçült" aria-pressed="false" title="Şeride küçült"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><button type="button" class="widget-pin" id="widget-pin" aria-label="Üstte tut" aria-pressed="false" title="Üstte tut Windows paketiyle kullanılabilir." disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-4 1-3 4v4l-2 2-3-6-6-3 2-2h4l4-3zM9 15l-6 6"/></svg></button></div></header>
     <section class="widget-reminders" id="widget-reminders" aria-label="Zamanı gelen hatırlatmalar" hidden><ul id="widget-reminder-list"></ul></section>
     <section class="widget-workbench" id="widget-workbench" aria-label="Çalışma" data-mode="idle">
-      <section class="wb-meeting" aria-label="Süren toplantı" hidden><header class="wb-meeting-head"><span class="wb-meeting-dot" aria-hidden="true"></span><span class="wb-meeting-copy"><span class="wb-meeting-label">Toplantıda · <time class="wb-meeting-time"></time></span><strong class="wb-meeting-title"></strong></span><span class="wb-meeting-images"></span><span class="wb-meeting-count"></span><button type="button" class="wb-meeting-end" data-wb="meeting-end">Bitir</button></header><div class="wb-meeting-items"></div><p class="wb-meeting-undo" role="status" hidden><span>Madde silindi.</span><button type="button" data-wb="meeting-undo">Geri al</button></p><form class="wb-meeting-form" id="wb-meeting-form"><button type="button" class="wb-meeting-kind" data-wb="meeting-kind" title="Karar ya da not (↑ ↓)">Karar</button><input id="wb-meeting-input" type="text" maxlength="2000" autocomplete="off" placeholder="Karar yaz, Enter ile ekle" aria-label="Yeni karar"></form></section>
+      <section class="wb-meeting" aria-label="Süren toplantı" hidden><header class="wb-meeting-head"><span class="wb-meeting-dot" aria-hidden="true"></span><span class="wb-meeting-copy"><span class="wb-meeting-label">Toplantıda · <time class="wb-meeting-time"></time></span><strong class="wb-meeting-title"></strong></span><span class="wb-meeting-images"></span><span class="wb-meeting-count"></span><button type="button" class="wb-meeting-end" data-wb="meeting-end">Bitir</button></header><div class="wb-meeting-items"></div><p class="wb-meeting-undo" role="status" hidden><span>Madde silindi.</span><button type="button" data-wb="meeting-undo">Geri al</button></p><form class="wb-meeting-form" id="wb-meeting-form"><button type="button" class="wb-meeting-kind" data-wb="meeting-kind" title="Karar ya da not (↑ ↓)">Karar</button><input id="wb-meeting-input" type="text" maxlength="2000" autocomplete="off" placeholder="Karar yaz, Enter ile ekle" aria-label="Yeni karar"></form></section><section class="wb-meeting-list" aria-label="Açık toplantılar" hidden><h2>Açık toplantılar</h2><ul id="wb-meeting-list"></ul></section>
       <div class="wb-active" hidden><div class="wb-heading"><span class="wb-phase"></span><div class="wb-title-line"><span class="wb-title"><span class="wb-title-text"></span></span><span class="wb-heading-journal"></span></div></div><label class="wb-note-field"><span class="wb-note-label">Çalışma notu</span><textarea id="widget-work-note" maxlength="10000" placeholder="Çalışırken notlarını buraya yaz…"></textarea></label><p class="wb-error" role="alert" hidden></p><div class="wb-conflict" hidden><button type="button" data-wb="use-current">Güncel notu yükle</button><button type="button" data-wb="save-local">Bu notu kaydet</button></div><div class="wb-controls"><button type="button" class="wb-toggle" data-wb="toggle"></button><button type="button" class="wb-finish" data-wb="finish"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg><span>Bitir</span></button></div><div class="wb-finish-controls" hidden><button type="button" data-wb="finish-cancel">Vazgeç</button><button type="button" class="wb-save" data-wb="finish-save">Kaydet ve bitir</button></div></div>
       <p class="wb-idle" hidden><span class="wb-idle-text"></span></p>
       <section class="wb-paused" aria-label="Duraklatılan işler" hidden><h2>Duraklatılanlar</h2><ul id="wb-paused-list"></ul></section>

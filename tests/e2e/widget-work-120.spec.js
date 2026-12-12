@@ -307,18 +307,19 @@ test("paused work resumes from the widget, the agenda stays one click away, and 
     Object.fromEntries(entries.map((entry) => [entry.recordId, entry.status])),
   ).toEqual({ later: "running", today: "paused" });
 
-  const toggle = widget.locator("#widget-view-toggle");
-  await toggle.click();
+  await widget.locator("#widget-tab-agenda").click();
   await expect(widget.locator(".widget-shell")).toHaveAttribute(
     "data-view",
     "agenda",
   );
-  // The label names the destination; there is no green pressed state.
-  await expect(toggle).toHaveText("Çalışma");
-  await expect(toggle).not.toHaveAttribute("aria-pressed");
+  // The open tab names itself; there is no green pressed state.
+  await expect(widget.locator(".widget-tab.is-current")).toHaveText("Ajanda");
+  await expect(widget.locator("#widget-tab-agenda")).not.toHaveAttribute(
+    "aria-pressed",
+  );
   await expect(widget.locator(".widget-day-tabs")).toBeVisible();
   await expect(widget.locator("#widget-workbench")).toBeHidden();
-  await toggle.click();
+  await widget.locator("#widget-tab-work").click();
   await expect(widget.locator("#widget-workbench")).toBeVisible();
   await expect(widget.locator(".wb-title")).toHaveText("Sonraki hafta teslimi");
 });

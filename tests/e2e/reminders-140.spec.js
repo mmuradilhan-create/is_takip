@@ -151,7 +151,7 @@ test("the widget shows due reminders above both views and answers them", async (
   await expect(strip.locator(".widget-reminder-when")).toHaveText(
     "Bugün 14:00",
   );
-  await widget.locator("#widget-view-toggle").click();
+  await widget.locator("#widget-tab-agenda").click();
   await expect(strip).toBeVisible();
   await strip.locator('[data-wb="reminder-hour"]').click();
   await expect(strip).toBeHidden();
@@ -547,15 +547,14 @@ test("the widget bell opens every reminder note: due ones are answered there, la
   await widget.goto("/#widget");
   const bell = widget.locator("#widget-reminder-button");
   await expect(bell).toBeVisible();
-  // It sits between the Ajanda button (or a live meeting's tab) and the
-  // strip button.
+  // It sits between the part tabs and the strip button.
   const order = await widget.evaluate(() =>
     [...document.querySelector(".widget-header-tools").children]
       .filter((item) => !item.hidden)
       .map((item) => item.id || item.className),
   );
   expect(order.indexOf("widget-reminder-button")).toBe(
-    order.indexOf("widget-view-toggle") + 1,
+    order.indexOf("widget-tabs") + 1,
   );
   expect(order.indexOf("widget-strip")).toBe(
     order.indexOf("widget-reminder-button") + 1,

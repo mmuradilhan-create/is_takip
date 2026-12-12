@@ -814,6 +814,11 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+RESIM GORUNTULEYICI (1.17.2)
+
+Birden cok resimde buyuk gorunumde kenarlarda buyuk oklar, altta butun
+resimlerin seridi ve "2 / 4" sayaci vardir; seritteki resme tiklamak onu acar.
+
 WIDGET'TA RESIM SIMGESI (1.17.1)
 
 Widget resimleri buyuk acmaz; calisilan isin yaninda resim simgesi ve sayisi

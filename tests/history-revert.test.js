@@ -108,3 +108,17 @@ test("note changes are undone per note and settings only when unchanged since", 
     HistoryConflictError,
   );
 });
+
+test("undoing a new record alone is blocked once another record points to it", () => {
+  const start = workspace([record("d")]);
+  const goal = record("w", { type: "weekly", title: "Hafta hedefi" });
+  const created = workspace([record("d"), goal]);
+  const entry = makeHistoryEntry(start, created, "Yeni kayıt");
+  const linked = workspace([record("d", { parentId: "w" }), goal]);
+  assert.throws(
+    () => revertHistoryEntry(linked, entry),
+    (error) =>
+      error instanceof HistoryConflictError &&
+      /“İş d”.*“Hafta hedefi” kaydına bağlandı/.test(error.message),
+  );
+});

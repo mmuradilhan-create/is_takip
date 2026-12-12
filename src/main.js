@@ -584,6 +584,9 @@ export async function startMainApp() {
     ))
       input.checked = input.value === (preferences.theme || "light");
   }
+  /** Which action a history row is, wherever it has moved in the list. */
+  const historyKey = (entry) =>
+    `${entry.beforeSignature}:${entry.afterSignature}`;
   /** The kept undo history, newest first; any action can be undone alone. */
   function settingsHistoryMarkup(open = false) {
     const entries = workspaceStore?.history || [];
@@ -592,7 +595,7 @@ export async function startMainApp() {
       .reverse()
       .map(({ entry, index }, order) => {
         const detail = describeHistoryEntry(entry);
-        return `<li data-history-index="${index}"><span class="settings-hidden-copy"><span class="settings-hidden-title">${order + 1}. ${esc(entry.label)}</span>${detail ? `<small>${esc(detail)}</small>` : ""}</span><button type="button" class="btn small" data-action="history-revert" data-history-index="${index}" aria-label="${esc(`${order + 1}. işlemi geri al: ${entry.label}${detail ? `, ${detail}` : ""}`)}"${workspaceStore?.readOnly ? " disabled" : ""}>Geri al</button></li>`;
+        return `<li data-history-index="${index}"><span class="settings-hidden-copy"><span class="settings-hidden-title">${order + 1}. ${esc(entry.label)}</span>${detail ? `<small>${esc(detail)}</small>` : ""}</span><button type="button" class="btn small" data-action="history-revert" data-history-index="${index}" data-history-key="${esc(historyKey(entry))}" aria-label="${esc(`${order + 1}. işlemi geri al: ${entry.label}${detail ? `, ${detail}` : ""}`)}"${workspaceStore?.readOnly ? " disabled" : ""}>Geri al</button></li>`;
       })
       .join("");
     const body = entries.length
@@ -600,10 +603,11 @@ export async function startMainApp() {
       : '<p class="settings-hidden-empty">Henüz geri alınabilecek işlem yok.</p>';
     return `<details class="settings-history"${open ? " open" : ""}><summary><span class="settings-summary-icon">${icon("undo")}</span><span>İşlem geçmişi</span><span class="settings-hidden-count" aria-label="${entries.length} işlem">${entries.length}</span><span class="settings-chevron">${icon("chevron")}</span></summary><div class="settings-hidden-body">${body}</div></details>`;
   }
-  function refreshSettingsHistory(focusIndex = 0) {
+  function refreshSettingsHistory(focusIndex = 0, { focus = true } = {}) {
     const current = document.querySelector("#settings-dialog .settings-history");
     if (!current) return;
-    current.outerHTML = settingsHistoryMarkup(true);
+    current.outerHTML = settingsHistoryMarkup(current.open);
+    if (!focus) return;
     const section = document.querySelector("#settings-dialog .settings-history");
     const buttons = section.querySelectorAll('[data-action="history-revert"]');
     (
@@ -626,10 +630,21 @@ export async function startMainApp() {
     }
     syncWorkspaceView();
   }
-  async function revertHistoryAt(index, button) {
+  async function revertHistoryAt(shownIndex, button) {
     const entries = workspaceStore?.history || [];
+    // The list may be older than the history (another window added an
+    // action, pushing the oldest out): the row's own action is found again.
+    const key = button?.dataset.historyKey;
+    const index = key
+      ? entries.findIndex((item) => historyKey(item) === key)
+      : shownIndex;
     const entry = entries[index];
-    if (!entry || workspaceStore.readOnly) return;
+    if (!entry) {
+      refreshSettingsHistory(0);
+      toast("İşlem geçmişi değişmiş; liste yenilendi.", true);
+      return;
+    }
+    if (workspaceStore.readOnly) return;
     const order = entries.length - index;
     if (index === entries.length - 1) {
       undoLastAction();
@@ -1089,7 +1104,7 @@ export async function startMainApp() {
     } catch (error) {
       syncWorkspaceView();
       toast(
-        `Kaydedilemedi: ${error.message || "Tarayıcı depolama alanını kontrol et."}`,
+        `Kaydedilemedi: ${error.name === "QuotaExceededError" ? "Tarayıcı depolaması dolu. Resimleri ya da eski kayıtları azaltıp yeniden dene." : error.message || "Tarayıcı depolama alanını kontrol et."}`,
         true,
       );
       return false;
@@ -5562,6 +5577,8 @@ export async function startMainApp() {
         workSessions?.refresh();
         updateUndoButton();
       }
+      // An open history list follows the other window's actions.
+      refreshSettingsHistory(0, { focus: false });
       if (event.key === STORAGE_KEY && changed)
         toast("Çalışma alanı diğer penceredeki değişikliklerle güncellendi.");
     } catch (error) {

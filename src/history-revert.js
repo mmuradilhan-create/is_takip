@@ -113,6 +113,23 @@ export function revertHistoryEntry(current, entry) {
         "note",
       )
     : current.notes;
+  // A record this action made may since have others pointing to it (a work
+  // linked to a new goal, a follow-up made from a new meeting): taking it
+  // away alone would leave them pointing nowhere.
+  const kept = new Set(records.map((record) => record.id));
+  for (const change of entry.changes) {
+    if (change.before !== null || kept.has(change.id)) continue;
+    const pointing = records.find(
+      (record) =>
+        record.parentId === change.id ||
+        record.goalParentId === change.id ||
+        record.sourceFields?.__followupSource?.recordId === change.id,
+    );
+    if (pointing)
+      throw new HistoryConflictError(
+        `“${named(pointing)}” bu işlemden sonra “${named(change.after)}” kaydına bağlandı.`,
+      );
+  }
   return {
     records,
     preferences,

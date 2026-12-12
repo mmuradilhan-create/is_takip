@@ -277,7 +277,7 @@ function parseDate(value, date1904 = false) {
     date.getUTCDate() !== Number(day)
   )
     return null;
-  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return `${String(Number(year)).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function cellValue(value) {

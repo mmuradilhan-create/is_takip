@@ -433,7 +433,9 @@ test("meeting tables show derived source summaries beside independent route cont
     row(page, "none").locator(".status-col > .status-trigger"),
   ).toHaveText("Açık");
   await expect(
-    row(page, "both").locator(".status-col > :is(.status-summary, .status-trigger)"),
+    row(page, "both").locator(
+      ".status-col > :is(.status-summary, .status-trigger)",
+    ),
   ).toHaveText("Açık");
   // A linked meeting's worked-out status can still be set by hand.
   await expect(
@@ -537,7 +539,9 @@ test("meeting tables show derived source summaries beside independent route cont
   // The work's status changes in the meeting's panel.
   await row(page, "both").locator(".meeting-title").click();
   await page
-    .locator('#meeting-record-panel .status-trigger[data-target-id="both-work"]')
+    .locator(
+      '#meeting-record-panel .status-trigger[data-target-id="both-work"]',
+    )
     .click();
   await expect(page.locator("#editor")).not.toBeVisible();
   await page
@@ -559,7 +563,7 @@ test("meeting tables show derived source summaries beside independent route cont
   expect(await saved(page)).toBe(before);
 });
 
-test("calendar dates belong only to real daily deliveries or waiting follow-ups, never a meeting or a waiting legacy deadline", async ({
+test("calendar dates belong only to real daily deliveries, waiting follow-ups and meeting days, never a meeting's or a waiting topic's legacy deadline", async ({
   page,
 }) => {
   const items = [
@@ -584,18 +588,37 @@ test("calendar dates belong only to real daily deliveries or waiting follow-ups,
   await page.locator('[data-action="open-calendar"]').click();
   const calendar = page.locator("#dashboard-calendar-dialog");
   await expect(calendar).toBeVisible();
-  for (const id of [
-    "calendar-unrouted",
-    "calendar-both",
-    "waiting-no-reminder",
-  ])
-    await expect(
-      calendar.locator(`[data-calendar-record-id="${id}"]`),
-    ).toHaveCount(0);
+  await expect(
+    calendar.locator('[data-calendar-record-id="waiting-no-reminder"]'),
+  ).toHaveCount(0);
   const dateCell = (date) =>
     calendar.locator(
       `.calendar-expanded-grid > .calendar-expanded-cell:has(> [data-calendar-date="${date}"])`,
     );
+  // A meeting shows only as a meeting on the day it is held, never as a
+  // delivery on its old deadline.
+  for (const id of ["calendar-unrouted", "calendar-both"]) {
+    await expect(
+      calendar.locator(
+        `.calendar-due[data-calendar-record-id="${id}"], .calendar-followup[data-calendar-record-id="${id}"]`,
+      ),
+    ).toHaveCount(0);
+    await expect(
+      calendar.locator(`[data-calendar-record-id="${id}"]`),
+    ).toHaveCount(
+      await calendar
+        .locator(`.calendar-meeting[data-calendar-record-id="${id}"]`)
+        .count(),
+    );
+  }
+  for (const date of ["2026-11-08", "2026-11-09", "2026-11-06"])
+    await expect(dateCell(date).locator(".calendar-meeting")).toHaveCount(0);
+  for (const id of ["calendar-unrouted", "calendar-both"])
+    await expect(
+      dateCell("2026-10-28").locator(
+        `.calendar-meeting[data-calendar-record-id="${id}"]`,
+      ),
+    ).toHaveCount(1);
   await expect(
     dateCell("2026-11-12").locator('[data-calendar-record-id="calendar-work"]'),
   ).toHaveCount(1);

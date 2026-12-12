@@ -248,8 +248,8 @@ test("the calendar lists meetings only when asked, Outlook ones with their times
   );
 });
 
-test("the meetings page groups the next seven days' Outlook meetings by day", async () => {
-  const { outlookPanelDays, outlookDayLabel } =
+test("the meetings page strip lists today's Outlook meetings in time order", async () => {
+  const { outlookStripMeetings } =
     await import("../src/outlook-meetings-panel.js");
   const feed = normalizeOutlookFeed(
     {
@@ -257,11 +257,10 @@ test("the meetings page groups the next seven days' Outlook meetings by day", as
       state: "ok",
       items: [
         meeting("dün", "2026-12-06T10:00", "2026-12-06T11:00"),
-        meeting("sabah", "2026-12-07T09:00", "2026-12-07T10:00"),
         meeting("şimdi", "2026-12-07T10:00", "2026-12-07T11:00"),
+        meeting("sabah", "2026-12-07T09:00", "2026-12-07T10:00"),
+        meeting("öğle", "2026-12-07T13:00", "2026-12-07T14:00"),
         meeting("yarın", "2026-12-08T10:00", "2026-12-08T11:00"),
-        meeting("son", "2026-12-13T10:00", "2026-12-13T11:00"),
-        meeting("sonra", "2026-12-14T10:00", "2026-12-14T11:00"),
       ],
     },
     now,
@@ -271,31 +270,17 @@ test("the meetings page groups the next seven days' Outlook meetings by day", as
     title: "Sabah",
     outlookId: "sabah",
   });
-  const days = outlookPanelDays(feed, [linked], now);
   assert.deepEqual(
-    days.map((day) => [
-      day.label,
-      day.meetings.map((entry) => [
-        entry.item.id,
-        entry.phase,
-        Boolean(entry.record),
-      ]),
+    outlookStripMeetings(feed, [linked], now).map((entry) => [
+      entry.item.id,
+      entry.phase,
+      Boolean(entry.record),
     ]),
     [
-      [
-        "Bugün",
-        [
-          ["sabah", "over", true],
-          ["şimdi", "now", false],
-        ],
-      ],
-      ["Yarın", [["yarın", "later", false]]],
-      ["13 Aralık Pazar", [["son", "later", false]]],
+      ["sabah", "over", true],
+      ["şimdi", "now", false],
+      ["öğle", "later", false],
     ],
-  );
-  assert.equal(
-    outlookDayLabel("2026-12-09", "2026-12-07"),
-    "9 Aralık Çarşamba",
   );
 });
 

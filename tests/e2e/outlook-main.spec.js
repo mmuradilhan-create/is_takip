@@ -79,68 +79,64 @@ async function open(page, { outlook = true, records = [] } = {}) {
 const stored = (page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem("is-takip-v1")).records);
 
-test("the meetings page lists the coming Outlook meetings and opens or starts them in ODAK", async ({
+test("the meetings page strip lists today's Outlook meetings and opens or starts them in ODAK", async ({
   page,
 }) => {
   await open(page);
   await page.locator('#nav [data-view="meeting"]').click();
-  const panel = page.locator(".outlook-panel");
-  await expect(panel.locator("h2")).toHaveText("Outlook toplantıları");
-  await expect(panel.locator(".outlook-panel-day h3")).toHaveText([
-    "Bugün",
-    "Yarın",
-    "10 Aralık Perşembe",
-  ]);
-  const rows = panel.locator(".outlook-panel-row");
-  await expect(rows.locator(".outlook-panel-time")).toHaveText([
-    "09:00–09:45",
-    "10:30–11:30",
-    "14:00–15:00",
-    "11:00–11:30",
-    "15:00–16:30",
-  ]);
-  await expect(rows.nth(0)).toHaveClass(/is-over/);
-  await expect(rows.nth(0).locator(".outlook-panel-linked")).toHaveText(
+  const strip = page.locator(".outlook-strip");
+  await expect(strip.locator("h2")).toHaveText("Bugün Outlook’ta");
+  const chips = strip.locator(".outlook-chip");
+  // Today only, in time order; the coming days are on the calendar.
+  await expect(chips.locator("time")).toHaveText(["09:00", "10:30", "14:00"]);
+  await expect(chips.nth(0)).toHaveClass(/is-over/);
+  await expect(chips.nth(0).locator(".planning-prompt-count")).toHaveText(
     "ODAK’ta",
   );
-  await expect(rows.nth(1).locator(".outlook-panel-meta")).toHaveText(
-    "ŞimdiOda 3",
-  );
-  // Only today's meetings still to come can start.
-  await expect(rows.locator(".outlook-panel-start")).toHaveCount(2);
+  await expect(chips.nth(1)).toHaveClass(/is-now/);
+  await expect(chips.nth(1).locator(".outlook-chip-now")).toHaveText("Şimdi");
+  // Only meetings not over yet can start.
+  await expect(strip.locator(".outlook-chip-start")).toHaveCount(2);
+  await expect(strip.getByRole("button", { name: "Takvimi aç" })).toBeVisible();
   // The Outlook time shows under an ODAK meeting started from it.
   const ownRow = page.locator('.meeting-table tr[data-id="m0"]');
   await expect(ownRow.locator(".meeting-date")).toHaveText(
     "Toplantı: 7 Ara · 09:00–09:45",
   );
-  // A title opens the meeting as a new ODAK meeting on its date.
-  await rows
-    .getByRole("button", { name: "Satın alma: ODAK’ta toplantı kaydı aç" })
+  // A chip opens the meeting as a new ODAK meeting on its date.
+  await strip
+    .getByRole("button", {
+      name: "Proje durum (10:30–11:30 · Oda 3): ODAK’ta toplantı kaydı aç",
+    })
     .click();
   const details = page.locator("#meeting-record-panel");
   await expect(details.locator(".meeting-record-title")).toHaveText(
-    "Satın alma",
+    "Proje durum",
   );
   const added = (await stored(page)).find(
-    (record) => record.outlookId === "G-3",
+    (record) => record.outlookId === "G-1",
   );
-  expect(added).toMatchObject({ type: "meeting", sourceDate: "2026-12-08" });
+  expect(added).toMatchObject({ type: "meeting", sourceDate: "2026-12-07" });
   expect(added.liveSince).toBeUndefined();
   await details.getByRole("button", { name: "Kapat", exact: true }).click();
-  await expect(rows.nth(3).locator(".outlook-panel-linked")).toHaveText(
+  await expect(chips.nth(1).locator(".planning-prompt-count")).toHaveText(
     "ODAK’ta",
   );
   // Opening it again opens the same meeting.
-  await rows.getByRole("button", { name: "Satın alma: toplantıyı aç" }).click();
+  await strip
+    .getByRole("button", {
+      name: "Proje durum (10:30–11:30 · Oda 3): toplantıyı aç",
+    })
+    .click();
   await expect(details.locator(".meeting-record-title")).toHaveText(
-    "Satın alma",
+    "Proje durum",
   );
   expect(
-    (await stored(page)).filter((record) => record.outlookId === "G-3"),
+    (await stored(page)).filter((record) => record.outlookId === "G-1"),
   ).toHaveLength(1);
   await details.getByRole("button", { name: "Kapat", exact: true }).click();
   // The symbol starts one right away.
-  await rows
+  await strip
     .getByRole("button", { name: "Müşteri görüşmesi: toplantıyı başlat" })
     .click();
   await expect(details).toHaveAttribute("data-live", "true");
@@ -286,5 +282,5 @@ test("without the Windows package the meetings page has no Outlook part", async 
   );
   await page.locator('#nav [data-view="meeting"]').click();
   await expect(page.locator(".meeting-table")).toBeVisible();
-  await expect(page.locator(".outlook-panel")).toHaveCount(0);
+  await expect(page.locator(".outlook-strip")).toHaveCount(0);
 });

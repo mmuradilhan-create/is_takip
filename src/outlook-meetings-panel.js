@@ -1,13 +1,12 @@
 /**
- * The meetings page's Outlook part: today's and the next days' Outlook
- * meetings, read by the Windows package (see outlook-meetings.js). A meeting
- * not yet in ODAK opens as a new ODAK meeting from its title, or starts right
- * away from its symbol; one already in ODAK opens that meeting.
+ * The meetings page's Outlook strip: today's Outlook meetings, read by the
+ * Windows package (see outlook-meetings.js), in the quiet bar the overview
+ * uses for "Planını netleştir". A meeting opens in ODAK from its chip (a new
+ * ODAK meeting the first time); one not over yet also starts from its symbol.
+ * The coming days are on the calendar.
  */
 import { localDate } from "./model.js";
-import { outlookTimeRange } from "./outlook-meetings.js";
-
-export const OUTLOOK_PANEL_DAYS = 7;
+import { outlookStatusText, outlookTimeRange } from "./outlook-meetings.js";
 
 const esc = (value) =>
   String(value ?? "").replace(
@@ -17,66 +16,31 @@ const esc = (value) =>
         character
       ],
   );
-const dayName = new Intl.DateTimeFormat("tr-TR", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-  timeZone: "UTC",
-});
 const START_ICON =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>';
-
-function addDays(date, amount) {
-  const value = new Date(`${date}T12:00:00Z`);
-  value.setUTCDate(value.getUTCDate() + amount);
-  return value.toISOString().slice(0, 10);
-}
-
-/** "Bugün", "Yarın" or the weekday and date. */
-export function outlookDayLabel(date, today) {
-  if (date === today) return "Bugün";
-  if (date === addDays(today, 1)) return "Yarın";
-  return dayName.format(new Date(`${date}T12:00:00Z`));
-}
+const ARROW_ICON =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
 
 /**
- * The days the panel lists, from today on, each with its meetings and the
- * ODAK meeting each one already is, if any.
+ * Today's Outlook meetings in time order, each with where it stands now and
+ * the ODAK meeting it already is, if any.
  */
-export function outlookPanelDays(feed, records, now = new Date()) {
+export function outlookStripMeetings(feed, records, now = new Date()) {
   const today = localDate(now);
-  const last = addDays(today, OUTLOOK_PANEL_DAYS - 1);
   const clock = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   const byOutlook = new Map(
     (records || [])
       .filter((record) => record?.type === "meeting" && record.outlookId)
       .map((record) => [record.outlookId, record]),
   );
-  const days = new Map();
-  for (const item of feed?.items || []) {
-    if (item.date < today || item.date > last) continue;
-    if (!days.has(item.date)) days.set(item.date, []);
-    days.get(item.date).push({
+  return (feed?.items || [])
+    .filter((item) => item.date === today)
+    .map((item) => ({
       item,
       record: byOutlook.get(item.id) || null,
       phase: item.end <= clock ? "over" : item.start <= clock ? "now" : "later",
-    });
-  }
-  return [...days.entries()]
-    .sort(([first], [second]) => first.localeCompare(second))
-    .map(([date, meetings]) => ({
-      date,
-      label: outlookDayLabel(date, today),
-      meetings,
     }));
 }
-
-const STATUS = {
-  none: "Outlook okunmuyor.",
-  closed: "Outlook açık değil.",
-  new: "Yeni Outlook okunamıyor; klasik Outlook gerekir.",
-  error: "Outlook okunamadı.",
-};
 
 export function createOutlookMeetingsPanel({
   root,
@@ -86,45 +50,27 @@ export function createOutlookMeetingsPanel({
   onOpen = () => {},
   onStart = () => {},
 }) {
-  function row({ item, record, phase }, today) {
+  function chip({ item, record, phase }) {
     const title = record?.title || item.title;
-    const meta = [
-      phase === "now" && item.date === today
-        ? '<b class="outlook-panel-now">Şimdi</b>'
-        : "",
-      item.location ? `<span>${esc(item.location)}</span>` : "",
-      record ? '<span class="outlook-panel-linked">ODAK’ta</span>' : "",
-    ]
-      .filter(Boolean)
-      .join("");
+    const detail = `${outlookTimeRange(item)}${item.location ? ` · ${item.location}` : ""}`;
     const open = record
-      ? `${title}: toplantıyı aç`
-      : `${title}: ODAK’ta toplantı kaydı aç`;
-    const canStart = item.date === today && phase !== "over";
-    return `<li class="outlook-panel-row${phase === "over" && item.date === today ? " is-over" : ""}" data-outlook-id="${esc(item.id)}"><time class="outlook-panel-time" datetime="${esc(item.start)}">${esc(outlookTimeRange(item))}</time><button type="button" class="outlook-panel-title" data-outlook-action="open" data-outlook-id="${esc(item.id)}" aria-label="${esc(open)}" title="${esc(open)}">${esc(title)}</button><span class="outlook-panel-meta">${meta}</span>${canStart ? `<button type="button" class="row-icon-action outlook-panel-start" data-outlook-action="start" data-outlook-id="${esc(item.id)}" aria-label="${esc(title)}: toplantıyı başlat" title="Toplantıyı başlat">${START_ICON}</button>` : '<span class="outlook-panel-start-space" aria-hidden="true"></span>'}</li>`;
+      ? `${title} (${detail}): toplantıyı aç`
+      : `${title} (${detail}): ODAK’ta toplantı kaydı aç`;
+    return `<span class="outlook-chip${phase === "over" ? " is-over" : ""}${phase === "now" ? " is-now" : ""}" data-outlook-id="${esc(item.id)}"><button type="button" class="planning-prompt outlook-chip-open" data-outlook-action="open" data-outlook-id="${esc(item.id)}" aria-label="${esc(open)}" title="${esc(open)}"><time datetime="${esc(item.start)}">${esc(item.start.slice(11))}</time><span class="outlook-chip-title">${esc(title)}</span>${phase === "now" ? '<b class="outlook-chip-now">Şimdi</b>' : ""}${record ? '<span class="planning-prompt-count">ODAK’ta</span>' : ""}</button>${phase === "over" ? "" : `<button type="button" class="planning-prompt outlook-chip-start" data-outlook-action="start" data-outlook-id="${esc(item.id)}" aria-label="${esc(title)}: toplantıyı başlat" title="Toplantıyı başlat">${START_ICON}</button>`}</span>`;
   }
 
   function render() {
     const feed = getFeed();
     if (!feed || ["off", "waiting"].includes(feed.state)) return "";
     const at = now();
-    const today = localDate(at);
-    const days =
-      feed.state === "ok" ? outlookPanelDays(feed, getRecords(), at) : [];
-    const status =
-      STATUS[feed.state] ||
-      (days.length ? "" : "Önümüzdeki 7 günde Outlook toplantısı yok.");
-    const count = days.reduce((sum, day) => sum + day.meetings.length, 0);
-    return `<section class="panel outlook-panel" data-outlook-panel aria-labelledby="outlook-panel-title"><header class="outlook-panel-head"><h2 id="outlook-panel-title">Outlook toplantıları</h2>${count ? `<span class="count">${count}</span>` : ""}<span class="outlook-panel-range">Bugün ve sonraki ${OUTLOOK_PANEL_DAYS - 1} gün</span></header>${
+    const meetings =
+      feed.state === "ok" ? outlookStripMeetings(feed, getRecords(), at) : [];
+    const status = meetings.length ? "" : outlookStatusText(feed, at);
+    return `<section class="planning-prompts outlook-strip" data-outlook-panel aria-label="Bugün Outlook’ta"><h2>Bugün Outlook’ta</h2><div class="planning-prompt-actions">${
       status
-        ? `<p class="outlook-panel-status"${feed.message ? ` title="${esc(feed.message)}"` : ""}>${esc(status)}</p>`
-        : `<div class="outlook-panel-days">${days
-            .map(
-              (day) =>
-                `<section class="outlook-panel-day${day.date === today ? " is-today" : ""}" aria-label="${esc(day.label)}"><h3>${esc(day.label)}</h3><ul>${day.meetings.map((meeting) => row(meeting, today)).join("")}</ul></section>`,
-            )
-            .join("")}</div>`
-    }</section>`;
+        ? `<span class="outlook-strip-status"${feed.message ? ` title="${esc(feed.message)}"` : ""}>${esc(status.replace(/^Bugün Outlook’ta toplantı yok\.$/, "Toplantı yok."))}</span>`
+        : meetings.map(chip).join("")
+    }</div><button type="button" class="planning-prompt outlook-strip-calendar" data-action="open-calendar" aria-label="Takvimi aç" title="Sonraki günler takvimde">Takvim${ARROW_ICON}</button></section>`;
   }
 
   function refresh() {
@@ -132,10 +78,8 @@ export function createOutlookMeetingsPanel({
     if (!current) return;
     const focused = root.ownerDocument.activeElement;
     const key = current.contains(focused)
-      ? `${focused.dataset.outlookAction}:${focused.dataset.outlookId}`
+      ? `${focused.dataset.outlookAction || focused.dataset.action}:${focused.dataset.outlookId || ""}`
       : "";
-    const days = current.querySelector(".outlook-panel-days");
-    const scroll = days?.scrollTop || 0;
     const markup = render();
     if (!markup) {
       current.remove();
@@ -143,17 +87,15 @@ export function createOutlookMeetingsPanel({
     }
     if (current.outerHTML === markup) return;
     current.outerHTML = markup;
+    if (!key) return;
     const next = root.querySelector("[data-outlook-panel]");
-    const list = next?.querySelector(".outlook-panel-days");
-    if (list && scroll) list.scrollTop = scroll;
-    if (key)
-      [...(next?.querySelectorAll("[data-outlook-action]") || [])]
-        .find(
-          (control) =>
-            `${control.dataset.outlookAction}:${control.dataset.outlookId}` ===
-            key,
-        )
-        ?.focus({ preventScroll: true });
+    [...(next?.querySelectorAll("[data-outlook-action], [data-action]") || [])]
+      .find(
+        (control) =>
+          `${control.dataset.outlookAction || control.dataset.action}:${control.dataset.outlookId || ""}` ===
+          key,
+      )
+      ?.focus({ preventScroll: true });
   }
 
   function onClick(event) {

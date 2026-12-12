@@ -844,11 +844,14 @@ toplantilari da suzer. Genel bakistaki takvim boylece bugunun toplantilarini
 da gosterir. Bir Outlook toplantisina tiklamak onu ODAK'ta toplanti kaydi
 olarak acar (Geri al ile geri alinir); ODAK toplantisi kendi panelinde acilir.
 
-Toplanti aksiyonlari sayfasinin ustunde "Outlook toplantilari" bolumu bugunun
-ve sonraki alti gunun toplantilarini gunlere ayirarak saat, yer ve "ODAK'ta"
-isaretiyle listeler. Basliga tiklamak toplantiyi ODAK'ta acar; bugunun
-henuz bitmemis toplantilari satirdaki simgeyle hemen baslar. Outlook'tan
-gelen ODAK toplantilarinin altinda Outlook saati de yazar.
+Toplanti aksiyonlari sayfasinin ustunde, Genel bakistaki "Planini netlestir"
+cubugu gibi ince bir "Bugun Outlook'ta" seridi bugunun toplantilarini saatli
+cipler olarak gosterir; suren toplantida "Simdi" yazar, bitenler soluktur.
+Cipe tiklamak toplantiyi ODAK'ta acar; bitmemis toplantilar cipin yanindaki
+simgeyle hemen baslar. Sonraki gunler icin seridin sonundaki Takvim takvimi
+acar. Outlook'tan gelen ODAK toplantilarinin altinda Outlook saati de yazar.
+Her sayfada basligin altinda suren ya da siradaki toplanti saatiyle gorunur;
+tiklayinca toplanti ODAK'ta acilir.
 
 WIDGET'TA UC SEKME VE TOPLANTI LISTESI (1.18.0)
 

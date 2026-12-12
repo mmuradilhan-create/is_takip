@@ -109,3 +109,8 @@
 [data-theme="dark"] :is(.archive-row-copy strong, .archive-count) {
   color: #e9eaec;
 }
+
+/* A window itself never shows a focus ring (Safari draws a blue one). */
+dialog.modal:focus {
+  outline: none;
+}

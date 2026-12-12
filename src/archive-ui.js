@@ -37,7 +37,9 @@ export function createArchiveDialogs({
   onRestore = async () => false,
 }) {
   const document = root.ownerDocument;
-  const make = (id, label) => {
+  // On close, focus goes back to the Settings button that opened the window
+  // (it may have been redrawn), not to the Settings window itself.
+  const make = (id, label, opener) => {
     const dialog = document.createElement("dialog");
     dialog.id = id;
     dialog.className = "modal archive-dialog";
@@ -47,10 +49,20 @@ export function createArchiveDialogs({
       event.preventDefault();
       dialog.close();
     });
+    dialog.addEventListener("close", () => {
+      const button =
+        root.querySelector(`[data-action="${opener}"]`) ||
+        root.querySelector('[data-action="archive-choose"]');
+      button?.focus({ preventScroll: true });
+    });
     return dialog;
   };
-  const chooser = make("archive-chooser", "Eski kayıtları arşivle");
-  const browser = make("archive-browser", "Arşiv");
+  const chooser = make(
+    "archive-chooser",
+    "Eski kayıtları arşivle",
+    "archive-choose",
+  );
+  const browser = make("archive-browser", "Arşiv", "archive-open");
   let months = 12;
   let archived = [];
   let query = "";

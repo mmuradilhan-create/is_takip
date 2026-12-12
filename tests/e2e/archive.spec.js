@@ -60,6 +60,16 @@ test("old closed records go to the archive, stay readable and come back with wha
   );
   await archiveRow.getByRole("button", { name: "Arşivle…" }).click();
   const chooser = page.locator("#archive-chooser");
+  await chooser.getByRole("button", { name: "Vazgeç" }).click();
+  await expect(chooser).toBeHidden();
+  await expect(
+    archiveRow.getByRole("button", { name: "Arşivle…" }),
+  ).toBeFocused();
+  await expect(page.locator("#settings-dialog")).toHaveCSS(
+    "outline-style",
+    "none",
+  );
+  await archiveRow.getByRole("button", { name: "Arşivle…" }).click();
   await expect(chooser.locator(".archive-count")).toHaveText(
     "3 kayıt arşive gider.",
   );

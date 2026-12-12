@@ -815,7 +815,7 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
-OUTLOOK TOPLANTILARI
+OUTLOOK TOPLANTILARI (1.19.0)
 
 ODAK-Outlook.ps1 de ayni klasorde kalmalidir. Pencere yardimcisi onu gizli
 olarak baslatir. Betik yalniz acik olan klasik masaustu Outlook'un takvimini

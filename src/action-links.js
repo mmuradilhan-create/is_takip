@@ -1,4 +1,4 @@
-import { openDecisions } from "./meeting-items.js";
+import { meetingItemsOf, openDecisions } from "./meeting-items.js";
 
 const SOURCE_TYPES = new Set(["meeting", "waiting"]);
 const CLOSED = new Set(["completed", "cancelled", "transferred"]);
@@ -105,17 +105,47 @@ export function sourceForTarget(target, records) {
   return source;
 }
 
-function projectMeeting(source, index) {
+/**
+ * Whether everything a meeting waits for is done: its works closed and every
+ * decision done; null when it has no works, so no status of its own.
+ */
+function meetingDone(source, index) {
   const targets = directTargets(source.id, index);
-  if (!targets.length) return source;
-  // A meeting closes once its works are closed and every decision is done.
-  const decisionsDone = !openDecisions(source, index.byId).length;
-  const done =
-    decisionsDone && targets.every((target) => CLOSED.has(target.status));
-  // A status chosen by hand stands until everything is done, which closes
-  // the meeting and gives the status back to its works and decisions.
+  if (!targets.length) return null;
+  return (
+    !openDecisions(source, index.byId).length &&
+    targets.every((target) => CLOSED.has(target.status))
+  );
+}
+
+/** How much of a meeting is done: decisions done and works closed. */
+function meetingProgress(source, index) {
+  const decisions = meetingItemsOf(source).filter(
+    (item) => item.kind === "decision",
+  ).length;
+  return (
+    decisions -
+    openDecisions(source, index.byId).length +
+    directTargets(source.id, index).filter((target) =>
+      CLOSED.has(target.status),
+    ).length
+  );
+}
+
+function projectMeeting(source, index, progressBefore = null) {
+  const done = meetingDone(source, index);
+  if (done === null) return source;
+  // A status chosen by hand stands until something more gets done and that
+  // completes everything: it closes the meeting and gives the status back
+  // to its works and decisions. A meeting reopened by hand when all was
+  // done stays open while notes are added or text is changed.
   if (source.statusByHand) {
     if (!done || source.status === "completed") return source;
+    if (
+      progressBefore !== null &&
+      meetingProgress(source, index) <= progressBefore
+    )
+      return source;
     const { statusByHand: _byHand, ...rest } = source;
     return { ...rest, status: "completed" };
   }
@@ -184,6 +214,7 @@ export function syncActionLinks(before, after) {
   }
 
   for (const id of validate) checkPath(id, index);
+  let beforeIndex = null;
   const replacements = new Map();
   for (const id of affected) {
     const source = index.byId.get(id);
@@ -196,7 +227,13 @@ export function syncActionLinks(before, after) {
       (!beforeSource?.statusByHand || beforeSource.status !== source.status)
     )
       continue;
-    const projected = projectMeeting(source, index);
+    let progressBefore = null;
+    if (source.statusByHand && beforeSource?.type === "meeting") {
+      beforeIndex ??= indexRecords(before);
+      if (meetingDone(beforeSource, beforeIndex) === true)
+        progressBefore = meetingProgress(beforeSource, beforeIndex);
+    }
+    const projected = projectMeeting(source, index, progressBefore);
     if (projected !== source) replacements.set(id, projected);
   }
   return replacements.size
@@ -377,9 +414,29 @@ export function unlinkMeetingAction(
     sourceFields,
     updatedAt: actionTimestamp(now),
   };
+  // The decision made into this work is no longer done by it: it counts by
+  // its own tick again.
+  const items = Array.isArray(source.meetingItems) ? source.meetingItems : null;
+  const meeting = items?.some((item) => item?.targetId === target.id)
+    ? {
+        ...source,
+        meetingItems: items.map((item) => {
+          if (item?.targetId !== target.id) return item;
+          const { targetId: _, ...rest } = item;
+          return rest;
+        }),
+        updatedAt: actionTimestamp(now),
+      }
+    : source;
   const result = syncActionLinks(
     records,
-    records.map((record) => (record.id === target.id ? updated : record)),
+    records.map((record) =>
+      record.id === target.id
+        ? updated
+        : record.id === source.id
+          ? meeting
+          : record,
+    ),
   );
   checkPath(source.id, indexRecords(result));
   return result;

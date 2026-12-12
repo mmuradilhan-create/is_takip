@@ -201,6 +201,16 @@ test("a meeting status set by hand stands until everything is done", () => {
   after = syncActionLinks(projected, [reopened, projected[1]]);
   assert.equal(after[0].status, "in_progress");
   assert.equal(resolveActionSource(after[0], after).status, "in_progress");
+  // Writing more minutes (a note, a new open decision, an edit) keeps it
+  // open: nothing more got done.
+  const noted = addMeetingItem(after[0], {
+    text: "Not",
+    kind: "note",
+    id: "n",
+  });
+  after = syncActionLinks(after, [noted, after[1]]);
+  assert.equal(after[0].status, "in_progress");
+  assert.equal(after[0].statusByHand, true);
   // A new tick on a done meeting closes it and gives the status back.
   const added = addMeetingItem(after[0], { text: "Yeni", id: "b" });
   const ticked = toggleMeetingItem(added, "b", { now: NOW });
@@ -211,7 +221,10 @@ test("a meeting status set by hand stands until everything is done", () => {
   const [saved] = validateStore({ version: 1, records: [reopened] }).records;
   assert.equal(saved.statusByHand, true);
   assert.equal(
-    Object.hasOwn(createRecord({ ...record, statusByHand: "evet" }), "statusByHand"),
+    Object.hasOwn(
+      createRecord({ ...record, statusByHand: "evet" }),
+      "statusByHand",
+    ),
     false,
   );
 });
@@ -222,9 +235,76 @@ test("a meeting left running counts as ended the next day or after eight hours",
   const record = meeting({ liveSince: started.toISOString() });
   assert.equal(isLive(record, new Date(2026, 11, 8, 16, 59)), true);
   assert.equal(isLive(record, new Date(2026, 11, 8, 17, 0)), false);
-  const late = meeting({ liveSince: new Date(2026, 11, 8, 23, 30).toISOString() });
+  const late = meeting({
+    liveSince: new Date(2026, 11, 8, 23, 30).toISOString(),
+  });
   assert.equal(isLive(late, new Date(2026, 11, 8, 23, 50)), true);
   assert.equal(isLive(late, new Date(2026, 11, 9, 0, 10)), false);
   assert.equal(liveMeeting([record], new Date(2026, 11, 9, 9, 0)), null);
   assert.equal(isLive(meeting(), new Date()), false);
+});
+
+test("editing the decision text keeps ticks and links of numbered and multi-line decisions", async () => {
+  const { itemsWithDecisionText, decisionTextFromItems } =
+    await import("../src/meeting-items.js");
+  const record = {
+    ...meeting(),
+    meetingItems: [
+      {
+        id: "a",
+        kind: "decision",
+        text: "1. Bütçe onaylandı",
+        done: true,
+        doneAt: NOW.toISOString(),
+        targetId: "w1",
+      },
+      {
+        id: "b",
+        kind: "decision",
+        text: "Sunum\nikinci satırı",
+        done: true,
+        doneAt: NOW.toISOString(),
+      },
+      { id: "c", kind: "decision", text: "Değişecek", done: false },
+      { id: "n", kind: "note", text: "Not", done: false },
+    ],
+  };
+  const text = decisionTextFromItems(record.meetingItems).replace(
+    "Değişecek",
+    "Değişti",
+  );
+  const items = itemsWithDecisionText(record, text, () => "yeni");
+  assert.deepEqual(
+    items.map((item) => [
+      item.id,
+      item.text,
+      item.done === true,
+      item.targetId ?? null,
+    ]),
+    [
+      ["a", "1. Bütçe onaylandı", true, "w1"],
+      ["b", "Sunum\nikinci satırı", true, null],
+      ["yeni", "Değişti", false, null],
+      ["n", "Not", false, null],
+    ],
+  );
+});
+
+test("unlinking a work made from a decision leaves the decision open again", async () => {
+  const { unlinkMeetingAction } = await import("../src/action-links.js");
+  const record = linkMeetingItem(
+    addMeetingItem(meeting(), { text: "Bütçe", id: "a" }),
+    "a",
+    "w1",
+    { now: NOW },
+  );
+  const records = [record, work("w1", "completed"), work("w2")];
+  assert.equal(openDecisions(records[0], records).length, 0);
+  const after = unlinkMeetingAction(records, "m", "w1", { now: NOW });
+  const source = after.find((item) => item.id === "m");
+  assert.equal(meetingItemsOf(source)[0].targetId, undefined);
+  assert.deepEqual(
+    openDecisions(source, after).map((item) => item.id),
+    ["a"],
+  );
 });

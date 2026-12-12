@@ -273,22 +273,63 @@ export function linkMeetingItem(
   );
 }
 
+/** A decision's words without numbering, bullets or ticks around them. */
+function plainDecision(text) {
+  return String(text ?? "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => {
+      const match = line.match(PREFIX);
+      return (match ? line.slice(match[0].length) : line).trim();
+    })
+    .filter(Boolean)
+    .join("\n");
+}
+
 /**
  * The record form edits decisions as text: lines that kept their text keep
- * their tick and their linked work; notes stay as they were.
+ * their tick and their linked work; notes stay as they were. Numbering and
+ * bullets do not count, and a decision written over several lines is found
+ * again as one.
  */
 export function itemsWithDecisionText(record, text, makeId = newId) {
   const items = meetingItemsOf(record);
   const previous = items.filter((item) => item.kind === "decision");
   const used = new Set();
-  const decisions = itemsFromDecisionText(text, makeId).map((item) => {
+  const take = (plain) => {
     const match = previous.find(
-      (old) => !used.has(old.id) && old.text === item.text,
+      (old) => !used.has(old.id) && plainDecision(old.text) === plain,
     );
-    if (!match) return item;
-    used.add(match.id);
-    return { ...match };
-  });
+    if (match) used.add(match.id);
+    return match;
+  };
+  const lines = String(text ?? "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n");
+  const decisions = [];
+  for (let at = 0; at < lines.length; ) {
+    // An earlier decision of several lines, written out as it was.
+    const several = previous.find((old) => {
+      if (used.has(old.id)) return false;
+      const height = String(old.text).split("\n").length;
+      return (
+        height > 1 &&
+        plainDecision(lines.slice(at, at + height).join("\n")) ===
+          plainDecision(old.text)
+      );
+    });
+    if (several) {
+      used.add(several.id);
+      decisions.push({ ...several });
+      at += String(several.text).split("\n").length;
+      continue;
+    }
+    const [item] = itemsFromDecisionText(lines[at], makeId);
+    at += 1;
+    if (!item) continue;
+    const match = take(plainDecision(item.text));
+    decisions.push(match ? { ...match } : item);
+  }
   const notes = items.filter((item) => item.kind === "note");
   return normalizeMeetingItems([...decisions, ...notes]);
 }

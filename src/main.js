@@ -3034,7 +3034,13 @@ export async function startMainApp() {
       const live = isLive(record);
       if (record.id === id && start && !live) {
         changed = true;
-        return { ...record, liveSince: now, updatedAt: now };
+        // Starting a closed meeting opens it again, by hand.
+        const reopen = ["completed", "cancelled", "transferred"].includes(
+          record.status,
+        )
+          ? { status: "in_progress", statusByHand: true }
+          : {};
+        return { ...record, ...reopen, liveSince: now, updatedAt: now };
       }
       if (
         typeof record.liveSince === "string" &&
@@ -3806,10 +3812,12 @@ export async function startMainApp() {
     today,
     onSave: (input, { meetingItemId = "", ...context }) => {
       const prepared = prepareRecordCreation(state.records, input, context);
-      // A work or follow-up made from a meeting item is remembered on it.
+      // A work or follow-up made from a meeting item is remembered on it;
+      // if the item was taken away meanwhile, the work is still saved.
       if (meetingItemId && !prepared.reused)
         prepared.records = prepared.records.map((item) =>
-          item.id === context.sourceId
+          item.id === context.sourceId &&
+          meetingItemsOf(item).some((entry) => entry.id === meetingItemId)
             ? linkMeetingItem(item, meetingItemId, prepared.record.id)
             : item,
         );

@@ -191,9 +191,10 @@ export function createMeetingRecordPanel({
       list.length
         ? `<div class="meeting-item-group" data-kind="${kind}"><h4 class="meeting-item-group-heading">${kind === "decision" ? "Kararlar" : "Notlar"} ${count}</h4><ol class="meeting-item-list">${list.map(row).join("")}</ol></div>`
         : "";
-    // A closed meeting keeps its items; new ones are written while it is open.
+    // A closed meeting keeps its items; new ones are written while it is
+    // open, and while it goes on even if its last decision just closed it.
     const form =
-      typeof onChangeMeeting === "function" && open
+      typeof onChangeMeeting === "function" && (open || live)
         ? `<form id="meeting-item-form" class="meeting-item-form"><button type="button" class="meeting-item-kind-toggle is-${itemKind}" data-action="meeting-item-draft-kind" aria-label="Madde türü: ${itemKind === "decision" ? "karar" : "not"}. Değiştir" title="Karar ya da not (↑ ↓)">${itemKind === "decision" ? "Karar" : "Not"}</button><input id="meeting-item-input" name="text" type="text" maxlength="2000" autocomplete="off" placeholder="${itemKind === "decision" ? "Karar yaz, Enter ile ekle" : "Not yaz, Enter ile ekle"}" aria-label="${itemKind === "decision" ? "Yeni karar" : "Yeni not"}"><button type="submit" class="btn meeting-item-add">Ekle</button></form>`
         : "";
     const decisionCount = `<small aria-label="${done} / ${decisions.length} karar yapıldı">${done}/${decisions.length}</small>`;
@@ -427,6 +428,13 @@ export function createMeetingRecordPanel({
           : document.activeElement;
         selectedId = id;
         renderKey = "";
+        // Another meeting starts with an empty line: what was half typed
+        // for the previous one does not follow it.
+        resetItems();
+        for (const field of panel.querySelectorAll(
+          "#meeting-item-input, #meeting-item-edit",
+        ))
+          field.value = "";
         for (const type of ["daily", "waiting"]) {
           linkDraftIds[type] = "";
           linkErrors[type] = "";
@@ -585,25 +593,37 @@ export function createMeetingRecordPanel({
         ?.scrollIntoView({ block: "nearest" });
   }
 
-  function finishEdit({ save = true } = {}) {
+  function finishEdit({ save = true, focus = true } = {}) {
     const id = editingItemId;
     if (!id) return;
     const area = panel.querySelector("#meeting-item-edit");
-    const text = (area?.value ?? editDraft).trim();
+    const typed = area?.value ?? editDraft;
+    const text = typed.trim();
     editingItemId = null;
     editDraft = "";
-    if (save && text)
-      changeMeeting(
-        (record) => editMeetingItem(record, id, text),
-        "Toplantı maddesini düzenleme",
-      );
-    else if (save && !text)
-      changeMeeting(
-        (record) => removeMeetingItem(record, id),
-        "Toplantı maddesini silme",
-      );
+    const saved = !save
+      ? true
+      : text
+        ? changeMeeting(
+            (record) => editMeetingItem(record, id, text),
+            "Toplantı maddesini düzenleme",
+          )
+        : changeMeeting(
+            (record) => removeMeetingItem(record, id),
+            "Toplantı maddesini silme",
+          );
+    // A save that did not go through keeps the words, while the item is
+    // still there (another window may have taken it away).
+    if (
+      !saved &&
+      meetingItemsOf(find(selectedId)).some((item) => item.id === id)
+    ) {
+      editingItemId = id;
+      editDraft = typed;
+    }
     renderKey = "";
     refresh();
+    if (!focus) return;
     const control = [
       ...panel.querySelectorAll('[data-action="meeting-item-edit"]'),
     ].find((element) => element.dataset.itemId === id);
@@ -654,11 +674,35 @@ export function createMeetingRecordPanel({
     else onLinkDraft(event);
   }
 
+  // A press inside the panel: leaving an edit for it saves after its click.
+  let pressing = false;
+  function onPointerDown() {
+    pressing = true;
+    owner.setTimeout(() => {
+      pressing = false;
+    }, 800);
+  }
+
   function onFocusOut(event) {
     if (event.target.id !== "meeting-item-edit" || !editingItemId) return;
     // Leaving the edited item saves it, unless focus stays on its row.
     const next = event.relatedTarget;
     if (next && event.target.closest("li")?.contains(next)) return;
+    // Clicked another control here: saving now would redraw the panel
+    // under the pressed button and lose the click, so it waits for it.
+    if (pressing && next && panel.contains(next)) {
+      let timer = 0;
+      const finish = () => {
+        owner.clearTimeout(timer);
+        panel.removeEventListener("click", afterClick);
+        if (editingItemId && !panel.querySelector("#meeting-item-edit:focus"))
+          finishEdit({ focus: false });
+      };
+      const afterClick = () => owner.setTimeout(finish, 0);
+      panel.addEventListener("click", afterClick, { once: true });
+      timer = owner.setTimeout(finish, 1000);
+      return;
+    }
     owner.setTimeout(() => {
       if (editingItemId && !panel.querySelector("#meeting-item-edit:focus"))
         finishEdit();
@@ -922,6 +966,7 @@ export function createMeetingRecordPanel({
     panel.removeEventListener("input", onInput);
     panel.removeEventListener("keydown", onKeydown);
     panel.removeEventListener("focusout", onFocusOut);
+    panel.removeEventListener("pointerdown", onPointerDown, true);
     panel.removeEventListener("change", onLinkDraft);
     panel.removeEventListener("cancel", onCancel);
     panel.removeEventListener("close", onClose);
@@ -936,6 +981,7 @@ export function createMeetingRecordPanel({
   panel.addEventListener("input", onInput);
   panel.addEventListener("keydown", onKeydown);
   panel.addEventListener("focusout", onFocusOut);
+  panel.addEventListener("pointerdown", onPointerDown, true);
   panel.addEventListener("change", onLinkDraft);
   panel.addEventListener("cancel", onCancel);
   panel.addEventListener("close", onClose);

@@ -781,7 +781,15 @@ export function createWidgetWork({
       if (record.id === id)
         return isLive(record)
           ? record
-          : { ...record, liveSince: now, updatedAt: now };
+          : {
+              ...record,
+              // Starting a closed meeting opens it again, by hand.
+              ...(CLOSED.has(record.status)
+                ? { status: "in_progress", statusByHand: true }
+                : {}),
+              liveSince: now,
+              updatedAt: now,
+            };
       if (typeof record.liveSince !== "string") return record;
       const { liveSince: _, ...rest } = record;
       return { ...rest, updatedAt: now };

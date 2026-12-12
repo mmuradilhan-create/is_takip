@@ -79,6 +79,7 @@ import "./meeting-row-layout.css";
 import "./meeting-items.css";
 import "./record-images.css";
 import "./outlook-meetings-panel.css";
+import "./archive.css";
 import { createOutcomePrompt } from "./outcome-prompt.js";
 import { windowSizingMode } from "./window-size.js";
 import { trackTriggerToggle } from "./trigger-toggle.js";
@@ -212,6 +213,17 @@ import {
 } from "./outlook-meetings.js";
 import { createOutlookMeetingsPanel } from "./outlook-meetings-panel.js";
 import { createMeetingWrapUp } from "./meeting-wrapup.js";
+import {
+  addToArchive,
+  archivableRecords,
+  archivedImageIds,
+  archiveFromBackup,
+  readArchive,
+  removeFromArchive,
+  replaceArchive,
+  withArchivedLinks,
+} from "./archive.js";
+import { createArchiveDialogs } from "./archive-ui.js";
 import {
   autoBackupSupported,
   chooseFolder,
@@ -846,6 +858,17 @@ export async function startMainApp() {
               "is-warning",
             );
     }
+    // The archive: how many records wait there, and the way in and out.
+    const archivedCount = await readArchive()
+      .then((list) => list.length)
+      .catch(() => null);
+    const archiveRow = storageRow(
+      "Arşiv",
+      archivedCount === null ? "okunamadı" : `${archivedCount} kayıt`,
+      `${archivedCount ? `<button type="button" class="btn small" data-action="archive-open">Göster</button>` : ""}<button type="button" class="btn small" data-action="archive-choose">Arşivle…</button>`,
+      "",
+      "Eski kapanmış kayıtlar küçük kayıt deposundan çıkar; arşivde okunur, aranır ve geri getirilir. Yedeklere dahildir.",
+    );
     if (!box.isConnected) return;
     box.innerHTML = `${storageRow(
       "Kayıt deposu",
@@ -868,7 +891,7 @@ export async function startMainApp() {
             "Disk dolarsa Chrome bu verileri silebilir; yedeğe güven.",
           )
         : ""
-    }${auto}`;
+    }${auto}${archiveRow}`;
   }
   /** One line of Yedekleme's list: a label, its value, maybe buttons. */
   function storageRow(label, value, actions = "", tone = "", hint = "") {
@@ -995,8 +1018,13 @@ export async function startMainApp() {
       state.records,
     );
     const records = state.records;
+    // The archive travels in every backup; one that cannot be read stops
+    // the backup rather than leave it out unnoticed.
+    const archived = await readArchive();
     const exported = await exportImages(
-      records.flatMap((record) => recordImages(record).map((entry) => entry.id)),
+      [...records, ...archived].flatMap((record) =>
+        recordImages(record).map((entry) => entry.id),
+      ),
     );
     // A backup larger than a restore accepts would be of no use: then the
     // records go without their pictures, and the message says so.
@@ -1010,6 +1038,7 @@ export async function startMainApp() {
           : {}),
         ...(workspaceStore?.hasNotes ? { notes: workspaceStore.notes } : {}),
         workDrafts: drafts,
+        ...(archived.length ? { archive: archived } : {}),
       },
       null,
       2,
@@ -1207,6 +1236,9 @@ export async function startMainApp() {
       const parsed = JSON.parse(await file.text());
       const store = validateStore(parsed);
       const restoredImages = imagesFromBackup(parsed.images);
+      // A backup's archive takes the place of this one; a backup made
+      // before archives existed leaves it as it is.
+      const restoredArchive = archiveFromBackup(parsed.archive);
       const restoredNotes = notesFromBackup(parsed);
       const restoredDrafts = workDraftsFromBackup(parsed, store.records);
       const hasChoiceLists = Object.hasOwn(parsed, "choiceLists");
@@ -1230,7 +1262,7 @@ export async function startMainApp() {
         state.records,
         preferences,
       );
-      const contents = `${store.records.length} kayıt${restoredImages.length ? `, ${restoredImages.length} resim` : ""}${restoredNotes.present ? ` ve ${restoredNotes.notes.length} not` : ""}${restoredDrafts.present ? ` ve ${restoredDrafts.drafts.entries.length} çalışma taslağı` : ""}${hasChoiceLists ? " ve seçenek listeleri" : ""}`;
+      const contents = `${store.records.length} kayıt${restoredImages.length ? `, ${restoredImages.length} resim` : ""}${restoredNotes.present ? ` ve ${restoredNotes.notes.length} not` : ""}${restoredDrafts.present ? ` ve ${restoredDrafts.drafts.entries.length} çalışma taslağı` : ""}${hasChoiceLists ? " ve seçenek listeleri" : ""}${restoredArchive?.length ? ` (arşivde ${restoredArchive.length} kayıt)` : ""}`;
       if (
         !(await confirmAction({
           root: app,
@@ -1281,9 +1313,20 @@ export async function startMainApp() {
         { throwOnError: true },
       );
       if (restored) {
+        let archiveNote = "";
+        if (restoredArchive) {
+          try {
+            await replaceArchive(restoredArchive);
+            if (restoredArchive.length)
+              archiveNote = ` Arşive ${restoredArchive.length} kayıt geri geldi.`;
+          } catch (error) {
+            archiveNote = ` Arşiv geri yüklenemedi: ${error.message}`;
+          }
+        }
         dialog.close();
         toast(
-          `${store.records.length} kayıt${restoredDrafts.present ? ` ve ${restoredDrafts.drafts.entries.length} çalışma taslağı` : ""} geri yüklendi.`,
+          `${store.records.length} kayıt${restoredDrafts.present ? ` ve ${restoredDrafts.drafts.entries.length} çalışma taslağı` : ""} geri yüklendi.${archiveNote}`,
+          archiveNote.includes("yüklenemedi"),
         );
       }
     } catch (error) {
@@ -4050,11 +4093,13 @@ export async function startMainApp() {
   watchImages(app);
   // Pictures no record and no Undo step points to any more are forgotten a
   // day after they were added; the saved workspace holds both.
-  window.setTimeout(() => {
+  // Archived records keep their pictures too; if the archive cannot be
+  // read, nothing is cleaned up this time.
+  window.setTimeout(async () => {
     try {
-      void forgetUnusedImages(
-        imageIdsIn(localStorage.getItem(STORAGE_KEY)),
-      ).catch(() => {});
+      const keep = imageIdsIn(localStorage.getItem(STORAGE_KEY));
+      for (const id of archivedImageIds(await readArchive())) keep.add(id);
+      await forgetUnusedImages(keep);
     } catch {
       /* Pictures stay; the next start tries again. */
     }
@@ -4587,6 +4632,88 @@ export async function startMainApp() {
   window.addEventListener("pagehide", meetingRecordPanel.destroy, {
     once: true,
   });
+  /*
+   * The archive (see archive.js): closed records leave this store for the
+   * large one and come back on request. Neither way is an Undo step: the
+   * other way is how it is taken back, and an Undo step would keep the moved
+   * records taking room here.
+   */
+  const archiveBefore = (months) => {
+    const day = new Date(`${today()}T12:00:00`);
+    day.setMonth(day.getMonth() - months);
+    return localDate(day);
+  };
+  async function archiveOldRecords(months) {
+    try {
+      workspaceStore.synchronize(localStorage.getItem(STORAGE_KEY));
+      syncWorkspaceView();
+      const moving = archivableRecords(state.records, {
+        before: archiveBefore(months),
+      });
+      if (!moving.length) {
+        toast("Arşive gidecek kayıt yok.");
+        return false;
+      }
+      await addToArchive(moving);
+      const ids = new Set(moving.map((record) => record.id));
+      try {
+        workspaceStore.saveRecordsWithoutUndo(
+          state.records.filter((record) => !ids.has(record.id)),
+        );
+      } catch (error) {
+        // The records stay where they were; the archive lets them go again.
+        await removeFromArchive([...ids]).catch(() => {});
+        throw error;
+      }
+      syncWorkspaceView();
+      toast(`${moving.length} kayıt arşive taşındı. Ayarlar → Arşiv’den okunur ve geri getirilir.`);
+      void renderStorageUsage();
+      return true;
+    } catch (error) {
+      syncWorkspaceView();
+      toast(error?.message || "Kayıtlar arşive taşınamadı.", true);
+      return false;
+    }
+  }
+  async function restoreFromArchive(id) {
+    try {
+      workspaceStore.synchronize(localStorage.getItem(STORAGE_KEY));
+      syncWorkspaceView();
+      const present = new Set(state.records.map((record) => record.id));
+      const back = withArchivedLinks([id], await readArchive()).filter(
+        (record) => !present.has(record.id),
+      );
+      if (!back.length) {
+        await removeFromArchive([id]);
+        return true;
+      }
+      const records = [...state.records, ...back];
+      validateStore({ version: 1, records });
+      workspaceStore.saveRecordsWithoutUndo(records);
+      await removeFromArchive(back.map((record) => record.id));
+      syncWorkspaceView();
+      toast(
+        back.length > 1
+          ? `${back.length} kayıt (bağlı olanlarla) arşivden geri geldi.`
+          : `“${back[0].title}” arşivden geri geldi.`,
+      );
+      void renderStorageUsage();
+      return true;
+    } catch (error) {
+      syncWorkspaceView();
+      toast(error?.message || "Kayıt arşivden geri getirilemedi.", true);
+      return false;
+    }
+  }
+  const archiveDialogs = createArchiveDialogs({
+    root: app,
+    readArchive,
+    countFor: (months) =>
+      archivableRecords(state.records, { before: archiveBefore(months) })
+        .length,
+    onArchive: archiveOldRecords,
+    onRestore: restoreFromArchive,
+  });
   meetingWrapUp = createMeetingWrapUp({
     root: app,
     getRecords: () => state.records,
@@ -4907,6 +5034,14 @@ export async function startMainApp() {
         break;
       case "auto-backup":
         await autoBackupAction(button.dataset.autoBackup);
+        break;
+      case "archive-choose":
+        archiveDialogs.openChooser();
+        break;
+      case "archive-open":
+        await archiveDialogs.openBrowser().catch((error) =>
+          toast(error?.message || "Arşiv açılamadı.", true),
+        );
         break;
       case "reset-workspace":
         resetWorkspace(button);

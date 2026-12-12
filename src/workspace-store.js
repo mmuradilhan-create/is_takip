@@ -406,6 +406,26 @@ export function createWorkspaceStore({
         label,
       );
     },
+    /**
+     * Saves records with no Undo step of their own: moving records to the
+     * archive and back. Those have their own way back, and an Undo step
+     * holding the moved records would keep them taking room here.
+     */
+    saveRecordsWithoutUndo(records) {
+      assertWritable();
+      assertCurrent();
+      persist(
+        {
+          records: canonicalRecords(records),
+          preferences: clone(current.preferences),
+          ...(Object.hasOwn(current, "notes")
+            ? { notes: clone(current.notes) }
+            : {}),
+        },
+        entries,
+      );
+      return true;
+    },
     savePreferences(value, label = "Görünüm değişikliği") {
       if (!validPreferences(value))
         throw new Error("Görünüm tercihi geçersiz.");

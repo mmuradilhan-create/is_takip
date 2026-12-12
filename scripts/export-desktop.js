@@ -815,6 +815,20 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+ARSIV (1.22.0)
+
+Kayit deposu dolmaya baslarsa Ayarlar > Yedekleme > Arsiv > Arsivle... ile
+kapanmis ve uzun suredir degismemis kayitlari arsive tasi (6 ay, 1 yil, 2 yil).
+Arsiv tarayicinin ayri deposundadir; kayitlar silinmez. Goster ile arsivdeki
+kayitlari listele ve ara, Geri getir ile geri al. Arsiv yedege dahildir.
+
+GECEN TOPLANTIDAN ACIK KALANLAR VE KARARLARI DAGIT (1.22.0)
+
+Ayni serideki onceki toplantinin acik kararlari panelde "Gecen toplantidan
+acik kalanlar" olarak gorunur; + ya da Hepsini al ile bu toplantiya alinir.
+Toplantiyi bitir deyince acik kararlar "Kararlari dagit" penceresinde listelenir:
+her biri icin Is, Takip ya da Kalsin sec, Uygula. Sonra hicbir sey yapmaz.
+
 OUTLOOK DURUMU (1.21.2)
 
 Windows'ta ODAK nasil acilmis olursa olsun Toplanti aksiyonlarinin ust

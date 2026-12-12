@@ -6,7 +6,11 @@
  * The coming days are on the calendar.
  */
 import { localDate } from "./model.js";
-import { outlookStatusText, outlookTimeRange } from "./outlook-meetings.js";
+import {
+  outlookLinker,
+  outlookStatusText,
+  outlookTimeRange,
+} from "./outlook-meetings.js";
 
 const esc = (value) =>
   String(value ?? "").replace(
@@ -28,16 +32,12 @@ const ARROW_ICON =
 export function outlookStripMeetings(feed, records, now = new Date()) {
   const today = localDate(now);
   const clock = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const byOutlook = new Map(
-    (records || [])
-      .filter((record) => record?.type === "meeting" && record.outlookId)
-      .map((record) => [record.outlookId, record]),
-  );
+  const linked = outlookLinker(records);
   return (feed?.items || [])
     .filter((item) => item.date === today)
     .map((item) => ({
       item,
-      record: byOutlook.get(item.id) || null,
+      record: linked(item),
       phase: item.end <= clock ? "over" : item.start <= clock ? "now" : "later",
     }));
 }
@@ -59,7 +59,16 @@ export function createOutlookMeetingsPanel({
     return `<span class="outlook-chip${phase === "over" ? " is-over" : ""}${phase === "now" ? " is-now" : ""}" data-outlook-id="${esc(item.id)}"><button type="button" class="planning-prompt outlook-chip-open" data-outlook-action="open" data-outlook-id="${esc(item.id)}" aria-label="${esc(open)}" title="${esc(open)}"><time datetime="${esc(item.start)}">${esc(item.start.slice(11))}</time><span class="outlook-chip-title">${esc(title)}</span>${phase === "now" ? '<b class="outlook-chip-now">Şimdi</b>' : ""}${record ? '<span class="planning-prompt-count">ODAK’ta</span>' : ""}</button>${phase === "over" ? "" : `<button type="button" class="planning-prompt outlook-chip-start" data-outlook-action="start" data-outlook-id="${esc(item.id)}" aria-label="${esc(title)}: toplantıyı başlat" title="Toplantıyı başlat">${START_ICON}</button>`}</span>`;
   }
 
+  // What was drawn last: the page writes markup back differently (SVG,
+  // quotes), so it is compared with this, not with the page.
+  let drawn = "";
+
   function render() {
+    drawn = markup();
+    return drawn;
+  }
+
+  function markup() {
     const feed = getFeed();
     if (!feed || ["off", "waiting"].includes(feed.state)) return "";
     const at = now();
@@ -76,20 +85,21 @@ export function createOutlookMeetingsPanel({
   function refresh() {
     const current = root.querySelector("[data-outlook-panel]");
     if (!current) return;
+    const next = markup();
+    if (next === drawn) return;
+    drawn = next;
+    if (!next) {
+      current.remove();
+      return;
+    }
     const focused = root.ownerDocument.activeElement;
     const key = current.contains(focused)
       ? `${focused.dataset.outlookAction || focused.dataset.action}:${focused.dataset.outlookId || ""}`
       : "";
-    const markup = render();
-    if (!markup) {
-      current.remove();
-      return;
-    }
-    if (current.outerHTML === markup) return;
-    current.outerHTML = markup;
+    current.outerHTML = next;
     if (!key) return;
-    const next = root.querySelector("[data-outlook-panel]");
-    [...(next?.querySelectorAll("[data-outlook-action], [data-action]") || [])]
+    const strip = root.querySelector("[data-outlook-panel]");
+    [...(strip?.querySelectorAll("[data-outlook-action], [data-action]") || [])]
       .find(
         (control) =>
           `${control.dataset.outlookAction || control.dataset.action}:${control.dataset.outlookId || ""}` ===

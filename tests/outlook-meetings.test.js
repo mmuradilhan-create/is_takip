@@ -309,3 +309,63 @@ test("the top bar points to the meeting going on, else the next one today", asyn
   assert.equal(pick(new Date(2026, 11, 7, 15, 0)), null);
   assert.equal(nextOutlookMeeting({ state: "closed", items: [] }, now), null);
 });
+
+test("a meeting moved in Outlook stays the same ODAK meeting", async () => {
+  const { outlookLinker, sameOutlookMeeting } =
+    await import("../src/outlook-meetings.js");
+  const single = { id: "G-1", date: "2026-12-08" };
+  const occurrence = { id: "G-2|2026-12-08", date: "2026-12-08" };
+  // Saved by 1.19 with the start time, or now with the key alone.
+  assert.equal(sameOutlookMeeting("G-1|2026-12-07T10:00", single), true);
+  assert.equal(sameOutlookMeeting("G-1", single), true);
+  assert.equal(sameOutlookMeeting("G-2|2026-12-08T09:00", occurrence), true);
+  assert.equal(sameOutlookMeeting("G-2|2026-12-09T09:00", occurrence), false);
+  assert.equal(sameOutlookMeeting("G-3", single), false);
+  assert.equal(sameOutlookMeeting("", single), false);
+  const old = createRecord({
+    type: "meeting",
+    title: "Eski kayıt",
+    outlookId: "G-1|2026-12-07T10:00",
+  });
+  const exact = createRecord({
+    type: "meeting",
+    title: "Yeni",
+    outlookId: "G-1",
+  });
+  const linked = outlookLinker([old, exact]);
+  assert.equal(linked(single), exact);
+  assert.equal(outlookLinker([old])(single), old);
+  assert.equal(linked({ id: "G-9", date: "2026-12-08" }), null);
+});
+
+test("an Outlook file with impossible dates or read in the future is not used", () => {
+  const feed = normalizeOutlookFeed(
+    {
+      readAt: "2026-12-07T10:30:00",
+      state: "ok",
+      items: [
+        meeting("şubat", "2026-02-30T10:00", "2026-02-30T11:00"),
+        meeting("iyi", "2026-12-07T10:00", "2026-12-07T11:00"),
+      ],
+    },
+    now,
+  );
+  assert.deepEqual(
+    feed.items.map((item) => item.id),
+    ["iyi"],
+  );
+  assert.equal(
+    normalizeOutlookFeed(
+      { readAt: "2026-12-07T10:40:00", state: "ok", items: [] },
+      now,
+    ).state,
+    "none",
+  );
+  assert.equal(
+    normalizeOutlookFeed(
+      { readAt: "2026-12-07T10:30:30", state: "ok", items: [] },
+      now,
+    ).state,
+    "ok",
+  );
+});

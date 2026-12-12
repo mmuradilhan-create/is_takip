@@ -203,6 +203,7 @@ import {
 } from "./model.js";
 import {
   nextOutlookMeeting,
+  outlookLinker,
   outlookMeetingOf,
   outlookTimeRange,
   watchOutlookFeed,
@@ -3830,68 +3831,104 @@ export async function startMainApp() {
     onNewRecord: ({ type, values }) =>
       openEditor(null, "", "", type, { type, values }),
     getOutlook: () => outlookFeed?.feed().items || [],
-    onOpenMeeting: ({ recordId, outlookId, trigger }) => {
+    onOpenMeeting: ({ recordId, outlookId, close }) => {
       const id = recordId || meetingFromOutlook(outlookId);
-      if (!id) return;
+      if (!id) return false;
       if (!state.records.some((record) => record.id === id)) {
         toast("Bu toplantı artık bulunamıyor.", true);
-        return;
+        return false;
       }
-      openRecordPreview("meeting", id, trigger?.isConnected ? trigger : null);
+      close?.();
+      openRecordPreview(
+        "meeting",
+        id,
+        meetingTrigger(".dashboard-calendar", id, outlookId) ||
+          document.querySelector('[data-action="open-calendar"]'),
+      );
+      return true;
     },
   });
   outlookPanel = createOutlookMeetingsPanel({
     root: app,
     getFeed: () => outlookFeed?.feed() || { state: "off", items: [] },
     getRecords: () => state.records,
-    onOpen: (outlookId, trigger) => {
+    onOpen: (outlookId) => {
       const id = meetingFromOutlook(outlookId);
-      if (!id) return;
-      openRecordPreview(
-        "meeting",
-        id,
-        trigger?.isConnected ? trigger : null,
-      );
+      if (id)
+        openRecordPreview(
+          "meeting",
+          id,
+          meetingTrigger(".outlook-strip", id, outlookId),
+        );
     },
     onStart: (outlookId) => {
       const id = meetingFromOutlook(outlookId);
       if (!id || !setMeetingLive(id, true)) return;
-      meetingRecordPanel?.open(id, { section: "items" });
+      openRecordPreview(
+        "meeting",
+        id,
+        meetingTrigger(".outlook-strip", id, outlookId),
+        "items",
+      );
       document
         .querySelector("#meeting-item-input")
         ?.focus({ preventScroll: true });
     },
   });
   /**
-   * The ODAK meeting an Outlook meeting is: the one started from it before,
-   * or a new one saved now (Undo-able), on the Outlook meeting's date.
+   * Where focus goes back when a meeting's panel closes: the control that
+   * opened it, found again since saving the meeting redraws the page.
+   */
+  function meetingTrigger(scope, id, outlookId) {
+    const within = document.querySelector(scope);
+    if (!within) return null;
+    return (
+      (outlookId &&
+        within.querySelector(
+          `[data-calendar-outlook-id="${CSS.escape(outlookId)}"], [data-outlook-action="open"][data-outlook-id="${CSS.escape(outlookId)}"]`,
+        )) ||
+      within.querySelector(`[data-calendar-record-id="${CSS.escape(id)}"]`) ||
+      null
+    );
+  }
+  /**
+   * The ODAK meeting an Outlook meeting is: the one started from it before
+   * (also after it was moved in Outlook), or a new one saved now (Undo-able),
+   * on the Outlook meeting's date.
    */
   function meetingFromOutlook(outlookId) {
-    const linked = state.records.find(
-      (record) => record.type === "meeting" && record.outlookId === outlookId,
-    );
-    if (linked) return linked.id;
+    if (!outlookId) return null;
     const item = outlookFeed
       ?.feed()
       .items.find((entry) => entry.id === outlookId);
+    const linked = item
+      ? outlookLinker(state.records)(item)
+      : state.records.find(
+          (record) =>
+            record.type === "meeting" && record.outlookId === outlookId,
+        );
+    if (linked) return linked.id;
     if (!item) {
       toast("Outlook toplantısı artık bulunamıyor.", true);
       return null;
     }
-    const record = createRecord({
-      type: "meeting",
-      title: item.title,
-      sourceDate: item.date,
-      outlookId: item.id,
-    });
+    let record;
+    try {
+      record = createRecord({
+        type: "meeting",
+        title: item.title,
+        sourceDate: item.date,
+        outlookId: item.id,
+      });
+    } catch (error) {
+      toast(error.message || "Outlook toplantısı eklenemedi.", true);
+      return null;
+    }
     return saveRecords([...state.records, record], "Outlook toplantısını ekleme")
       ? record.id
       : null;
   }
-  // Every minute the file is read again: the calendar and the meetings
-  // page's Outlook part follow; the meetings list itself is redrawn only
-  // when the meetings changed and nothing is being worked on.
-  /** Today's meeting going on, or the next one, beside the clock. */
+  /** Today's meeting going on, or the next one, under the page title. */
   function renderNextMeeting() {
     const button = document.querySelector("#next-meeting");
     if (!button) return;
@@ -3902,9 +3939,7 @@ export async function startMainApp() {
       return;
     }
     const { item, phase } = next;
-    const linked = state.records.find(
-      (record) => record.type === "meeting" && record.outlookId === item.id,
-    );
+    const linked = outlookLinker(state.records)(item);
     const title = linked?.title || item.title;
     const lead = phase === "now" ? "Şimdi" : item.start.slice(11);
     const copy = button.querySelector(".next-meeting-copy");
@@ -3921,22 +3956,28 @@ export async function startMainApp() {
     const id = meetingFromOutlook(button?.dataset.outlookId);
     if (id) openRecordPreview("meeting", id, button);
   });
+  // The file is read every minute and on coming back to the window. The
+  // title line and the strip follow at once (they change with the clock);
+  // the calendar and the meetings list only when the meetings changed, and
+  // the list not while something on the page is being worked on: then the
+  // next read tries again.
   let outlookShown = "";
   outlookFeed = watchOutlookFeed({
     win: window,
     onChange: (feed) => {
       renderNextMeeting();
-      dashboardCalendar?.refresh();
       outlookPanel?.refresh();
-      const shown = JSON.stringify(feed);
+      const shown = `${today()}|${JSON.stringify(feed)}`;
       if (shown === outlookShown) return;
-      outlookShown = shown;
       if (
         state.view === "meeting" &&
-        !document.querySelector("dialog:modal, :popover-open") &&
-        !document.activeElement?.closest?.("#content input, #content textarea, #content select")
+        (document.querySelector("dialog:modal, :popover-open") ||
+          document.activeElement?.closest?.("#content"))
       )
-        renderContent();
+        return;
+      outlookShown = shown;
+      dashboardCalendar?.refresh();
+      if (state.view === "meeting") renderContent();
     },
   });
   meetingBoth = createMeetingBothUI({

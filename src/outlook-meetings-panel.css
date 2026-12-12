@@ -97,11 +97,13 @@
 
 /* Under the page title: today's meeting going on, or the next one. */
 .page-heading .next-meeting {
+  /* Never wider than the title's room: a long subject is cut, the top bar
+     keeps its row. */
+  contain: inline-size;
+  min-width: 220px;
   display: flex;
   align-items: center;
   gap: 5px;
-  max-width: 100%;
-  min-width: 0;
   margin: 3px 0 0;
   padding: 1px 6px 1px 2px;
   border: 0;
@@ -165,4 +167,19 @@
 
 [data-theme="dark"] .next-meeting.is-now .next-meeting-copy > b {
   color: #9fd3ae;
+}
+
+@media (max-width: 1250px) {
+  .page-heading .next-meeting {
+    min-width: 150px;
+  }
+}
+
+/* On phones the title row is a grid cell: the line simply fills it. */
+@media (max-width: 760px) {
+  .page-heading .next-meeting {
+    contain: none;
+    min-width: 0;
+    max-width: 100%;
+  }
 }

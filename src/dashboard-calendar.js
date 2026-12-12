@@ -204,7 +204,7 @@ export function createDashboardCalendar({
     const hint = entry.record
       ? `${title} · Toplantı${detail ? ` · ${detail}` : ""}`
       : `${title} · Outlook toplantısı${detail ? ` · ${detail}` : ""} · ODAK’ta toplantı kaydı aç`;
-    return `<button type="button" class="${small ? "calendar-cell-entry" : "calendar-entry"} calendar-meeting${entry.record ? "" : " is-outlook"}" data-calendar-action="open-meeting"${entry.record ? ` data-calendar-record-id="${esc(entry.record.id)}"` : ""}${item ? ` data-calendar-outlook-id="${esc(item.id)}"` : ""} title="${esc(hint)}">${small ? '<i aria-hidden="true"></i>' : icon("people")}<span><strong>${small && item ? `<time>${esc(item.start.slice(11))}</time> ` : ""}${esc(title)}</strong>${small ? "" : `<small class="calendar-entry-kind">${esc(detail || "Toplantı")}${item && !entry.record ? " · Outlook" : ""}</small>`}</span></button>`;
+    return `<button type="button" class="${small ? "calendar-cell-entry" : "calendar-entry"} calendar-meeting" data-calendar-action="open-meeting"${entry.record ? ` data-calendar-record-id="${esc(entry.record.id)}"` : ""}${item ? ` data-calendar-outlook-id="${esc(item.id)}"` : ""} title="${esc(hint)}">${small ? '<i aria-hidden="true"></i>' : icon("people")}<span><strong>${small && item ? `<time>${esc(item.start.slice(11))}</time> ` : ""}${esc(title)}</strong>${small ? "" : `<small class="calendar-entry-kind">${esc(detail || "Toplantı")}${item && !entry.record ? " · Outlook" : ""}</small>`}</span></button>`;
   }
 
   function entryMarkup(entry, small = false, fullDetails = true) {
@@ -297,6 +297,7 @@ export function createDashboardCalendar({
       action: button?.dataset.calendarAction,
       date: button?.dataset.calendarDate,
       id: button?.dataset.calendarRecordId,
+      outlookId: button?.dataset.calendarOutlookId,
       mode: button?.dataset.calendarMode,
     };
   }
@@ -319,8 +320,12 @@ export function createDashboardCalendar({
               element.dataset.calendarAction === descriptor.action &&
               (!descriptor.date ||
                 element.dataset.calendarDate === descriptor.date) &&
-              (!descriptor.id ||
-                element.dataset.calendarRecordId === descriptor.id) &&
+              // An Outlook meeting keeps its Outlook id also once it is in
+              // ODAK; other entries are found by their record.
+              (descriptor.outlookId
+                ? element.dataset.calendarOutlookId === descriptor.outlookId
+                : !descriptor.id ||
+                  element.dataset.calendarRecordId === descriptor.id) &&
               (!descriptor.mode ||
                 element.dataset.calendarMode === descriptor.mode) &&
               (!descriptor.agenda || element.closest(".calendar-day-agenda")),
@@ -487,11 +492,19 @@ export function createDashboardCalendar({
       // calendar steps aside first.
       const recordId = button.dataset.calendarRecordId || "";
       const outlookId = button.dataset.calendarOutlookId || "";
-      if (expanded) closeExpanded(false);
-      onOpenMeeting({ recordId, outlookId, trigger: expanded ? null : button });
+      onOpenMeeting({
+        recordId,
+        outlookId,
+        // Only once the meeting can open: it opens beside the page.
+        close: () => {
+          if (expanded) closeExpanded(false);
+        },
+      });
     } else if (action === "open-record") {
       const id = button.dataset.calendarRecordId;
-      const entry = allEntries().find((item) => item.record.id === id);
+      const entry = allEntries().find(
+        (item) => item.kind !== "meeting" && item.record?.id === id,
+      );
       if (entry && entry.date !== selectedDay) selectDay(entry.date);
       openCalendarEditor(() => onOpenRecord(id), expanded);
     } else if (action === "new-record") {

@@ -17,13 +17,17 @@ import {
 const source = outlookReaderSource();
 
 test("the Outlook reader only reads an Outlook that is already open", () => {
-  // Outlook is asked for only once OUTLOOK.EXE is seen running.
+  // Outlook is asked for only once this user's OUTLOOK.EXE is seen running,
+  // and created only while it has its window (not while closing).
+  assert.match(source, /Where-Object \{ \$_\.SessionId -eq \$session \}/);
   const attach = source.slice(source.indexOf("function Get-OdakOutlookApp"));
-  const running = attach.indexOf("Get-Process -Name 'OUTLOOK'");
+  const running = attach.indexOf("Get-OdakOwnProcess 'OUTLOOK'");
   assert.ok(running > 0);
   assert.ok(attach.indexOf("GetActiveObject('Outlook.Application')") > running);
+  const window = attach.indexOf("MainWindowHandle -ne [IntPtr]::Zero");
+  assert.ok(window > running);
   assert.ok(
-    attach.indexOf("New-Object -ComObject 'Outlook.Application'") > running,
+    attach.indexOf("New-Object -ComObject 'Outlook.Application'") > window,
   );
   assert.equal(source.match(/-ComObject/g).length, 1);
   // Nothing is written back to Outlook.
@@ -32,7 +36,9 @@ test("the Outlook reader only reads an Outlook that is already open", () => {
   assert.equal(OUTLOOK_FEED_FILE, "ODAK-Outlook.js");
   // It stops with the window helper and runs once per user.
   assert.match(source, /OpenExisting\(\$prefix\+'\.Ready'\)/);
-  assert.match(source, /\$prefix\+'\.Outlook'/);
+  assert.match(source, /\$prefix\+'\.Outlook\.'\+\$folderKey/);
+  // The calendar file goes once ODAK closes.
+  assert.match(source, /\[IO\.File\]::Delete\(\$target\)/);
 });
 
 test("the window helper starts the Outlook reader beside it once it is ready", () => {
@@ -76,8 +82,9 @@ function Appointment($subject,$start,$end,$extra) {
   return [pscustomobject]$item
 }
 $list=@(
-  (Appointment 'Haftalık durum' '2026-12-07T10:00' '2026-12-07T11:00' @{ Location=' Oda 3 ' }),
-  (Appointment 'Haftalık durum' '2026-12-14T10:00' '2026-12-14T11:00' $null),
+  (Appointment 'Haftalık durum' '2026-12-07T10:00' '2026-12-07T11:00' @{ Location=' Oda 3 '; IsRecurring=$true }),
+  (Appointment 'Haftalık durum' '2026-12-14T10:00' '2026-12-14T11:00' @{ IsRecurring=$true }),
+  (Appointment 'Doktor' '2026-12-08T08:00' '2026-12-08T09:00' @{ Location='Hastane'; Sensitivity=2 }),
   (Appointment 'İptal edilen' '2026-12-07T12:00' '2026-12-07T13:00' @{ MeetingStatus=5 }),
   (Appointment 'Reddedilen' '2026-12-07T14:00' '2026-12-07T15:00' @{ ResponseStatus=4 }),
   (Appointment 'Bayram' '2026-12-08T00:00' '2026-12-09T00:00' @{ AllDayEvent=$true }),
@@ -107,7 +114,9 @@ Write-OdakFeed $out (ConvertTo-OdakFeedScript $feed)
 Write-OdakFeed $out (ConvertTo-OdakFeedScript $feed)
 # Which programs run, and what asking Windows for Outlook gives.
 $script:running=@()
-function Get-Process { param([string]$Name,$ErrorAction) if ($script:running -contains $Name) { return [pscustomobject]@{ Name=$Name } } }
+$script:session=[Diagnostics.Process]::GetCurrentProcess().SessionId
+$script:window=[IntPtr]1
+function Get-Process { param([string]$Name,$ErrorAction) if ($script:running -contains $Name) { return [pscustomobject]@{ Name=$Name; SessionId=$script:session; MainWindowHandle=$script:window } } }
 function New-Object { if ($args[0] -eq '-ComObject') { if ($script:attach -is [string]) { throw $script:attach }; return $script:attach }; Microsoft.PowerShell.Utility\\New-Object @args }
 $at=[DateTime]'2026-12-07T09:30:00'
 $none=Read-OdakOutlook $at
@@ -117,9 +126,17 @@ $script:running=@('OUTLOOK','olk'); $script:attach=$app
 $classic=Read-OdakOutlook $at
 $script:attach='Sunucu yürütme başarısız'
 $refused=Read-OdakOutlook $at
+# Another user's Outlook on the same PC, or one closing (no window): never
+# asked for, so never started.
+$script:attach='Outlook başlatıldı'
+$script:running=@('OUTLOOK'); $script:session=$script:session+1
+$otherUser=Read-OdakOutlook $at
+$script:session=[Diagnostics.Process]::GetCurrentProcess().SessionId; $script:window=[IntPtr]::Zero
+$closing=Read-OdakOutlook $at
 [ordered]@{
   none=(ConvertTo-OdakFeedScript $none); newOnly=(ConvertTo-OdakFeedScript $newOnly)
   classic=(ConvertTo-OdakFeedScript $classic); refused=(ConvertTo-OdakFeedScript $refused)
+  otherUser=(ConvertTo-OdakFeedScript $otherUser); closing=(ConvertTo-OdakFeedScript $closing)
   recurrences=$items.IncludeRecurrences; sorted=$items.sorted; filter=$items.filter
   closed=(ConvertTo-OdakFeedScript (Get-OdakOutlookFeed $null ([DateTime]'2026-12-07T09:30:00')))
   broken=(ConvertTo-OdakFeedScript (Get-OdakOutlookFeed $broken ([DateTime]'2026-12-07T09:30:00')))
@@ -143,22 +160,32 @@ $refused=Read-OdakOutlook $at
     assert.equal(written.state, "ok");
     assert.equal(written.readAt, "2026-12-07T09:30:00");
     assert.deepEqual(JSON.parse(JSON.stringify(written.items)), [
+      // One occurrence of a series is told apart by its day; a single
+      // meeting keeps its id however it is moved.
       {
-        id: "G-Haftalık durum|2026-12-07T10:00",
+        id: "G-Haftalık durum|2026-12-07",
         title: "Haftalık durum",
         start: "2026-12-07T10:00",
         end: "2026-12-07T11:00",
         location: "Oda 3",
       },
       {
-        id: "G-Haftalık durum|2026-12-14T10:00",
+        id: "G-Haftalık durum|2026-12-14",
         title: "Haftalık durum",
         start: "2026-12-14T10:00",
         end: "2026-12-14T11:00",
         location: "",
       },
+      // A private appointment shows only that it is there.
       {
-        id: "E-9|2026-12-09T16:00",
+        id: "G-Doktor",
+        title: "(Özel)",
+        start: "2026-12-08T08:00",
+        end: "2026-12-08T09:00",
+        location: "",
+      },
+      {
+        id: "E-9",
         title: "(Konusuz)",
         start: "2026-12-09T16:00",
         end: "2026-12-09T16:30",
@@ -166,7 +193,7 @@ $refused=Read-OdakOutlook $at
       },
       // A week back is read too; earlier and later ones are not.
       {
-        id: "G-Geçen hafta|2026-11-30T09:00",
+        id: "G-Geçen hafta",
         title: "Geçen hafta",
         start: "2026-11-30T09:00",
         end: "2026-11-30T10:00",
@@ -186,7 +213,9 @@ $refused=Read-OdakOutlook $at
     assert.equal(read(result.newOnly).state, "new");
     const classic = read(result.classic);
     assert.equal(classic.state, "ok", classic.message);
-    assert.equal(classic.items.length, 4);
+    assert.equal(classic.items.length, 5);
+    assert.equal(read(result.otherUser).state, "closed");
+    assert.equal(read(result.closing).state, "closed");
     const refused = read(result.refused);
     assert.equal(refused.state, "error");
     assert.match(refused.message, /Sunucu yürütme başarısız/);

@@ -1,5 +1,6 @@
 import { createRecord, localDate } from "./model.js";
 import {
+  outlookLinker,
   outlookMeetingOf,
   outlookStatusText,
   outlookTimeRange,
@@ -184,6 +185,9 @@ export function createWidgetWork({
   // The item being written over in place, and what has been typed so far.
   let meetingEditId = null;
   let meetingEditDraft = "";
+  // The text the edit box was drawn with: typing does not change the drawing,
+  // so a redraw keeps the box, its caret and its own undo.
+  let meetingEditSeed = "";
   const reminderStrip = document.getElementById("widget-reminders");
   const reminderList = document.getElementById("widget-reminder-list");
   let reminderSaving = false;
@@ -687,10 +691,14 @@ export function createWidgetWork({
               : 4;
     const newer = (a, b) =>
       String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+    // Today's meetings from Outlook by their Outlook time, others after.
+    const timeOf = (record) =>
+      outlookMeetingOf(record, outlook.feed())?.start || "~";
     open.sort((a, b) => {
       const ga = group(a.sourceDate);
       const gb = group(b.sourceDate);
       if (ga !== gb) return ga - gb;
+      if (ga === 0) return timeOf(a).localeCompare(timeOf(b)) || newer(a, b);
       if (ga === 1)
         return a.sourceDate.localeCompare(b.sourceDate) || newer(a, b);
       if (ga === 2 || ga === 4)
@@ -802,14 +810,12 @@ export function createWidgetWork({
   function startOutlookMeeting(outlookId) {
     if (!workspace || unavailable || meetingSaving) return;
     synchronize();
-    const linked = workspace.records.find(
-      (record) => record.type === "meeting" && record.outlookId === outlookId,
-    );
+    const item = outlook.feed().items.find((entry) => entry.id === outlookId);
+    const linked = item ? outlookLinker(workspace.records)(item) : null;
     if (linked) {
       startMeeting(linked.id);
       return;
     }
-    const item = outlook.feed().items.find((entry) => entry.id === outlookId);
     if (!item) {
       onMessage("Outlook toplantısı artık bulunamıyor.", "error");
       render();
@@ -865,7 +871,7 @@ export function createWidgetWork({
       const label = escapeHtml(item.text);
       const body =
         item.id === meetingEditId
-          ? `<textarea id="wb-meeting-edit" class="wb-meeting-edit" data-wb="meeting-edit-field" data-id="${escapeHtml(item.id)}" rows="1" maxlength="2000" aria-label="Maddeyi düzenle">${escapeHtml(meetingEditDraft)}</textarea>`
+          ? `<textarea id="wb-meeting-edit" class="wb-meeting-edit" data-wb="meeting-edit-field" data-id="${escapeHtml(item.id)}" rows="1" maxlength="2000" aria-label="Maddeyi düzenle">${escapeHtml(meetingEditSeed)}</textarea>`
           : `<button type="button" class="wb-meeting-text" data-wb="meeting-edit" data-id="${escapeHtml(item.id)}" title="Düzenle">${label}</button>`;
       const remove = `<button type="button" class="wb-meeting-delete" data-wb="meeting-delete" data-id="${escapeHtml(item.id)}" aria-label="${label}: sil" title="Sil"${meetingSaving ? " disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
       return `<li class="wb-meeting-item is-${item.kind}${ticked ? " is-done" : ""}">${mark}${body}${remove}</li>`;
@@ -877,19 +883,29 @@ export function createWidgetWork({
       list.length
         ? `<p class="wb-meeting-group">${label}</p><ol>${list.map(line).join("")}</ol>`
         : "";
+    const editBefore = meetingItems.querySelector("#wb-meeting-edit");
+    const caret =
+      editBefore && document.activeElement === editBefore
+        ? [editBefore.selectionStart, editBefore.selectionEnd]
+        : null;
     setList(
       meetingItems,
       `${group("Kararlar", decisions)}${group("Notlar", notes)}`,
     );
     const edit = meetingItems.querySelector("#wb-meeting-edit");
     if (edit) {
+      // Redrawn for another reason: what was typed and the caret come back.
+      if (edit !== editBefore && editBefore) {
+        edit.value = meetingEditDraft;
+        if (caret && document.activeElement === edit)
+          edit.setSelectionRange(caret[0], caret[1]);
+      }
       fitMeetingEdit(edit);
-      if (document.activeElement === edit && edit.selectionStart === 0)
-        edit.setSelectionRange(edit.value.length, edit.value.length);
     } else if (meetingEditId) {
       // The item went away elsewhere; there is nothing left to write over.
       meetingEditId = null;
       meetingEditDraft = "";
+      meetingEditSeed = "";
     }
     if (!meetingEditId) meetingItems.scrollTop = meetingItems.scrollHeight;
     meetingKindButton.dataset.kind = meetingKind;
@@ -945,7 +961,8 @@ export function createWidgetWork({
     const file = pastedImage(event);
     if (!file) return;
     event.preventDefault();
-    if (!workspace || unavailable || !liveMeeting(records)) return;
+    const live = workspace && !unavailable ? liveMeeting(records) : null;
+    if (!live) return;
     let imageId;
     try {
       imageId = await saveImage(file);
@@ -953,7 +970,10 @@ export function createWidgetWork({
       onMessage(failure?.message || "Resim eklenemedi.", "error");
       return;
     }
-    changeLiveMeeting(
+    // The picture belongs to the meeting it was pasted in, even if another
+    // window ended or changed meetings meanwhile.
+    changeRecord(
+      live.id,
       (record) => attachImage(record, { id: imageId, from: "meeting" }),
       "Resim ekleme",
     );
@@ -1034,6 +1054,7 @@ export function createWidgetWork({
     if (!item) return;
     meetingEditId = id;
     meetingEditDraft = item.text;
+    meetingEditSeed = item.text;
     render();
     const edit = meetingItems.querySelector("#wb-meeting-edit");
     edit?.focus({ preventScroll: true });
@@ -1454,6 +1475,7 @@ export function createWidgetWork({
     note.removeEventListener("input", onInput);
     note.removeEventListener("blur", onBlur);
     document.removeEventListener("keydown", onKeydown, true);
+    outlook.stop();
     bell?.destroy();
   }
 

@@ -233,7 +233,13 @@ export function startStandaloneWidget() {
     if (id === liveMeetingId) return;
     const started = Boolean(id);
     liveMeetingId = id;
-    if (started) setPane("meeting");
+    // While a note is being written elsewhere in the widget, the meeting tab
+    // only shows its dot: switching would hide the box being typed in.
+    const focused = document.activeElement;
+    const typing =
+      focused?.matches?.("textarea, input") &&
+      !focused.closest(".wb-meeting, .wb-meeting-list");
+    if (started && !typing) setPane("meeting");
     else syncMeetingTab();
   }
 

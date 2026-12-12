@@ -20,14 +20,61 @@ const localTime = (value) => {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
+/** A date and time that exists as written (no 30 February rolled over). */
+const realStamp = (value) => {
+  const parsed = localTime(value);
+  return Boolean(parsed) && localDate(parsed) === value.slice(0, 10);
+};
+
+/**
+ * Outlook ids are "key" for a single meeting, so it keeps its id when moved,
+ * and "key|date" for one occurrence of a series. Records saved by 1.19 hold
+ * "key|dateTtime"; they still match on the key and the day.
+ */
+function outlookParts(id) {
+  const value = String(id || "");
+  const bar = value.indexOf("|");
+  return bar < 0
+    ? [value, ""]
+    : [value.slice(0, bar), value.slice(bar + 1, bar + 11)];
+}
+
+export function sameOutlookMeeting(storedId, item) {
+  if (!storedId || !item?.id) return false;
+  if (storedId === item.id) return true;
+  const [key, day] = outlookParts(storedId);
+  const [itemKey, itemDay] = outlookParts(item.id);
+  return (
+    Boolean(key) && key === itemKey && (!itemDay || !day || day === itemDay)
+  );
+}
+
+/** Finds, for an Outlook meeting, the ODAK meeting started from it. */
+export function outlookLinker(records) {
+  const byKey = new Map();
+  for (const record of records || []) {
+    if (record?.type !== "meeting" || !record.outlookId) continue;
+    const [key] = outlookParts(record.outlookId);
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(record);
+  }
+  return (item) => {
+    const candidates = byKey.get(outlookParts(item?.id)[0]) || [];
+    return (
+      candidates.find((record) => record.outlookId === item.id) ||
+      candidates.find((record) => sameOutlookMeeting(record.outlookId, item)) ||
+      null
+    );
+  };
+}
+
 /** What the page may use of a feed: a state and well-formed meetings. */
 export function normalizeOutlookFeed(raw, now = new Date()) {
   if (!raw || typeof raw !== "object") return { state: "none", items: [] };
   const readAt = localTime(String(raw.readAt || ""));
-  if (
-    !readAt ||
-    now.getTime() - readAt.getTime() > OUTLOOK_STALE_MINUTES * 60000
-  )
+  const age = readAt ? now.getTime() - readAt.getTime() : NaN;
+  // Too old, or "read" more than a minute from now (a clock change): stale.
+  if (!(age <= OUTLOOK_STALE_MINUTES * 60000 && age >= -60000))
     return { state: "none", items: [] };
   const state = ["ok", "closed", "new", "error"].includes(raw.state)
     ? raw.state
@@ -45,7 +92,7 @@ export function normalizeOutlookFeed(raw, now = new Date()) {
     const end = text(entry?.end, 16);
     if (!id || !title || seen.has(id)) continue;
     if (!STAMP.test(start) || !STAMP.test(end) || end <= start) continue;
-    if (!localTime(start) || !localTime(end)) continue;
+    if (!realStamp(start) || !realStamp(end)) continue;
     seen.add(id);
     items.push({
       id,
@@ -71,14 +118,10 @@ export function outlookTimeRange(item) {
  */
 export function todaysOutlookMeetings(feed, records, now = new Date()) {
   const today = localDate(now);
-  const linked = new Set(
-    (records || [])
-      .filter((record) => record?.type === "meeting" && record.outlookId)
-      .map((record) => record.outlookId),
-  );
+  const linked = outlookLinker(records);
   const clock = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   return (feed?.items || [])
-    .filter((item) => item.date === today && !linked.has(item.id))
+    .filter((item) => item.date === today && !linked(item))
     .map((item) => ({
       ...item,
       phase: item.end <= clock ? "over" : item.start <= clock ? "now" : "later",
@@ -127,8 +170,11 @@ export function nextOutlookMeeting(feed, now = new Date()) {
 /** The Outlook meeting a record was started from, when it is in the feed. */
 export function outlookMeetingOf(record, feed) {
   if (!record?.outlookId) return null;
+  const items = feed?.items || [];
   return (
-    (feed?.items || []).find((item) => item.id === record.outlookId) || null
+    items.find((item) => item.id === record.outlookId) ||
+    items.find((item) => sameOutlookMeeting(record.outlookId, item)) ||
+    null
   );
 }
 
@@ -168,10 +214,14 @@ export function watchOutlookFeed({
     script.async = true;
     loading = script;
     const done = () => {
+      if (loading !== script) return;
+      win.clearTimeout(giveUp);
       script.remove();
       loading = null;
       settle();
     };
+    // A file that never answers must not stop later reads.
+    const giveUp = win.setTimeout(done, 15000);
     script.addEventListener("load", done);
     script.addEventListener("error", done);
     win.document.head.append(script);

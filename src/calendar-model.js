@@ -1,5 +1,6 @@
 import { matchesDashboardQuery } from "./dashboard-model.js";
 import { makePlanningPeriod } from "./planning-periods.js";
+import { outlookLinker } from "./outlook-meetings.js";
 
 const CLOSED = new Set(["completed", "cancelled", "transferred"]);
 const PRIORITY = { urgent: 0, high: 1, normal: 2, low: 3 };
@@ -40,7 +41,10 @@ function daysFrom(start, count) {
 }
 
 const KIND_ORDER = { meeting: 0, due: 1, followup: 2 };
-const folded = (value) => String(value || "").toLocaleLowerCase("tr-TR");
+const folded = (value) =>
+  String(value || "")
+    .normalize("NFC")
+    .toLocaleLowerCase("tr-TR");
 
 /**
  * Meetings on the calendar: open ODAK meetings on their date, and Outlook
@@ -48,24 +52,21 @@ const folded = (value) => String(value || "").toLocaleLowerCase("tr-TR");
  * started in ODAK shows once, as that record with the Outlook time.
  */
 function meetingEntries(records, outlook, query) {
-  const byOutlook = new Map(
-    records
-      .filter((record) => record.type === "meeting" && record.outlookId)
-      .map((record) => [record.outlookId, record]),
-  );
+  const linked = outlookLinker(records);
   const shown = new Set();
   const words = folded(query).trim();
   const fromOutlook = (Array.isArray(outlook) ? outlook : []).flatMap(
     (item) => {
       const date = validDate(item?.date);
       if (!date) return [];
-      const record = byOutlook.get(item.id) || null;
+      const record = linked(item);
       if (record) shown.add(record.id);
-      const matches = record
-        ? matchesDashboardQuery(record, query)
-        : !words ||
-          folded(item.title).includes(words) ||
-          folded(item.location).includes(words);
+      // Found by the record's words or by what Outlook says (title, place).
+      const matches =
+        !words ||
+        folded(item.title).includes(words) ||
+        folded(item.location).includes(words) ||
+        Boolean(record && matchesDashboardQuery(record, query));
       return matches
         ? [
             {

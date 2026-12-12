@@ -284,3 +284,113 @@ test("without the Windows package the meetings page has no Outlook part", async 
   await expect(page.locator(".meeting-table")).toBeVisible();
   await expect(page.locator(".outlook-strip")).toHaveCount(0);
 });
+
+test("with Outlook meetings on the calendar a deadline still opens its record", async ({
+  page,
+}) => {
+  await open(page, {
+    records: [
+      createRecord({
+        id: "d1",
+        title: "Rapor teslimi",
+        dueDate: "2026-12-08",
+        createdAt: STAMP,
+        updatedAt: STAMP,
+      }),
+    ],
+  });
+  const calendar = page.locator(".dashboard-calendar");
+  await calendar
+    .locator(
+      '[data-calendar-action="select-day"][data-calendar-date="2026-12-08"]',
+    )
+    .click();
+  const agenda = calendar.locator(".calendar-day-agenda");
+  // The day has an Outlook meeting not in ODAK before the deadline.
+  await expect(agenda.locator(".calendar-meeting strong")).toHaveText([
+    "Satın alma",
+  ]);
+  await agenda.locator('[data-calendar-record-id="d1"]').click();
+  await expect(page.locator("#editor")).toBeVisible();
+});
+
+test("a meeting moved in Outlook stays the ODAK meeting started from it", async ({
+  page,
+}) => {
+  await open(page, {
+    records: [
+      // Started from Outlook at 10:30 with an id from 1.19; Outlook now has
+      // it at 14:00 under its plain key.
+      createRecord({
+        id: "moved",
+        type: "meeting",
+        title: "Müşteri görüşmesi (ODAK)",
+        sourceDate: "2026-12-07",
+        outlookId: "G-2|2026-12-07T10:30",
+        createdAt: STAMP,
+        updatedAt: STAMP,
+      }),
+    ],
+  });
+  const agenda = page.locator(".dashboard-calendar .calendar-day-agenda");
+  await expect(
+    agenda.locator('.calendar-meeting[data-calendar-record-id="moved"] small'),
+  ).toHaveText("14:00–15:00 · Teams");
+  await expect(agenda.locator(".calendar-meeting")).toHaveCount(3);
+  await page.locator('#nav [data-view="meeting"]').click();
+  const chip = page.locator('.outlook-chip[data-outlook-id="G-2"]');
+  await expect(chip.locator(".planning-prompt-count")).toHaveText("ODAK’ta");
+  await chip
+    .getByRole("button", { name: /Müşteri görüşmesi \(ODAK\).*toplantıyı aç/ })
+    .click();
+  await expect(
+    page.locator("#meeting-record-panel .meeting-record-title"),
+  ).toHaveText("Müşteri görüşmesi (ODAK)");
+  expect(
+    (await stored(page)).filter((record) => record.type === "meeting"),
+  ).toHaveLength(3);
+  await expect(
+    page.locator('.meeting-table tr[data-id="moved"] .meeting-date'),
+  ).toHaveText("Toplantı: 7 Ara · 14:00–15:00");
+});
+
+test("a long meeting name under the title keeps the top bar on one row", async ({
+  page,
+}) => {
+  await open(page);
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.route("**/ODAK-Outlook.js*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: `window.ODAK_OUTLOOK=${JSON.stringify({
+        ...FEED,
+        items: [
+          meeting(
+            "G-L",
+            "Müşteri görüşmesi – Q4 bütçe değerlendirmesi ve yıllık plan toplantısı tüm ekip katılımıyla",
+            "2026-12-07T16:00",
+            "2026-12-07T17:00",
+          ),
+        ],
+      })};`,
+    }),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const next = page.locator("#next-meeting");
+  await expect(next.locator(".next-meeting-copy b")).toHaveText("16:00");
+  const box = (selector) =>
+    page.locator(selector).evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return { top: Math.round(rect.top), right: Math.round(rect.right) };
+    });
+  const search = await box(".topbar .search");
+  const settings = await box(".settings-trigger");
+  // Same row as the search box (a pixel or two of rounding aside).
+  expect(Math.abs(settings.top - search.top)).toBeLessThanOrEqual(4);
+  expect(settings.right).toBeLessThanOrEqual(1000);
+  const title = await box("#page-title");
+  const nextBox = await box("#next-meeting");
+  expect(nextBox.right).toBeLessThanOrEqual((await box(".topbar-right")).right);
+  expect(nextBox.right).toBeLessThan(search.right);
+  expect(title.top).toBeLessThan(nextBox.top);
+});

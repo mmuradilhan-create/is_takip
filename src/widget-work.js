@@ -962,7 +962,10 @@ export function createWidgetWork({
     if (!file) return;
     event.preventDefault();
     const live = workspace && !unavailable ? liveMeeting(records) : null;
-    if (!live) return;
+    if (!live) {
+      onMessage("Resim, süren bir toplantıya eklenir.", "error");
+      return;
+    }
     let imageId;
     try {
       imageId = await saveImage(file);
@@ -985,7 +988,10 @@ export function createWidgetWork({
     if (!file) return;
     event.preventDefault();
     const recordId = selected()?.entry.recordId;
-    if (!recordId || !workspace || unavailable) return;
+    if (!recordId || !workspace || unavailable) {
+      onMessage("Resim, çalışılan bir işe eklenir.", "error");
+      return;
+    }
     let imageId;
     try {
       imageId = await saveImage(file);

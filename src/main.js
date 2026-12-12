@@ -818,6 +818,8 @@ export async function startMainApp() {
       );
     }
   }
+  // Restore reads at most 400 MB; the pictures leave room for the rest.
+  const BACKUP_IMAGES_LIMIT = 380 * 1024 * 1024;
   async function backupRecords() {
     try {
       workspaceStore.synchronize(localStorage.getItem(STORAGE_KEY));
@@ -827,11 +829,16 @@ export async function startMainApp() {
         state.records,
       );
       const records = state.records;
-      // The pictures the records point to travel with them.
-      const images = await exportImages(
+      // The pictures the records point to travel with them, each written
+      // as its own part so a large backup never becomes one huge text.
+      const exported = await exportImages(
         records.flatMap((record) => recordImages(record).map((entry) => entry.id)),
       );
-      const data = JSON.stringify(
+      // A backup larger than a restore accepts would be of no use: then the
+      // records go without their pictures, and the message says so.
+      const fits = exported.size < BACKUP_IMAGES_LIMIT;
+      const images = fits ? exported.images : [];
+      const base = JSON.stringify(
         {
           ...validateStore({ version: 1, records }),
           ...(Object.hasOwn(preferences, "choiceLists")
@@ -839,12 +846,19 @@ export async function startMainApp() {
             : {}),
           ...(workspaceStore?.hasNotes ? { notes: workspaceStore.notes } : {}),
           workDrafts: drafts,
-          ...(images.length ? { images } : {}),
         },
         null,
         2,
       );
-      const blob = new Blob([data], { type: "application/json" });
+      const parts = images.length
+        ? [
+            base.slice(0, base.lastIndexOf("}")).trimEnd(),
+            ',\n  "images": [\n    ',
+            images.join(",\n    "),
+            "\n  ]\n}",
+          ]
+        : [base];
+      const blob = new Blob(parts, { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -853,9 +867,19 @@ export async function startMainApp() {
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast(
-        `Kayıt yedeği indirildi. ${drafts.entries.length} çalışma taslağı${images.length ? ` ve ${images.length} resim` : ""} dahil.`,
-      );
+      const lost = exported.missing
+        ? ` ${exported.missing} resim bulunamadığı için yedekte yok.`
+        : "";
+      if (!fits && exported.images.length)
+        toast(
+          `Kayıt yedeği resimsiz indirildi: resimler ${Math.round(exported.size / 1048576)} MB, yedeğe sığmıyor. Bazı resimleri kaldırıp yeniden dene.${lost}`,
+          true,
+        );
+      else
+        toast(
+          `Kayıt yedeği indirildi. ${drafts.entries.length} çalışma taslağı${images.length ? ` ve ${images.length} resim` : ""} dahil.${lost}`,
+          Boolean(exported.missing),
+        );
     } catch (error) {
       toast(error.message || "Kayıt yedeği hazırlanamadı.", true);
     }
@@ -1024,6 +1048,7 @@ export async function startMainApp() {
     }
     render();
     reminderBell?.refresh();
+    imageViewer?.refresh();
   }
   function workspaceDomainSnapshot(records, currentPreferences) {
     return JSON.stringify({

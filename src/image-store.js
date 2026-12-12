@@ -11,6 +11,16 @@ const STORE = "images";
 // A picture larger than this is scaled down before it is kept.
 const MAX_BYTES = 2.5 * 1024 * 1024;
 const MAX_SIDE = 2560;
+// One that stays larger than this (it could not be scaled) is refused.
+const MAX_KEPT_BYTES = 20 * 1024 * 1024;
+// Pictures the browser shows as they are; others (e.g. SVG) are refused.
+const KINDS = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/bmp",
+]);
 
 let opening = null;
 const urls = new Map();
@@ -18,36 +28,71 @@ const urls = new Map();
 function openStore(owner = globalThis) {
   if (!owner.indexedDB)
     return Promise.reject(new Error("Bu tarayıcı resimleri saklayamıyor."));
-  opening ??= new Promise((resolve, reject) => {
+  if (opening) return opening;
+  const pending = new Promise((resolve, reject) => {
     const request = owner.indexedDB.open(DB_NAME, 1);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE))
         request.result.createObjectStore(STORE, { keyPath: "id" });
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      // Chrome may close the store (site data cleared, low disk); the next
+      // use opens it again instead of failing until a reload.
+      const forget = () => {
+        if (opening === pending) opening = null;
+      };
+      db.onclose = forget;
+      db.onversionchange = () => {
+        db.close();
+        forget();
+      };
+      resolve(db);
+    };
     request.onerror = () => {
-      opening = null;
+      if (opening === pending) opening = null;
       reject(request.error || new Error("Resim deposu açılamadı."));
     };
   });
-  return opening;
+  opening = pending;
+  return pending;
 }
 
-function run(mode, work) {
-  return openStore().then(
-    (db) =>
-      new Promise((resolve, reject) => {
-        const transaction = db.transaction(STORE, mode);
-        const store = transaction.objectStore(STORE);
-        let result;
-        Promise.resolve(work(store, (value) => (result = value))).catch(reject);
-        transaction.oncomplete = () => resolve(result);
-        transaction.onerror = () =>
-          reject(transaction.error || new Error("Resim deposu yazılamadı."));
-        transaction.onabort = () =>
-          reject(transaction.error || new Error("Resim deposu yazılamadı."));
-      }),
-  );
+/** The browser's own (English) storage errors, said in Turkish. */
+function storeError(error, fallback) {
+  if (error?.name === "QuotaExceededError")
+    return new Error(
+      "Resim deposu dolu. Bazı resimleri kaldırıp yeniden dene.",
+    );
+  if (error?.name === "InvalidStateError")
+    return new Error("Resim deposu kapandı; yeniden dene.");
+  return error instanceof Error ? error : new Error(fallback);
+}
+
+function run(mode, work, retried = false) {
+  return openStore().then((db) => {
+    let transaction;
+    try {
+      transaction = db.transaction(STORE, mode);
+    } catch (error) {
+      // A store closed behind our back: open it again, once.
+      if (error?.name === "InvalidStateError" && !retried) {
+        opening = null;
+        return run(mode, work, true);
+      }
+      throw storeError(error, "Resim deposu açılamadı.");
+    }
+    return new Promise((resolve, reject) => {
+      const store = transaction.objectStore(STORE);
+      let result;
+      Promise.resolve(work(store, (value) => (result = value))).catch(reject);
+      transaction.oncomplete = () => resolve(result);
+      transaction.onerror = () =>
+        reject(storeError(transaction.error, "Resim deposu yazılamadı."));
+      transaction.onabort = () =>
+        reject(storeError(transaction.error, "Resim deposu yazılamadı."));
+    });
+  });
 }
 
 const request = (operation) =>
@@ -84,9 +129,11 @@ async function prepare(blob) {
 
 /** Keeps a picture and gives its new id. */
 export async function saveImage(blob) {
-  if (!(blob instanceof Blob) || !blob.type.startsWith("image/"))
-    throw new Error("Yalnız resim eklenebilir.");
+  if (!(blob instanceof Blob) || !KINDS.has(blob.type))
+    throw new Error("Yalnız PNG, JPEG, GIF, WebP ya da BMP resim eklenebilir.");
   const kept = await prepare(blob);
+  if (kept.size > MAX_KEPT_BYTES)
+    throw new Error("Resim çok büyük; en fazla 20 MB olabilir.");
   const id = newImageId();
   await run("readwrite", (store) =>
     store.put({
@@ -115,10 +162,15 @@ export async function imageUrl(id) {
   return url;
 }
 
-/** The first picture in a paste, or null when it holds none. */
+/**
+ * The first picture in a paste, or null when it holds none. A paste that
+ * also carries text (Excel cells, Word) is text: it pastes as usual.
+ */
 export function pastedImage(event) {
-  const items = event?.clipboardData?.items;
+  const data = event?.clipboardData;
+  const items = data?.items;
   if (!items) return null;
+  if (String(data.getData?.("text/plain") || "").trim()) return null;
   for (const item of items)
     if (item.kind === "file" && item.type.startsWith("image/"))
       return item.getAsFile();
@@ -183,20 +235,31 @@ const toBase64 = (blob) =>
     reader.readAsDataURL(blob);
   });
 
-/** The pictures the backup carries: those its records point to. */
+/**
+ * The pictures the backup carries: those its records point to. Each comes
+ * back as its own JSON text, so a large backup is never one huge string;
+ * `missing` counts those that could not be read.
+ */
 export async function exportImages(ids) {
-  const out = [];
-  for (const id of ids) {
+  const images = [];
+  let missing = 0;
+  let size = 0;
+  for (const id of new Set(ids)) {
     const entry = await readImage(id).catch(() => null);
-    if (!entry?.blob) continue;
-    out.push({
+    if (!entry?.blob) {
+      missing++;
+      continue;
+    }
+    const text = JSON.stringify({
       id,
       type: entry.type || entry.blob.type || "image/png",
       createdAt: entry.createdAt,
       data: await toBase64(entry.blob),
     });
+    size += text.length;
+    images.push(text);
   }
-  return out;
+  return { images, missing, size };
 }
 
 /** Reads a backup's pictures; throws before anything is stored. */
@@ -221,10 +284,9 @@ export function imagesFromBackup(value) {
       blob: new Blob([bytes], { type: entry.type }),
       type: entry.type,
       size: bytes.length,
-      createdAt:
-        typeof entry.createdAt === "string"
-          ? entry.createdAt
-          : new Date().toISOString(),
+      // Kept as of now: the day's grace then covers a restore while another
+      // window clears unused pictures.
+      createdAt: new Date().toISOString(),
     };
   });
 }
@@ -310,6 +372,7 @@ export function createImageViewer({
   let recordId = null;
   let imageId = null;
   let trigger = null;
+  let triggerKey = "";
 
   const record = () => getRecords().find((item) => item.id === recordId);
 
@@ -364,11 +427,26 @@ export function createImageViewer({
     hydrateImages(dialog);
   }
 
+  /** Focus on the wanted control, or one that can take it. */
+  function focusIn(selector) {
+    const wanted = selector ? dialog.querySelector(selector) : null;
+    (wanted && !wanted.disabled
+      ? wanted
+      : dialog.querySelector(".image-viewer-thumb.is-current") ||
+        dialog.querySelector('.modal-footer [data-viewer="close"]')
+    )?.focus({ preventScroll: true });
+  }
+
   function open(id, picture, from = null) {
     recordId = id;
     imageId = picture;
     trigger = from;
+    // Where focus goes back: found again if the page redrew meanwhile.
+    triggerKey = from
+      ? `[data-action="${from.dataset.action || ""}"][data-id="${from.dataset.id || ""}"][data-image-id="${from.dataset.imageId || ""}"]`
+      : "";
     render();
+    if (recordId === null) return;
     if (!dialog.open) dialog.showModal();
     dialog.querySelector('.modal-footer [data-viewer="close"]')?.focus({
       preventScroll: true,
@@ -379,8 +457,14 @@ export function createImageViewer({
     if (dialog.open) dialog.close();
     recordId = null;
     imageId = null;
-    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    const back = trigger?.isConnected
+      ? trigger
+      : triggerKey
+        ? root.ownerDocument.querySelector(triggerKey)
+        : null;
+    back?.focus({ preventScroll: true });
     trigger = null;
+    triggerKey = "";
   }
 
   function step(delta) {
@@ -390,9 +474,7 @@ export function createImageViewer({
     if (!next) return;
     imageId = next.id;
     render();
-    dialog
-      .querySelector(`[data-viewer="${delta < 0 ? "previous" : "next"}"]`)
-      ?.focus({ preventScroll: true });
+    focusIn(`[data-viewer="${delta < 0 ? "previous" : "next"}"]`);
   }
 
   async function act(action, control) {
@@ -416,12 +498,16 @@ export function createImageViewer({
         const images = recordImages(current);
         const index = images.findIndex((entry) => entry.id === imageId);
         const neighbour = images[index + 1] || images[index - 1];
-        if (await onRemove(recordId, imageId)) {
+        const removing = imageId;
+        // The neighbour is the open picture before saving: the save tells
+        // the viewer about the change, and it must not close for it.
+        if (neighbour) imageId = neighbour.id;
+        if (await onRemove(recordId, removing)) {
           if (neighbour) {
-            imageId = neighbour.id;
             render();
+            focusIn(null);
           } else close();
-        }
+        } else imageId = removing;
       }
     } catch (error) {
       onMessage(error?.message || "Resim işlenemedi.", true);
@@ -449,7 +535,15 @@ export function createImageViewer({
   return {
     open,
     close,
-    refresh: () => dialog.open && render(),
+    // A picture taken away elsewhere closes the viewer; otherwise it stays
+    // as it is (a redraw would move focus).
+    refresh() {
+      if (
+        dialog.open &&
+        !recordImages(record()).some((entry) => entry.id === imageId)
+      )
+        close();
+    },
     get isOpen() {
       return dialog.open;
     },

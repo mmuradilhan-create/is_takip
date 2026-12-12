@@ -26,29 +26,36 @@ async function seed(page, records) {
   );
 }
 
-/** Pastes a small drawn picture into the element, as Ctrl+V would. */
-async function pastePicture(locator, color = "#4c7d45") {
-  await locator.evaluate(async (element, color) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 120;
-    canvas.height = 80;
-    const context = canvas.getContext("2d");
-    context.fillStyle = color;
-    context.fillRect(0, 0, 120, 80);
-    const blob = await new Promise((resolve) =>
-      canvas.toBlob(resolve, "image/png"),
-    );
-    const data = new DataTransfer();
-    data.items.add(new File([blob], "ekran.png", { type: "image/png" }));
-    element.focus();
-    element.dispatchEvent(
-      new ClipboardEvent("paste", {
-        clipboardData: data,
-        bubbles: true,
-        cancelable: true,
-      }),
-    );
-  }, color);
+/**
+ * Pastes a small drawn picture into the element, as Ctrl+V would; with text,
+ * the paste also carries it (as copying Excel cells does).
+ */
+async function pastePicture(locator, color = "#4c7d45", text = "") {
+  await locator.evaluate(
+    async (element, [color, text]) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 120;
+      canvas.height = 80;
+      const context = canvas.getContext("2d");
+      context.fillStyle = color;
+      context.fillRect(0, 0, 120, 80);
+      const blob = await new Promise((resolve) =>
+        canvas.toBlob(resolve, "image/png"),
+      );
+      const data = new DataTransfer();
+      data.items.add(new File([blob], "ekran.png", { type: "image/png" }));
+      if (text) data.setData("text/plain", text);
+      element.focus();
+      element.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    },
+    [color, text],
+  );
 }
 
 test("a picture pasted in a meeting's panel is kept with it, viewed large, taken away and brought back", async ({
@@ -336,4 +343,76 @@ test("a list's picture symbol sits like the decision and note symbols beside it"
   expect(Math.abs(decision.middle - decision.iconMiddle)).toBeLessThanOrEqual(
     0.5,
   );
+});
+
+test("cells copied with a picture of them paste as text, not as a picture", async ({
+  page,
+}) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Haftalık",
+      status: "in_progress",
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  await page
+    .locator('.meeting-table tr[data-record-row][data-id="m1"] .meeting-title')
+    .click();
+  const panel = page.locator("#meeting-record-panel");
+  const input = panel.locator("#meeting-item-input");
+  await pastePicture(input, "#4c7d45", "Bütçe\t1200");
+  await expect(panel.locator(".meeting-record-images")).toHaveCount(0);
+  expect((await stored(page, "m1")).images).toBeUndefined();
+});
+
+test("the viewer's arrows keep working at the last picture and after one is taken away", async ({
+  page,
+}) => {
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "Haftalık",
+      status: "in_progress",
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  await page
+    .locator('.meeting-table tr[data-record-row][data-id="m1"] .meeting-title')
+    .click();
+  const panel = page.locator("#meeting-record-panel");
+  const input = panel.locator("#meeting-item-input");
+  const tiles = panel.locator(".meeting-record-images .record-image-tile");
+  // One at a time: the panel redraws after each, as it does for a person.
+  for (const [index, color] of ["#4c7d45", "#a34a3a", "#3a5ca3"].entries()) {
+    await pastePicture(input, color);
+    await expect(tiles).toHaveCount(index + 1);
+  }
+  await tiles.first().click();
+  const viewer = page.locator("#image-viewer");
+  const count = viewer.locator(".image-viewer-count");
+  await expect(count).toHaveText("1 / 3");
+  // Keys go to the page, wherever focus is; it must stay in the viewer.
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await expect(count).toHaveText("3 / 3");
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("ArrowLeft");
+  await expect(count).toHaveText("2 / 3");
+  await viewer.getByRole("button", { name: "Kaldır" }).click();
+  await expect(count).toHaveText("2 / 2");
+  await expect(viewer.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("ArrowLeft");
+  await expect(count).toHaveText("1 / 2");
+  // Closing gives focus back to a picture in the panel.
+  await viewer.getByRole("button", { name: "Kapat" }).last().click();
+  await expect(viewer).toBeHidden();
+  await expect(panel.locator(".record-image-tile:focus")).toHaveCount(1);
 });

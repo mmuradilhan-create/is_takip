@@ -3438,7 +3438,9 @@ export async function startMainApp() {
     const images = recordImages(record);
     if (!images.length) return "";
     const last = images.at(-1);
-    return `<button type="button" class="record-image-chip${compact ? " is-compact" : ""}" data-action="image-view" data-id="${esc(record.id)}" data-image-id="${esc(last.id)}" aria-label="${esc(record.title)}: ${images.length} resim, aç" title="Resimler">${icon("image")}<span>${images.length}</span></button>`;
+    // In lists it is a note symbol in all but its action, so every list's
+    // rules for those symbols (size, gap, line) apply to it too.
+    return `<button type="button" class="${compact ? "record-note-trigger record-image-chip is-compact" : "record-image-chip"}" data-action="image-view" data-id="${esc(record.id)}" data-image-id="${esc(last.id)}" aria-label="${esc(record.title)}: ${images.length} resim, aç" title="Resimler">${icon("image")}<span>${images.length}</span></button>`;
   }
   function initWorkSessions() {
     workSessions = createWorkSessionUI({

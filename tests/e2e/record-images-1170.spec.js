@@ -275,3 +275,65 @@ test("the JSON backup carries pictures and a restore brings them back into an em
     "true",
   );
 });
+
+test("a list's picture symbol sits like the decision and note symbols beside it", async ({
+  page,
+}) => {
+  const image = () => ({
+    id: `img-${crypto.randomUUID()}`,
+    addedAt: STAMP,
+    from: "meeting",
+  });
+  await seed(page, [
+    make({
+      id: "m1",
+      type: "meeting",
+      title: "DYRK Test Planlaması",
+      status: "in_progress",
+      description: "Not",
+      images: [image(), image(), image()],
+      meetingItems: [{ id: "a", kind: "decision", text: "Karar", done: false }],
+    }),
+  ]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('#nav [data-view="meeting"]').click();
+  const boxes = await page
+    .locator(
+      '.meeting-table tr[data-record-row][data-id="m1"] .record-note-trigger',
+    )
+    .evaluateAll((symbols) =>
+      symbols.map((symbol) => {
+        const box = symbol.getBoundingClientRect();
+        const icon = symbol.querySelector("svg").getBoundingClientRect();
+        const count = symbol.querySelector("span");
+        let middle = null;
+        if (count) {
+          const range = document.createRange();
+          range.selectNodeContents(count);
+          const text = range.getBoundingClientRect();
+          middle = (text.top + text.bottom) / 2;
+        }
+        return {
+          top: box.top,
+          height: box.height,
+          left: box.left,
+          right: box.right,
+          iconMiddle: (icon.top + icon.bottom) / 2,
+          middle,
+        };
+      }),
+    );
+  // Decision, note, pictures.
+  expect(boxes).toHaveLength(3);
+  const [decision, note, pictures] = boxes;
+  expect(pictures.top).toBe(decision.top);
+  expect(pictures.height).toBe(decision.height);
+  expect(pictures.left - note.right).toBeCloseTo(note.left - decision.right, 0);
+  expect(Math.abs(pictures.middle - pictures.iconMiddle)).toBeLessThanOrEqual(
+    0.5,
+  );
+  expect(Math.abs(decision.middle - decision.iconMiddle)).toBeLessThanOrEqual(
+    0.5,
+  );
+});

@@ -13,7 +13,7 @@ import {
 } from "./note-reminders.js";
 import { createReminderBell } from "./reminder-bell.js";
 import { pastedImage, saveImage } from "./image-store.js";
-import { attachImage } from "./record-images.js";
+import { attachImage, recordImages } from "./record-images.js";
 import { normalizeNotes } from "./workspace-notes.js";
 import {
   addMeetingItem,
@@ -61,6 +61,13 @@ const journalDate = new Intl.DateTimeFormat("tr-TR", {
 });
 const savedLog = (record) =>
   Array.isArray(record?.workLog) ? record.workLog : [];
+
+/** A work's pictures as a symbol and count, like ODAK's; it opens nothing. */
+function imageBadge(record) {
+  const count = recordImages(record).length;
+  if (!count) return "";
+  return `<span class="wb-image-badge" role="img" aria-label="${count} resim" title="${count} resim"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm0 11 5-5 4 4 2-2 5 5M15 9.5h.01"/></svg><span>${count}</span></span>`;
+}
 
 /** The same journal entry point as the daily list and the sidebar work card. */
 function journalButton(record) {
@@ -791,15 +798,12 @@ export function createWidgetWork({
       onMessage(failure?.message || "Resim eklenemedi.", "error");
       return;
     }
-    if (
-      changeRecord(
-        recordId,
-        (record) => attachImage(record, { id: imageId, from: "work" }),
-        "Resim ekleme",
-      )
-    )
-      // The widget is too small to show pictures; ODAK lists them.
-      onMessage("Resim işe eklendi; ODAK’ta görebilirsin.", "info");
+    // The symbol beside the work counts it; ODAK shows the pictures.
+    changeRecord(
+      recordId,
+      (record) => attachImage(record, { id: imageId, from: "work" }),
+      "Resim ekleme",
+    );
   }
 
   /** Save a change to the live meeting the way the main window does. */
@@ -1011,7 +1015,10 @@ export function createWidgetWork({
         activeDetail,
         detailOpen ? detailLines(current.record, null, today) : "",
       );
-      setList(headingJournal, journalButton(current.record));
+      setList(
+        headingJournal,
+        `${journalButton(current.record)}${imageBadge(current.record)}`,
+      );
       label.textContent = finishingDraft
         ? "Sonuç (isteğe bağlı)"
         : "Çalışma notu";

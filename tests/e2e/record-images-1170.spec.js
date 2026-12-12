@@ -143,7 +143,7 @@ test("a picture pasted in a note or while working is kept with the work", async 
   ).toContainText("Çalışırken");
 });
 
-test("a picture pasted into the widget's work note is kept with the work and shown in ODAK, not in the widget", async ({
+test("a picture pasted into the widget's work note is kept with the work, counted in the widget and shown in ODAK", async ({
   page,
   context,
 }) => {
@@ -159,12 +159,15 @@ test("a picture pasted into the widget's work note is kept with the work and sho
   const note = widget.locator("#widget-work-note");
   await expect(note).toBeVisible();
   await pastePicture(note);
-  await expect(widget.locator("#widget-status")).toContainText(
-    "Resim işe eklendi",
+  // The widget counts the work's pictures with a symbol that opens nothing.
+  const badge = widget.locator(".wb-image-badge");
+  await expect(badge).toHaveText("1");
+  await expect(badge).toHaveAttribute("aria-label", "1 resim");
+  await expect(widget.locator(".wb-active button.wb-image-badge")).toHaveCount(
+    0,
   );
   expect((await stored(page, "d1")).images[0].from).toBe("work");
-  // The widget is too small to show pictures.
-  await expect(widget.locator(".record-image-chip")).toHaveCount(0);
+  await badge.click();
   await expect(widget.locator("#image-viewer")).toHaveCount(0);
   // The main window lists the work's pictures beside its note symbol.
   await page.reload();

@@ -393,6 +393,9 @@ export const widgetDocumentHtml = `<!doctype html>
     .wb-journal-trigger svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
     .wb-journal-trigger.has-entries { color:#76529c; background:#f1eafa; border-color:#c4abdf; }
     .wb-journal-trigger.has-entries:hover { color:#654285; background:#e9def5; border-color:#b895d6; }
+    .wb-image-badge { display:inline-flex; align-items:center; gap:3px; flex:0 0 auto; height:26px; margin-left:4px; padding:0 6px; border:1px solid #d2decc; border-radius:6px; background:#fff; color:#71816c; font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; cursor:default; }
+    .wb-image-badge svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+    [data-theme="dark"] .wb-image-badge { color:#d3d8d1; background:#18191b; border-color:#3d4249; }
     .widget-workbench[data-journal="open"] > :not(.wb-journal) { display:none !important; }
     .wb-journal { display:flex; flex-direction:column; flex:1 1 auto; min-height:0; overflow:hidden; border:1px solid #dfe7da; border-radius:10px; background:#fff; }
     .wb-journal-header { display:flex; align-items:center; gap:8px; flex:0 0 auto; min-width:0; padding:8px 10px; border-bottom:1px solid #e8eee4; }

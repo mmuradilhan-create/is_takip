@@ -1,4 +1,5 @@
 import { statusLabel, statusForDisplay } from "./model.js";
+import { renderDeadlineChip } from "./deadline-presentation.js";
 import {
   linkedActions,
   meetingActionCandidates,
@@ -276,12 +277,15 @@ export function createMeetingRecordPanel({
     const rows = linked
       .map((target) => {
         const dateValue = daily ? target.dueDate : target.nextFollowUpDate;
+        // Like a goal's daily works: the editable date while open, the same
+        // date tag (or "Tarih yok") once closed.
         const date =
           (typeof renderDateControl === "function" &&
             renderDateControl(target)) ||
-          (dateValue
-            ? `<span class="meeting-record-child-date">${daily ? "Teslim" : "Sonraki takip"}: <time datetime="${esc(dateValue)}">${esc(formatDate(dateValue))}</time></span>`
-            : "");
+          renderDeadlineChip(target, {
+            label: dateValue ? formatDate(dateValue) : "Tarih yok",
+            className: "goal-child-date",
+          });
         const titleClass = ["completed", "cancelled"].includes(target.status)
           ? ` ${target.status}`
           : "";

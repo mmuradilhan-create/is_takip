@@ -198,12 +198,18 @@ body[data-work-session] #meeting-record-panel {
   min-width: 0;
 }
 
+/* A linked work reads like a goal's daily work: the same title, and the
+   note symbol beside it does not push its status line down. */
 .meeting-record-route .meeting-record-linked-title {
   margin: 0;
-  color: var(--theme-ink, #405b49);
+  color: var(--theme-ink, #36573e);
   font-size: 12px;
-  font-weight: 500;
-  line-height: 1.5;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.meeting-record-route .goal-child-title-line > .record-note-trigger {
+  margin-block: -1.5px;
 }
 
 .meeting-record-muted {

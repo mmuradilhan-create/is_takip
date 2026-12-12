@@ -78,7 +78,7 @@ export function createOutlookMeetingsPanel({
     // The list's top row, like the period row of the plan pages.
     return `<div class="planning-periodbar outlook-strip" data-outlook-panel role="group" aria-label="Bugün Outlook’ta"><div class="outlook-strip-main"><h2>Bugün Outlook’ta</h2><div class="planning-prompt-actions">${
       status
-        ? `<span class="outlook-strip-status"${feed.message ? ` title="${esc(feed.message)}"` : ""}>${esc(status.replace(/^Bugün Outlook’ta toplantı yok\.$/, "Toplantı yok."))}</span>`
+        ? `<span class="outlook-strip-status"${feed.message || feed.state === "none" ? ` title="${esc(feed.message || "Outlook yalnız ODAK, ODAK.cmd ya da ODAK-Widget.cmd ile açılınca okunur.")}"` : ""}>${esc(status.replace(/^Bugün Outlook’ta toplantı yok\.$/, "Toplantı yok."))}</span>`
         : meetings.map(chip).join("")
     }</div></div><button type="button" class="planning-prompt outlook-strip-calendar" data-action="open-calendar" aria-label="Takvimi aç" title="Sonraki günler takvimde">Takvim${ARROW_ICON}</button></div>`;
   }

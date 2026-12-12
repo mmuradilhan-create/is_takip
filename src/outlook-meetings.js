@@ -196,7 +196,9 @@ export function watchOutlookFeed({
   // anything about Outlook; elsewhere a missing file means nothing.
   const params = new URLSearchParams(win.location.search);
   const reader =
-    params.get("windowSizing") === "native" || params.has("outlook");
+    params.get("windowSizing") === "native" ||
+    params.has("outlook") ||
+    /Windows/i.test(win.navigator?.userAgent || "");
   // Until the file is first looked for, nothing is said about Outlook.
   let current = { state: "waiting", items: [] };
   let loading = null;

@@ -232,7 +232,7 @@ export const widgetDocumentHtml = `<!doctype html>
     .widget-reminders[hidden] { display:none; }
     .widget-reminders ul { list-style:none; margin:0; padding:0; }
     .widget-reminder { display:flex; flex-wrap:wrap; align-items:center; gap:6px; min-width:0; padding:6px 8px; border-bottom:1px solid #f0dcb4; }
-    .widget-reminder-actions { display:flex; flex:0 0 auto; gap:5px; margin-inline-start:auto; }
+    .widget-reminder-actions { display:flex; flex:0 1 auto; flex-wrap:wrap; justify-content:flex-end; gap:5px; margin-inline-start:auto; }
     .widget-reminder:last-child { border-bottom:0; }
     .widget-reminder-copy { display:flex; flex-direction:column; flex:1 1 100%; min-width:0; }
     .widget-reminder-when { color:#955400; font-size:10px; font-weight:650; }
@@ -402,7 +402,7 @@ export const widgetDocumentHtml = `<!doctype html>
     [data-theme="dark"] .wb-row-start.is-paused { color:#efd09a; background:#38362a; border-color:#686148; }
     [data-theme="dark"] :is(.wb-toggle,.wb-save) { color:#122e23 !important; background:#9dd8b7 !important; border-color:#9dd8b7 !important; }
     [data-theme="dark"] .wb-error { color:#ffb9ae; }
-    @media(max-width:310px) { .widget-shell { padding:9px; gap:7px; } .widget-task { padding:8px; } .widget-day-tabs { gap:4px; } .widget-day-tab { padding:6px 4px; gap:4px; font-size:10px; } .widget-day-count { min-width:18px; padding:1px 3px; } }
+    @media(max-width:310px) { .widget-shell { padding:9px; gap:7px; } .widget-task { padding:8px; } .widget-day-tabs { gap:4px; } .widget-day-tab { padding:6px 4px; gap:4px; font-size:10px; } .widget-day-tab-label { overflow:hidden; min-width:0; text-overflow:ellipsis; white-space:nowrap; } .widget-day-count { min-width:18px; padding:1px 3px; } }
   </style>
 </head>
 <body>
@@ -417,7 +417,7 @@ export const widgetDocumentHtml = `<!doctype html>
       <section class="wb-upcoming" aria-label="Sıradaki işler" hidden><h2>Sıradaki işler</h2><ul id="wb-upcoming-list"></ul></section>
       <section class="wb-journal" aria-label="Çalışma geçmişi" hidden><header class="wb-journal-header"><button type="button" class="wb-journal-back" data-wb="journal-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m5-5-5 5 5 5"/></svg><span>Geri</span></button><div class="wb-journal-heading"><span>Çalışma geçmişi</span><strong class="wb-journal-title"></strong></div></header><ol class="wb-journal-list"></ol></section>
     </section>
-    <nav class="widget-day-tabs" id="widget-agenda-views" aria-label="Ajanda günü"><button type="button" class="widget-day-tab" data-widget-day="today" aria-pressed="true">Bugün <span class="widget-day-count" id="widget-today-count">0</span></button><button type="button" class="widget-day-tab" data-widget-day="tomorrow" aria-pressed="false">Yarın <span class="widget-day-count" id="widget-tomorrow-count">0</span></button><button type="button" class="widget-day-tab" data-widget-day="overdue" aria-pressed="false">Gecikenler <span class="widget-day-count" id="widget-overdue-count">0</span></button></nav>
+    <nav class="widget-day-tabs" id="widget-agenda-views" aria-label="Ajanda günü"><button type="button" class="widget-day-tab" data-widget-day="today" aria-pressed="true"><span class="widget-day-tab-label">Bugün</span> <span class="widget-day-count" id="widget-today-count">0</span></button><button type="button" class="widget-day-tab" data-widget-day="tomorrow" aria-pressed="false"><span class="widget-day-tab-label">Yarın</span> <span class="widget-day-count" id="widget-tomorrow-count">0</span></button><button type="button" class="widget-day-tab" data-widget-day="overdue" aria-pressed="false"><span class="widget-day-tab-label">Gecikenler</span> <span class="widget-day-count" id="widget-overdue-count">0</span></button></nav>
     <section class="widget-work" aria-label="Seçili günün ajandası">
       <header class="widget-work-header"><time id="widget-date"></time><span id="widget-task-count"></span></header>
       <ul id="widget-tasks" tabindex="0" aria-label="Seçili günün teslimleri ve takipleri"></ul>

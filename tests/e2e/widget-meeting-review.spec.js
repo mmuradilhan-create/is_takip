@@ -91,3 +91,20 @@ test("a meeting started elsewhere does not hide the work note being written", as
   await page.locator("#widget-tab-meeting").click();
   await expect(page.locator(".wb-meeting-title")).toHaveText("Haftalık");
 });
+
+test("the work keys act only on the work pane", async ({ page }) => {
+  await seed(page, [make({ id: "d1", title: "Rapor", dueDate: "2026-12-07" })]);
+  await page.setViewportSize({ width: 380, height: 520 });
+  await page.goto("/#widget");
+  await page.getByRole("button", { name: "Rapor: çalışmaya başla" }).click();
+  const workbench = page.locator("#widget-workbench");
+  await expect(workbench).toHaveAttribute("data-phase", "running");
+  await page.locator("#widget-tab-agenda").click();
+  await page.keyboard.press("Control+p");
+  await page.keyboard.press("Control+Enter");
+  await page.locator("#widget-tab-work").click();
+  await expect(workbench).toHaveAttribute("data-phase", "running");
+  // On the work pane the keys work as before.
+  await page.keyboard.press("Control+p");
+  await expect(workbench).toHaveAttribute("data-phase", "paused");
+});

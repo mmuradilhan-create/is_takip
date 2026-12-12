@@ -315,8 +315,18 @@ export function startStandaloneWidget() {
     try {
       const result = await windows.activateMain(recordId);
       if (stopped) return;
-      // An open ODAK just comes forward; no message is needed for that.
-      if (result.existing) return;
+      // An open ODAK just comes forward; when it cannot (busy, or the
+      // browser does not let it), the widget says where to find it.
+      if (result.existing) {
+        if (result.unresponsive || result.focused === false) {
+          activationMessage =
+            "ODAK zaten açık; görev çubuğundan seçebilirsin.";
+          if (!failed)
+            document.getElementById("widget-status").textContent =
+              activationMessage;
+        }
+        return;
+      }
       const target = new URL(window.location.href);
       target.hash = windowRoleHash(
         "desktop",

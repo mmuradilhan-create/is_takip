@@ -22,7 +22,10 @@ import {
 import { createReminderBell } from "./reminder-bell.js";
 import { pastedImage, saveImage } from "./image-store.js";
 import { attachImage, recordImages } from "./record-images.js";
-import { normalizeNotes } from "./workspace-notes.js";
+import {
+  MAX_WORKSPACE_NOTE_LENGTH,
+  normalizeNotes,
+} from "./workspace-notes.js";
 import {
   addMeetingItem,
   decisionDone,
@@ -271,6 +274,47 @@ export function createWidgetWork({
     return { entry, record };
   }
 
+  /**
+   * A work note that can no longer be saved with its work (finished or
+   * changed in another window) is never dropped: it is kept among the Notes,
+   * where it can be read and copied.
+   */
+  function rescueEditor() {
+    const lost = editor;
+    if (!lost?.dirty || lost.rescued || !lost.text.trim()) return;
+    lost.rescued = true;
+    lost.dirty = false;
+    try {
+      if (!workspace || unavailable) throw new Error("unavailable");
+      const now = new Date().toISOString();
+      const title = find(lost.recordId)?.title || "çalışma";
+      workspace.saveNotes(
+        [
+          ...normalizeNotes(workspace.notes),
+          {
+            id: `kurtarilan-${now}`,
+            text: `Kaydedilemeyen çalışma notu · ${title}\n${lost.text}`.slice(
+              0,
+              MAX_WORKSPACE_NOTE_LENGTH,
+            ),
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        "Çalışma notunu kurtarma",
+      );
+      lastRaw = storage.getItem(storageKey);
+      onMessage("Kaydedilemeyen çalışma notu Notlar’a eklendi.", "info");
+    } catch {
+      lost.rescued = false;
+      lost.dirty = true;
+      onMessage(
+        "Çalışma notu kaydedilemedi. Yazdıklarını kopyalayıp sakla.",
+        "error",
+      );
+    }
+  }
+
   function adoptEditor(entry) {
     if (
       editor &&
@@ -284,7 +328,8 @@ export function createWidgetWork({
       }
       return;
     }
-    if (editor?.dirty) flush();
+    if (editor?.dirty && !flush()) rescueEditor();
+    if (editor?.dirty) return;
     editor = {
       recordId: entry.recordId,
       sessionId: entry.sessionId,
@@ -362,7 +407,19 @@ export function createWidgetWork({
 
   function start(recordId) {
     if (unavailable || finishing || !store) return;
-    if (!flush() && editor?.dirty) return;
+    if (!flush() && editor?.dirty) {
+      // A note that differs from another window's is settled first; one
+      // whose work is gone is kept among the Notes.
+      if (selected() && editor.conflict) {
+        onMessage(
+          "Önce çalışma notunu kaydet ya da güncel notu yükle.",
+          "error",
+        );
+        return;
+      }
+      rescueEditor();
+      if (editor?.dirty) return;
+    }
     store.synchronize();
     if (!openDaily(find(recordId))) {
       onMessage("Bu iş artık açık değil. Güncel listeyi kontrol et.", "error");
@@ -590,7 +647,7 @@ export function createWidgetWork({
         .slice(0, 3)
         .map(
           (note) =>
-            `<li class="widget-reminder" data-note-id="${escapeHtml(note.id)}"><span class="widget-reminder-copy"><span class="widget-reminder-when">${escapeHtml(formatReminder(note.remindAt))}</span><span class="widget-reminder-text" title="${escapeHtml(note.text)}">${escapeHtml(note.text.split("\n")[0])}</span></span><span class="widget-reminder-actions"><button type="button" data-wb="reminder-done" data-id="${escapeHtml(note.id)}"${reminderSaving ? " disabled" : ""}>Tamam</button><button type="button" data-wb="reminder-hour" data-id="${escapeHtml(note.id)}" title="1 saat sonra, çeyrek saate yuvarlanarak yeniden hatırlat"${reminderSaving ? " disabled" : ""}>1 saat</button><button type="button" data-wb="reminder-tomorrow" data-id="${escapeHtml(note.id)}" title="Yarın 09:00’da yeniden hatırlat"${reminderSaving ? " disabled" : ""}>Yarın 09:00</button></span></li>`,
+            `<li class="widget-reminder" data-note-id="${escapeHtml(note.id)}"><span class="widget-reminder-copy"><span class="widget-reminder-when">${escapeHtml(formatReminder(note.remindAt))}</span><span class="widget-reminder-text" title="${escapeHtml(note.text)}">${escapeHtml(note.text.split("\n")[0])}</span></span><span class="widget-reminder-actions" data-remind-at="${escapeHtml(note.remindAt || "")}"><button type="button" data-wb="reminder-done" data-id="${escapeHtml(note.id)}"${reminderSaving ? " disabled" : ""}>Tamam</button><button type="button" data-wb="reminder-hour" data-id="${escapeHtml(note.id)}" title="1 saat sonra, çeyrek saate yuvarlanarak yeniden hatırlat"${reminderSaving ? " disabled" : ""}>1 saat</button><button type="button" data-wb="reminder-tomorrow" data-id="${escapeHtml(note.id)}" title="Yarın 09:00’da yeniden hatırlat"${reminderSaving ? " disabled" : ""}>Yarın 09:00</button></span></li>`,
         )
         .join("") +
         (due.length > 3
@@ -599,10 +656,17 @@ export function createWidgetWork({
     );
   }
 
-  function answerReminder(id, action) {
+  function answerReminder(id, action, shownAt) {
     if (!workspace || unavailable || reminderSaving) return;
     synchronize();
     const expected = workspace.notes;
+    // Snoozed or closed in another window since it was shown: that stands.
+    const current = expected.find((note) => note.id === id);
+    if (shownAt !== undefined && (current?.remindAt || "") !== shownAt) {
+      onMessage("Bu hatırlatma başka bir pencerede değişti.", "info");
+      render();
+      return;
+    }
     try {
       reminderSaving = true;
       const next = withNoteReminder(
@@ -1191,9 +1255,13 @@ export function createWidgetWork({
     const today = localDate();
     const current = unavailable ? null : selected();
     if (current) adoptEditor(current.entry);
-    else if (!finishing && !editor?.dirty) {
-      editor = null;
-      finish = null;
+    else if (!finishing) {
+      // Its work finished or changed elsewhere: unsaved words go to Notes.
+      if (editor?.dirty && workspace && !unavailable) rescueEditor();
+      if (!editor?.dirty) {
+        editor = null;
+        finish = null;
+      }
     }
     const working = Boolean(current && editor);
     root.dataset.mode = working ? "working" : "idle";
@@ -1302,7 +1370,12 @@ export function createWidgetWork({
       "reminder-hour": "hour",
       "reminder-tomorrow": "tomorrow",
     }[control.dataset.wb];
-    if (action) answerReminder(control.dataset.id, action);
+    if (action)
+      answerReminder(
+        control.dataset.id,
+        action,
+        control.closest("[data-remind-at]")?.dataset.remindAt,
+      );
   }
 
   function onClick(event) {
@@ -1420,6 +1493,10 @@ export function createWidgetWork({
 
   function onKeydown(event) {
     if (destroyed || root.hidden || event.defaultPrevented) return;
+    // The work keys act only where the work is shown, not in the agenda or
+    // in a meeting's lines.
+    const view = root.closest(".widget-shell")?.dataset.view;
+    if (view && view !== "work") return;
     const key = event.key.toLowerCase();
     const plain = !event.shiftKey && !event.altKey && !event.metaKey;
     if (event.ctrlKey && plain && key === "p") {
@@ -1474,7 +1551,8 @@ export function createWidgetWork({
   function destroy() {
     if (destroyed) return;
     window.clearTimeout(meetingUndoTimer);
-    flush();
+    // Closing the widget never loses words that could not be saved.
+    if (!flush() && editor?.dirty) rescueEditor();
     try {
       store?.stopOwner();
     } catch {

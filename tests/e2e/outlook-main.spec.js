@@ -205,7 +205,10 @@ test("the calendar shows ODAK and Outlook meetings with their times", async ({
     "Müşteri görüşmesi",
   ]);
   await expect(meetings.nth(1).locator("small")).toHaveText(
-    "10:30–11:30 · Oda 3 · Outlook",
+    "10:30–11:30 · Oda 3",
+  );
+  await expect(meetings.nth(2).locator("small")).toHaveText(
+    "14:00–15:00 · Teams · Outlook",
   );
   await expect(meetings.nth(0)).toHaveAttribute(
     "data-calendar-record-id",
@@ -246,14 +249,14 @@ test("the calendar shows ODAK and Outlook meetings with their times", async ({
     dialog.locator(".calendar-cell-entry.calendar-meeting time").first(),
   ).toHaveText("09:00");
   await dialog
-    .locator('.calendar-day-agenda [data-calendar-outlook-id="G-1"]')
+    .locator('.calendar-day-agenda [data-calendar-outlook-id="G-2"]')
     .click();
   await expect(dialog).not.toBeVisible();
   await expect(
     page.locator("#meeting-record-panel .meeting-record-title"),
-  ).toHaveText("Proje durum");
+  ).toHaveText("Müşteri görüşmesi");
   const opened = (await stored(page)).find(
-    (record) => record.outlookId === "G-1",
+    (record) => record.outlookId === "G-2",
   );
   expect(opened).toMatchObject({ type: "meeting", sourceDate: "2026-12-07" });
   // Now an ODAK meeting, it shows once, with its Outlook time.
@@ -265,7 +268,7 @@ test("the calendar shows ODAK and Outlook meetings with their times", async ({
     agenda.locator(
       `.calendar-meeting[data-calendar-record-id="${opened.id}"] small`,
     ),
-  ).toHaveText("10:30–11:30 · Oda 3");
+  ).toHaveText("14:00–15:00 · Teams");
   await expect(agenda.locator(".calendar-meeting")).toHaveCount(3);
 });
 

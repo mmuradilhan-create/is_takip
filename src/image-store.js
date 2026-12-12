@@ -343,7 +343,24 @@ export function createImageViewer({
             "'": "&#39;",
           })[character],
       );
-    dialog.innerHTML = `<div class="modal-header"><div class="image-viewer-heading"><h2>${esc(current.title)}</h2><p>${esc(from)} · ${esc(when)}${images.length > 1 ? ` · ${index + 1}/${images.length}` : ""}</p></div><button type="button" class="close-modal" data-viewer="close" aria-label="Pencereyi kapat">${closeIcon}</button></div><div class="image-viewer-body">${images.length > 1 ? `<button type="button" class="image-viewer-step" data-viewer="previous" aria-label="Önceki resim"${index === 0 ? " disabled" : ""}>‹</button>` : ""}<img data-odak-image="${esc(entry.id)}" alt="${esc(current.title)}: resim ${index + 1}">${images.length > 1 ? `<button type="button" class="image-viewer-step" data-viewer="next" aria-label="Sonraki resim"${index === images.length - 1 ? " disabled" : ""}>›</button>` : ""}</div><div class="modal-footer"><button type="button" class="btn danger-text" data-viewer="remove">Kaldır</button><span class="image-viewer-spacer"></span><button type="button" class="btn" data-viewer="copy">Kopyala</button><button type="button" class="btn" data-viewer="download">İndir</button><button type="button" class="btn primary" data-viewer="close">Kapat</button></div>`;
+    // With several pictures: big steps on the picture's edges and a strip
+    // of all of them below, the open one marked; a click opens another.
+    const several = images.length > 1;
+    const steps = several
+      ? `<button type="button" class="image-viewer-step is-previous" data-viewer="previous" aria-label="Önceki resim"${index === 0 ? " disabled" : ""}>‹</button><button type="button" class="image-viewer-step is-next" data-viewer="next" aria-label="Sonraki resim"${index === images.length - 1 ? " disabled" : ""}>›</button>`
+      : "";
+    const film = several
+      ? `<div class="image-viewer-film"><span class="image-viewer-count" aria-live="polite">${index + 1} / ${images.length}</span><div class="image-viewer-thumbs" role="group" aria-label="Bütün resimler">${images
+          .map(
+            (item, position) =>
+              `<button type="button" class="image-viewer-thumb${position === index ? " is-current" : ""}" data-viewer="pick" data-image-id="${esc(item.id)}" aria-label="${position + 1}. resim"${position === index ? ' aria-current="true"' : ""}><img data-odak-image="${esc(item.id)}" alt=""></button>`,
+          )
+          .join("")}</div></div>`
+      : "";
+    dialog.innerHTML = `<div class="modal-header"><div class="image-viewer-heading"><h2>${esc(current.title)}</h2><p>${esc(from)} · ${esc(when)}</p></div><button type="button" class="close-modal" data-viewer="close" aria-label="Pencereyi kapat">${closeIcon}</button></div><div class="image-viewer-body"><div class="image-viewer-stage"><img data-odak-image="${esc(entry.id)}" alt="${esc(current.title)}: resim ${index + 1}">${steps}</div>${film}</div><div class="modal-footer"><button type="button" class="btn danger-text" data-viewer="remove">Kaldır</button><span class="image-viewer-spacer"></span><button type="button" class="btn" data-viewer="copy">Kopyala</button><button type="button" class="btn" data-viewer="download">İndir</button><button type="button" class="btn primary" data-viewer="close">Kapat</button></div>`;
+    dialog
+      .querySelector(".image-viewer-thumb.is-current")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
     hydrateImages(dialog);
   }
 
@@ -378,11 +395,17 @@ export function createImageViewer({
       ?.focus({ preventScroll: true });
   }
 
-  async function act(action) {
+  async function act(action, control) {
     const current = record();
     try {
       if (action === "close") close();
-      else if (action === "previous") step(-1);
+      else if (action === "pick") {
+        imageId = control.dataset.imageId;
+        render();
+        dialog
+          .querySelector(".image-viewer-thumb.is-current")
+          ?.focus({ preventScroll: true });
+      } else if (action === "previous") step(-1);
       else if (action === "next") step(1);
       else if (action === "copy") {
         await copyToClipboard(imageId);
@@ -407,7 +430,7 @@ export function createImageViewer({
 
   dialog.addEventListener("click", (event) => {
     const control = event.target.closest?.("[data-viewer]");
-    if (control && !control.disabled) void act(control.dataset.viewer);
+    if (control && !control.disabled) void act(control.dataset.viewer, control);
   });
   dialog.addEventListener("keydown", (event) => {
     if (event.key === "ArrowLeft") {

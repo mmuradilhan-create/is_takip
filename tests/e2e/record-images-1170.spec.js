@@ -86,13 +86,20 @@ test("a picture pasted in a meeting's panel is kept with it, viewed large, taken
   await expect(viewer.locator(".image-viewer-heading p")).toContainText(
     "Toplantıda",
   );
-  await expect(viewer.locator(".image-viewer-heading p")).toContainText("1/2");
-  await viewer.press("ArrowRight");
-  await expect(viewer.locator(".image-viewer-heading p")).toContainText("2/2");
-  await viewer.getByRole("button", { name: "Kaldır" }).click();
-  await expect(viewer.locator(".image-viewer-heading p")).not.toContainText(
-    "/",
+  // Several pictures: a counter and a strip of all of them.
+  await expect(viewer.locator(".image-viewer-count")).toHaveText("1 / 2");
+  await expect(viewer.locator(".image-viewer-thumb")).toHaveCount(2);
+  await expect(viewer.locator(".image-viewer-thumb").first()).toHaveAttribute(
+    "aria-current",
+    "true",
   );
+  await viewer.press("ArrowRight");
+  await expect(viewer.locator(".image-viewer-count")).toHaveText("2 / 2");
+  await viewer.locator(".image-viewer-thumb").first().click();
+  await expect(viewer.locator(".image-viewer-count")).toHaveText("1 / 2");
+  await viewer.press("ArrowRight");
+  await viewer.getByRole("button", { name: "Kaldır" }).click();
+  await expect(viewer.locator(".image-viewer-film")).toHaveCount(0);
   await viewer.getByRole("button", { name: "Kapat" }).last().click();
   await expect(viewer).toBeHidden();
   await expect(tiles).toHaveCount(1);

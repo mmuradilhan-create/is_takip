@@ -308,3 +308,68 @@ test("unlinking a work made from a decision leaves the decision open again", asy
     ["a"],
   );
 });
+
+test("a meeting's series brings the previous meeting's open decisions to take on", async () => {
+  const { carryOver, carryDecisions, meetingSeriesKey } =
+    await import("../src/meeting-items.js");
+  const weekly = (id, date, extra = {}) =>
+    createRecord({
+      id,
+      type: "meeting",
+      title: "Haftalık",
+      sourceDate: date,
+      createdAt: STAMP,
+      updatedAt: STAMP,
+      ...extra,
+    });
+  let earlier = weekly("w1", "2026-11-23");
+  earlier = addMeetingItem(earlier, { text: "Eski karar", id: "x" });
+  let last = weekly("w2", "2026-11-30");
+  for (const [id, text] of [
+    ["a", "Açık karar"],
+    ["b", "Bitmiş karar"],
+    ["c", "İşe dönmüş karar"],
+  ])
+    last = addMeetingItem(last, { text, id });
+  last = addMeetingItem(last, { text: "Bir not", id: "n", kind: "note" });
+  last = toggleMeetingItem(last, "b", { now: NOW });
+  last = linkMeetingItem(last, "c", "work", { now: NOW });
+  const now = weekly("w3", "2026-12-07");
+  const other = createRecord({
+    id: "o",
+    type: "meeting",
+    title: "Başka",
+    sourceDate: "2026-12-01",
+  });
+  const work = createRecord({ id: "work", title: "İş", status: "in_progress" });
+  const records = [earlier, last, now, other, work];
+  assert.equal(meetingSeriesKey(now), "name:haftalık");
+  assert.equal(
+    meetingSeriesKey({ type: "meeting", outlookId: "G-1|2026-12-07" }),
+    "outlook:G-1",
+  );
+  const found = carryOver(now, records);
+  assert.equal(found.previous.id, "w2");
+  assert.deepEqual(
+    found.items.map((item) => item.id),
+    ["a", "c"],
+  );
+  const after = carryDecisions(records, "w3", "w2", ["a", "c"], { now: NOW });
+  const taken = meetingItemsOf(after.find((record) => record.id === "w3"));
+  assert.deepEqual(
+    taken.map((item) => [item.text, item.targetId ?? null, item.carriedFrom]),
+    [
+      ["Açık karar", null, "w2:a"],
+      ["İşe dönmüş karar", "work", "w2:c"],
+    ],
+  );
+  const before = after.find((record) => record.id === "w2");
+  assert.deepEqual(openDecisions(before, after), []);
+  assert.equal(carryOver(after[2], after).items.length, 0);
+  // The fields survive a store round trip.
+  const [saved] = validateStore({ version: 1, records: [before] }).records;
+  assert.equal(
+    meetingItemsOf(saved).find((item) => item.id === "a").carriedTo,
+    "w3",
+  );
+});

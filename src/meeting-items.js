@@ -67,6 +67,12 @@ export function normalizeMeetingItems(value) {
     }
     if (typeof input.targetId === "string" && input.targetId.trim())
       item.targetId = input.targetId.trim();
+    // A decision taken on to the next meeting of its series, and the copy
+    // there, remember each other.
+    if (kind === "decision")
+      for (const key of ["carriedTo", "carriedFrom"])
+        if (typeof input[key] === "string" && input[key].trim())
+          item[key] = input[key].trim().slice(0, 400);
     return item;
   });
 }
@@ -135,7 +141,7 @@ export function openDecisions(record, records = []) {
  */
 export function decisionDone(item, records = []) {
   if (item.kind !== "decision") return false;
-  if (item.done) return true;
+  if (item.done || item.carriedTo) return true;
   if (!item.targetId) return false;
   const target =
     records instanceof Map
@@ -332,6 +338,89 @@ export function itemsWithDecisionText(record, text, makeId = newId) {
   }
   const notes = items.filter((item) => item.kind === "note");
   return normalizeMeetingItems([...decisions, ...notes]);
+}
+
+/**
+ * Meetings of one series: the same Outlook series (its key, without the
+ * day), or else the same name.
+ */
+export function meetingSeriesKey(record) {
+  if (record?.type !== "meeting") return "";
+  if (record.outlookId) return `outlook:${record.outlookId.split("|")[0]}`;
+  const name = String(record.title || "")
+    .trim()
+    .toLocaleLowerCase("tr-TR")
+    .replace(/\s+/g, " ");
+  return name ? `name:${name}` : "";
+}
+
+const meetingWhen = (record) =>
+  `${record.sourceDate || String(record.createdAt || "").slice(0, 10)}|${record.createdAt || ""}`;
+
+/**
+ * The meeting of the same series held before this one, and its decisions
+ * still open (not done, not made into a closed work, not taken on yet).
+ */
+export function carryOver(meeting, records = []) {
+  const key = meetingSeriesKey(meeting);
+  if (!key) return { previous: null, items: [] };
+  const when = meetingWhen(meeting);
+  const previous = records
+    .filter(
+      (record) =>
+        record.id !== meeting.id &&
+        meetingSeriesKey(record) === key &&
+        meetingWhen(record) < when,
+    )
+    .sort((a, b) => meetingWhen(b).localeCompare(meetingWhen(a)))[0];
+  if (!previous) return { previous: null, items: [] };
+  return { previous, items: openDecisions(previous, records) };
+}
+
+/**
+ * Takes the previous meeting's open decisions (by id) into this meeting:
+ * each comes as a decision here, with its work if it had one, and counts as
+ * taken on in the previous meeting.
+ */
+export function carryDecisions(
+  records,
+  meetingId,
+  previousId,
+  itemIds,
+  { now = new Date() } = {},
+) {
+  const meeting = records.find((record) => record.id === meetingId);
+  const previous = records.find((record) => record.id === previousId);
+  if (meeting?.type !== "meeting" || previous?.type !== "meeting")
+    throw new Error("Toplantı artık bulunamıyor.");
+  const wanted = new Set(itemIds);
+  const taken = openDecisions(previous, records).filter((item) =>
+    wanted.has(item.id),
+  );
+  if (!taken.length) return records;
+  const at = stamp(now);
+  const copies = taken.map((item) => ({
+    id: newId(),
+    kind: "decision",
+    text: item.text,
+    done: false,
+    ...(item.targetId ? { targetId: item.targetId } : {}),
+    carriedFrom: `${previous.id}:${item.id}`,
+  }));
+  const takenIds = new Set(taken.map((item) => item.id));
+  return records.map((record) => {
+    if (record.id === meeting.id)
+      return withItems(record, [...meetingItemsOf(record), ...copies], at);
+    if (record.id === previous.id)
+      return withItems(
+        record,
+        meetingItemsOf(record).map((item) =>
+          takenIds.has(item.id) ? { ...item, carriedTo: meeting.id } : item,
+        ),
+        at,
+      );
+    return record;
+  });
 }
 
 /** Meetings in progress: at most one is live at a time. */

@@ -135,6 +135,7 @@ import {
 } from "./image-store.js";
 import {
   addMeetingItem,
+  carryDecisions,
   decisionProgress,
   editMeetingItem,
   isLive,
@@ -210,6 +211,7 @@ import {
   watchOutlookFeed,
 } from "./outlook-meetings.js";
 import { createOutlookMeetingsPanel } from "./outlook-meetings-panel.js";
+import { createMeetingWrapUp } from "./meeting-wrapup.js";
 import {
   autoBackupSupported,
   chooseFolder,
@@ -454,6 +456,7 @@ export async function startMainApp() {
   // Outlook meetings read by the Windows package; see outlook-meetings.js.
   let outlookFeed = null;
   let outlookPanel = null;
+  let meetingWrapUp = null;
   let planningPromptKind = null;
   let planningShowHidden = false;
   let goalLinkReviewEntries = [];
@@ -4558,7 +4561,23 @@ export async function startMainApp() {
     onChangeMeeting: changeMeeting,
     onItemAction: (meetingId, itemId, type) =>
       openPanelRoute(meetingId, type, { create: true, itemId }),
-    onLive: setMeetingLive,
+    // Ending a meeting asks once what its open decisions become.
+    onLive: (id, start) => {
+      const done = setMeetingLive(id, start);
+      if (done && !start) meetingWrapUp?.open(id);
+      return done;
+    },
+    onCarry: (meetingId, previousId, itemIds) => {
+      try {
+        return saveRecords(
+          carryDecisions(state.records, meetingId, previousId, itemIds),
+          itemIds.length > 1 ? "Kararları taşıma" : "Kararı taşıma",
+        );
+      } catch (error) {
+        toast(error.message || "Kararlar taşınamadı.", true);
+        return false;
+      }
+    },
     renderImages: (record) => imageStripMarkup(record, { label: "Resimler" }),
     onImagePaste: (recordId, file) =>
       addRecordImage(recordId, file, "meeting"),
@@ -4568,6 +4587,50 @@ export async function startMainApp() {
   window.addEventListener("pagehide", meetingRecordPanel.destroy, {
     once: true,
   });
+  meetingWrapUp = createMeetingWrapUp({
+    root: app,
+    getRecords: () => state.records,
+    onApply: distributeDecisions,
+  });
+  /**
+   * The chosen decisions become works or follow-ups of the meeting, each
+   * remembered on its decision; all in one Undo-able step.
+   */
+  function distributeDecisions(meetingId, chosen) {
+    try {
+      let records = state.records;
+      for (const { itemId, type } of chosen) {
+        const meeting = records.find((record) => record.id === meetingId);
+        const item = meetingItemsOf(meeting).find((entry) => entry.id === itemId);
+        if (!item || item.targetId) continue;
+        const [first, ...rest] = item.text.split("\n");
+        const prepared = prepareRecordCreation(
+          records,
+          {
+            type,
+            title: first.slice(0, 200),
+            ...(rest.length || first.length > 200
+              ? { description: item.text }
+              : {}),
+          },
+          { sourceId: meetingId, forceNewSourceAction: true },
+        );
+        records = prepared.records.map((record) =>
+          record.id === meetingId
+            ? linkMeetingItem(record, itemId, prepared.record.id)
+            : record,
+        );
+      }
+      if (!saveRecords(records, "Kararları dağıtma")) return false;
+      toast(
+        `${chosen.length} karar ${chosen.length > 1 ? "iş ya da takip oldu" : chosen[0].type === "daily" ? "iş oldu" : "takip oldu"}.`,
+      );
+      return true;
+    } catch (error) {
+      toast(error.message || "Kararlar dağıtılamadı.", true);
+      return false;
+    }
+  }
   const removeRecordFormShortcuts = installRecordFormShortcuts(app);
   window.addEventListener("pagehide", removeRecordFormShortcuts, {
     once: true,
@@ -4809,7 +4872,11 @@ export async function startMainApp() {
         closeStatusMenu();
         recordNotes?.close();
         const start = button.dataset.live === "start";
-        if (!setMeetingLive(id, start) || !start) break;
+        if (!setMeetingLive(id, start)) break;
+        if (!start) {
+          meetingWrapUp?.open(id, { from: button });
+          break;
+        }
         meetingRecordPanel?.open(id, { trigger: button, section: "items" });
         document
           .querySelector("#meeting-item-input")

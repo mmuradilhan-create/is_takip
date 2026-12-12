@@ -8,6 +8,7 @@ import {
 import { createRecordPanelHandoff } from "./record-panel-handoff.js";
 import {
   addMeetingItem,
+  carryOver,
   decisionDone,
   isLive,
   liveDuration,
@@ -63,6 +64,8 @@ export function createMeetingRecordPanel({
   onChangeMeeting = null,
   onItemAction = null,
   onLive = null,
+  // Takes the previous meeting's open decisions into this one.
+  onCarry = null,
   // Pictures pasted in the panel are kept with the meeting.
   renderImages = null,
   onImagePaste = null,
@@ -166,7 +169,7 @@ export function createMeetingRecordPanel({
         : null;
       const lockedTick = ticked && !item.done;
       const check = decision
-        ? `<button type="button" class="meeting-item-check" role="checkbox" aria-checked="${ticked}" data-action="meeting-item-toggle" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: ${ticked ? "yapıldı" : "yapılmadı"}"${lockedTick ? ' disabled title="Bağlı kayıt kapandığı için yapıldı sayılıyor"' : ""}>${checkIcon}</button>`
+        ? `<button type="button" class="meeting-item-check" role="checkbox" aria-checked="${ticked}" data-action="meeting-item-toggle" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: ${ticked ? "yapıldı" : "yapılmadı"}"${lockedTick ? ` disabled title="${item.carriedTo ? "Sonraki toplantıya taşındı" : "Bağlı kayıt kapandığı için yapıldı sayılıyor"}"` : ""}>${checkIcon}</button>`
         : `<span class="meeting-item-bullet" aria-hidden="true"></span>`;
       const text =
         editingItemId === item.id
@@ -198,8 +201,21 @@ export function createMeetingRecordPanel({
         ? `<form id="meeting-item-form" class="meeting-item-form"><button type="button" class="meeting-item-kind-toggle is-${itemKind}" data-action="meeting-item-draft-kind" aria-label="Madde türü: ${itemKind === "decision" ? "karar" : "not"}. Değiştir" title="Karar ya da not (↑ ↓)">${itemKind === "decision" ? "Karar" : "Not"}</button><input id="meeting-item-input" name="text" type="text" maxlength="2000" autocomplete="off" placeholder="${itemKind === "decision" ? "Karar yaz, Enter ile ekle" : "Not yaz, Enter ile ekle"}" aria-label="${itemKind === "decision" ? "Yeni karar" : "Yeni not"}"><button type="submit" class="btn meeting-item-add">Ekle</button></form>`
         : "";
     const decisionCount = `<small aria-label="${done} / ${decisions.length} karar yapıldı">${done}/${decisions.length}</small>`;
+    // The previous meeting of the series, with what it left open.
+    const carry =
+      typeof onCarry === "function" && (open || live)
+        ? carryOver(record, records)
+        : { previous: null, items: [] };
+    const carryMarkup = carry.items.length
+      ? `<div class="meeting-carry" role="group" aria-label="Geçen toplantıdan açık kalanlar"><div class="meeting-carry-head"><h4>Geçen toplantıdan açık kalanlar <small>${esc(carry.previous.sourceDate ? formatDate(carry.previous.sourceDate) : carry.previous.title)}</small></h4><button type="button" class="text-btn" data-action="meeting-carry-all" data-previous-id="${esc(carry.previous.id)}">Hepsini al</button></div><ul>${carry.items
+          .map(
+            (item) =>
+              `<li><span class="meeting-carry-text">${esc(item.text)}</span><button type="button" class="meeting-item-tool meeting-carry-take" data-action="meeting-carry" data-previous-id="${esc(carry.previous.id)}" data-item-id="${esc(item.id)}" aria-label="${esc(item.text)}: bu toplantıya al" data-record-link-tooltip="Bu toplantıya al">${plusIcon}</button></li>`,
+          )
+          .join("")}</ul></div>`
+      : "";
     const noteCount = `<small aria-label="${notes.length} not">${notes.length}</small>`;
-    return `<section class="meeting-items${live ? " is-live" : ""}"><div class="meeting-record-section-heading"><h3 tabindex="-1" data-meeting-section-heading="items">Kararlar ve notlar</h3></div>${items.length ? `${group("decision", decisions, decisionCount)}${group("note", notes, noteCount)}` : `<p class="meeting-record-muted meeting-record-empty">Henüz karar veya not yok.</p>`}${form}</section>`;
+    return `<section class="meeting-items${live ? " is-live" : ""}"><div class="meeting-record-section-heading"><h3 tabindex="-1" data-meeting-section-heading="items">Kararlar ve notlar</h3></div>${carryMarkup}${items.length ? `${group("decision", decisions, decisionCount)}${group("note", notes, noteCount)}` : `<p class="meeting-record-muted meeting-record-empty">Henüz karar veya not yok.</p>`}${form}</section>`;
   }
 
   function imagesMarkup(record) {
@@ -842,6 +858,8 @@ export function createMeetingRecordPanel({
         "meeting-item-followup",
         "meeting-item-draft-kind",
         "meeting-live",
+        "meeting-carry",
+        "meeting-carry-all",
       ].includes(action)
     )
       return;
@@ -850,6 +868,22 @@ export function createMeetingRecordPanel({
     if (!canActivate()) return;
     if (action === "meeting-record-close") {
       close();
+      return;
+    }
+    if (action === "meeting-carry" || action === "meeting-carry-all") {
+      const record = find(selectedId);
+      const previousId = control.dataset.previousId;
+      const ids =
+        action === "meeting-carry"
+          ? [control.dataset.itemId]
+          : carryOver(record, getRecords()).items.map((item) => item.id);
+      if (onCarry?.(selectedId, previousId, ids)) {
+        renderKey = "";
+        refresh();
+        panel.querySelector("#meeting-item-input")?.focus({
+          preventScroll: true,
+        });
+      }
       return;
     }
     if (action.startsWith("meeting-item-") || action === "meeting-live") {

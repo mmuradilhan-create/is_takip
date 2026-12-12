@@ -39,8 +39,73 @@ function daysFrom(start, count) {
   });
 }
 
-/** The calendar uses saved deadlines and follow-up plans, never inferred dates. */
-export function calendarEntries(records, { query = "" } = {}) {
+const KIND_ORDER = { meeting: 0, due: 1, followup: 2 };
+const folded = (value) => String(value || "").toLocaleLowerCase("tr-TR");
+
+/**
+ * Meetings on the calendar: open ODAK meetings on their date, and Outlook
+ * meetings (see outlook-meetings.js) with their times. An Outlook meeting
+ * started in ODAK shows once, as that record with the Outlook time.
+ */
+function meetingEntries(records, outlook, query) {
+  const byOutlook = new Map(
+    records
+      .filter((record) => record.type === "meeting" && record.outlookId)
+      .map((record) => [record.outlookId, record]),
+  );
+  const shown = new Set();
+  const words = folded(query).trim();
+  const fromOutlook = (Array.isArray(outlook) ? outlook : []).flatMap(
+    (item) => {
+      const date = validDate(item?.date);
+      if (!date) return [];
+      const record = byOutlook.get(item.id) || null;
+      if (record) shown.add(record.id);
+      const matches = record
+        ? matchesDashboardQuery(record, query)
+        : !words ||
+          folded(item.title).includes(words) ||
+          folded(item.location).includes(words);
+      return matches
+        ? [
+            {
+              record,
+              outlook: item,
+              date,
+              kind: "meeting",
+              time: item.start.slice(11),
+            },
+          ]
+        : [];
+    },
+  );
+  const own = records
+    .filter(
+      (record) =>
+        record.type === "meeting" &&
+        !shown.has(record.id) &&
+        !CLOSED.has(record.status) &&
+        matchesDashboardQuery(record, query),
+    )
+    .flatMap((record) => {
+      const date = validDate(record.sourceDate);
+      return date
+        ? [{ record, outlook: null, date, kind: "meeting", time: "" }]
+        : [];
+    });
+  return [...fromOutlook, ...own];
+}
+
+const entryTitle = (entry) => entry.record?.title ?? entry.outlook?.title ?? "";
+
+/**
+ * The calendar uses saved deadlines and follow-up plans, never inferred dates;
+ * with `meetings`, also meetings (ODAK's and, given `outlook`, Outlook's).
+ */
+export function calendarEntries(
+  records,
+  { query = "", meetings = false, outlook = [] } = {},
+) {
   if (!Array.isArray(records))
     throw new TypeError("Takvim için kayıt listesi gereklidir.");
   return records
@@ -57,18 +122,22 @@ export function calendarEntries(records, { query = "" } = {}) {
       const date = validDate(record.dueDate);
       return date ? [{ record, date, kind: "due" }] : [];
     })
+    .concat(meetings ? meetingEntries(records, outlook, query) : [])
     .sort(
       (first, second) =>
         first.date.localeCompare(second.date) ||
-        Number(first.kind === "followup") -
-          Number(second.kind === "followup") ||
-        (PRIORITY[first.record.priority] ?? 2) -
-          (PRIORITY[second.record.priority] ?? 2) ||
-        String(first.record.title).localeCompare(
-          String(second.record.title),
-          "tr-TR",
-        ) ||
-        String(first.record.id).localeCompare(String(second.record.id)),
+        KIND_ORDER[first.kind] - KIND_ORDER[second.kind] ||
+        // Timed meetings by their time; untimed ones after them.
+        (first.kind === "meeting"
+          ? Number(!first.time) - Number(!second.time) ||
+            first.time.localeCompare(second.time)
+          : 0) ||
+        (PRIORITY[first.record?.priority] ?? 2) -
+          (PRIORITY[second.record?.priority] ?? 2) ||
+        entryTitle(first).localeCompare(entryTitle(second), "tr-TR") ||
+        String(first.record?.id ?? first.outlook?.id).localeCompare(
+          String(second.record?.id ?? second.outlook?.id),
+        ),
     );
 }
 

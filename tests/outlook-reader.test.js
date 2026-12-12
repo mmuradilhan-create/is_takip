@@ -83,7 +83,10 @@ $list=@(
   (Appointment 'Bayram' '2026-12-08T00:00' '2026-12-09T00:00' @{ AllDayEvent=$true }),
   (Appointment 'Not' '2026-12-07T09:00' '2026-12-07T09:30' @{ Class=43 }),
   (Appointment '   ' '2026-12-09T16:00' '2026-12-09T16:30' @{ GlobalAppointmentID=''; EntryID='E-9' }),
-  (Appointment 'Bozuk' '2026-12-10T08:00' '2026-12-10T09:00' @{ Start='olmaz' })
+  (Appointment 'Bozuk' '2026-12-10T08:00' '2026-12-10T09:00' @{ Start='olmaz' }),
+  (Appointment 'Geçen hafta' '2026-11-30T09:00' '2026-11-30T10:00' $null),
+  (Appointment 'Çok eski' '2026-11-20T09:00' '2026-11-20T10:00' $null),
+  (Appointment 'Çok ileri' '2027-01-20T09:00' '2027-01-20T10:00' $null)
 )
 $found=[pscustomobject]@{ list=$list; at=0 }
 $found | Add-Member ScriptMethod GetFirst { $this.at=0; return $this.list[0] }
@@ -148,10 +151,25 @@ $refused=Read-OdakOutlook $at
         location: "Oda 3",
       },
       {
+        id: "G-Haftalık durum|2026-12-14T10:00",
+        title: "Haftalık durum",
+        start: "2026-12-14T10:00",
+        end: "2026-12-14T11:00",
+        location: "",
+      },
+      {
         id: "E-9|2026-12-09T16:00",
         title: "(Konusuz)",
         start: "2026-12-09T16:00",
         end: "2026-12-09T16:30",
+        location: "",
+      },
+      // A week back is read too; earlier and later ones are not.
+      {
+        id: "G-Geçen hafta|2026-11-30T09:00",
+        title: "Geçen hafta",
+        start: "2026-11-30T09:00",
+        end: "2026-11-30T10:00",
         location: "",
       },
     ]);
@@ -168,7 +186,7 @@ $refused=Read-OdakOutlook $at
     assert.equal(read(result.newOnly).state, "new");
     const classic = read(result.classic);
     assert.equal(classic.state, "ok", classic.message);
-    assert.equal(classic.items.length, 2);
+    assert.equal(classic.items.length, 4);
     const refused = read(result.refused);
     assert.equal(refused.state, "error");
     assert.match(refused.message, /Sunucu yürütme başarısız/);

@@ -819,8 +819,8 @@ OUTLOOK TOPLANTILARI (1.19.1)
 
 ODAK-Outlook.ps1 de ayni klasorde kalmalidir. Pencere yardimcisi onu gizli
 olarak baslatir. Betik yalniz acik olan klasik masaustu Outlook'un takvimini
-dakikada bir okur ve bugunden itibaren yedi gunun toplantilarini TAKIP.html'in
-yanina ODAK-Outlook.js olarak yazar. Outlook'u kendisi acmaz, Outlook'a bir sey
+dakikada bir okur ve bir hafta oncesinden alti hafta sonrasina kadarki
+toplantilari TAKIP.html'in yanina ODAK-Outlook.js olarak yazar. Outlook'u kendisi acmaz, Outlook'a bir sey
 yazmaz; gun boyu kayitlar, iptal edilen ve reddedilen toplantilar alinmaz. Yeni
 Outlook ve tarayicidaki Outlook okunamaz.
 
@@ -833,6 +833,22 @@ nedenini yazar: "Bugun Outlook'ta toplanti yok.", "Outlook acik degil.",
 fare uzerindeyken gorunur) veya betik calismiyorsa "Outlook okunmuyor.". Betik
 dosyayi yazamazsa nedenini Windows'un gecici klasorune
 ODAK-Outlook.<kullanici>.error.txt olarak birakir.
+
+TAKVIMDE VE TOPLANTI SAYFASINDA OUTLOOK (1.20.0)
+
+Takvimde Teslim ve Takip'in yaninda Toplanti da vardir (mor). Acik ODAK
+toplantilari kendi tarihlerinde, Outlook toplantilari saatleriyle gorunur;
+Outlook'tan baslatilan bir toplanti tek kez, Outlook saatiyle gorunur. Secili
+gunun listesinde toplantilar en ustte, saat sirasiyla durur; arama
+toplantilari da suzer. Genel bakistaki takvim boylece bugunun toplantilarini
+da gosterir. Bir Outlook toplantisina tiklamak onu ODAK'ta toplanti kaydi
+olarak acar (Geri al ile geri alinir); ODAK toplantisi kendi panelinde acilir.
+
+Toplanti aksiyonlari sayfasinin ustunde "Outlook toplantilari" bolumu bugunun
+ve sonraki alti gunun toplantilarini gunlere ayirarak saat, yer ve "ODAK'ta"
+isaretiyle listeler. Basliga tiklamak toplantiyi ODAK'ta acar; bugunun
+henuz bitmemis toplantilari satirdaki simgeyle hemen baslar. Outlook'tan
+gelen ODAK toplantilarinin altinda Outlook saati de yazar.
 
 WIDGET'TA UC SEKME VE TOPLANTI LISTESI (1.18.0)
 

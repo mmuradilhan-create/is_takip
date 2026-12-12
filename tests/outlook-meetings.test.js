@@ -179,3 +179,122 @@ test("the widget is told why it lists no Outlook meeting", () => {
     "new",
   );
 });
+
+test("the calendar lists meetings only when asked, Outlook ones with their times", async () => {
+  const { calendarEntries } = await import("../src/calendar-model.js");
+  const own = createRecord({
+    id: "own",
+    type: "meeting",
+    title: "Bütçe",
+    sourceDate: "2026-12-07",
+  });
+  const closed = createRecord({
+    id: "closed",
+    type: "meeting",
+    title: "Kapanmış",
+    sourceDate: "2026-12-07",
+    status: "completed",
+  });
+  const started = createRecord({
+    id: "started",
+    type: "meeting",
+    title: "Haftalık (ODAK)",
+    sourceDate: "2026-12-07",
+    outlookId: "G-1",
+  });
+  const work = createRecord({
+    id: "work",
+    title: "Rapor",
+    dueDate: "2026-12-07",
+  });
+  const outlook = normalizeOutlookFeed(
+    {
+      readAt: "2026-12-07T10:30:00",
+      state: "ok",
+      items: [
+        meeting("G-2", "2026-12-07T14:00", "2026-12-07T15:00", {
+          location: "Teams",
+        }),
+        meeting("G-1", "2026-12-07T09:00", "2026-12-07T09:30"),
+      ],
+    },
+    now,
+  ).items;
+  const records = [own, closed, started, work];
+  assert.deepEqual(
+    calendarEntries(records, { outlook }).map((entry) => entry.kind),
+    ["due"],
+  );
+  const shown = calendarEntries(records, { meetings: true, outlook });
+  assert.deepEqual(
+    shown.map((entry) => [
+      entry.kind,
+      entry.record?.id ?? null,
+      entry.outlook?.id ?? null,
+      entry.time ?? null,
+    ]),
+    [
+      ["meeting", "started", "G-1", "09:00"],
+      ["meeting", null, "G-2", "14:00"],
+      ["meeting", "own", null, ""],
+      ["due", "work", null, null],
+    ],
+  );
+  assert.deepEqual(
+    calendarEntries(records, { meetings: true, outlook, query: "teams" }).map(
+      (entry) => entry.outlook?.id,
+    ),
+    ["G-2"],
+  );
+});
+
+test("the meetings page groups the next seven days' Outlook meetings by day", async () => {
+  const { outlookPanelDays, outlookDayLabel } =
+    await import("../src/outlook-meetings-panel.js");
+  const feed = normalizeOutlookFeed(
+    {
+      readAt: "2026-12-07T10:30:00",
+      state: "ok",
+      items: [
+        meeting("dün", "2026-12-06T10:00", "2026-12-06T11:00"),
+        meeting("sabah", "2026-12-07T09:00", "2026-12-07T10:00"),
+        meeting("şimdi", "2026-12-07T10:00", "2026-12-07T11:00"),
+        meeting("yarın", "2026-12-08T10:00", "2026-12-08T11:00"),
+        meeting("son", "2026-12-13T10:00", "2026-12-13T11:00"),
+        meeting("sonra", "2026-12-14T10:00", "2026-12-14T11:00"),
+      ],
+    },
+    now,
+  );
+  const linked = createRecord({
+    type: "meeting",
+    title: "Sabah",
+    outlookId: "sabah",
+  });
+  const days = outlookPanelDays(feed, [linked], now);
+  assert.deepEqual(
+    days.map((day) => [
+      day.label,
+      day.meetings.map((entry) => [
+        entry.item.id,
+        entry.phase,
+        Boolean(entry.record),
+      ]),
+    ]),
+    [
+      [
+        "Bugün",
+        [
+          ["sabah", "over", true],
+          ["şimdi", "now", false],
+        ],
+      ],
+      ["Yarın", [["yarın", "later", false]]],
+      ["13 Aralık Pazar", [["son", "later", false]]],
+    ],
+  );
+  assert.equal(
+    outlookDayLabel("2026-12-09", "2026-12-07"),
+    "9 Aralık Çarşamba",
+  );
+});

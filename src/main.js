@@ -78,6 +78,7 @@ import "./title-centering.css";
 import "./meeting-row-layout.css";
 import "./meeting-items.css";
 import "./record-images.css";
+import "./outlook-meetings-panel.css";
 import { createOutcomePrompt } from "./outcome-prompt.js";
 import { windowSizingMode } from "./window-size.js";
 import { trackTriggerToggle } from "./trigger-toggle.js";
@@ -200,6 +201,12 @@ import {
   localDate,
   isOverdue,
 } from "./model.js";
+import {
+  outlookMeetingOf,
+  outlookTimeRange,
+  watchOutlookFeed,
+} from "./outlook-meetings.js";
+import { createOutlookMeetingsPanel } from "./outlook-meetings-panel.js";
 import { selectCurrentWork } from "./dashboard-model.js";
 import { createWorkspaceStore } from "./workspace-store.js";
 import { createSummaryWidget } from "./widget.js";
@@ -433,6 +440,9 @@ export async function startMainApp() {
   let meetingLinkedReturn = null;
   let recordCreation = null;
   let dashboardCalendar = null;
+  // Outlook meetings read by the Windows package; see outlook-meetings.js.
+  let outlookFeed = null;
+  let outlookPanel = null;
   let planningPromptKind = null;
   let planningShowHidden = false;
   let goalLinkReviewEntries = [];
@@ -2286,7 +2296,7 @@ export async function startMainApp() {
     const contextBanner = pendingInbox
       ? '<div class="daily-context-banner"><span>Eski Pop-Up işleri haftalık hedeften ayırıp Anlık işler grubunda takip edebilirsin.</span><button type="button" class="text-btn" data-action="migrate-daily-inbox">Anlık işlere taşı</button></div>'
       : "";
-    return `<section class="panel">${planningPeriodBar()}<div class="list-controls-bar">${listToolbar()}<div class="filters">${contextFilter}${statusFilter}${priorityFilter}${dateFilter}${hasListFilters() ? `<button type="button" class="clear-filters" data-action="clear-filters" aria-label="Liste filtrelerini temizle">${icon("close")}Temizle</button>` : ""}<span class="result-count">${state.search ? `“${esc(state.search)}” için ` : ""}${page.total} sonuç</span></div>${listSortControl()}</div>${contextBanner}${state.view === "daily" && state.listScope !== "completed" && pendingGoalLinks.length ? `<div class="link-warning">${icon("link")}<span>${pendingGoalLinks.length} açık işin hedef bağlantısı eksik.</span><button type="button" class="text-btn" data-action="unlinked">${state.onlyUnlinked ? "Tüm açık işleri göster" : "Bu işleri göster"}</button></div>` : ""}${state.view === "weekly" && state.status === "transferred" ? '<p class="weekly-archive-note">Eski hafta aktarımları. İlerleme ve bağlı işler bu kayıtlarda korunur.</p>' : ""}${planningBacklog()}${["weekly", "monthly"].includes(state.view) && !records.length ? planningEmpty() : table(records)}${listPagination(page)}<button class="add-inline" data-action="new">${icon("plus")}Yeni kayıt ekle</button></section>`;
+    return `${state.view === "meeting" ? outlookPanel?.render() || "" : ""}<section class="panel">${planningPeriodBar()}<div class="list-controls-bar">${listToolbar()}<div class="filters">${contextFilter}${statusFilter}${priorityFilter}${dateFilter}${hasListFilters() ? `<button type="button" class="clear-filters" data-action="clear-filters" aria-label="Liste filtrelerini temizle">${icon("close")}Temizle</button>` : ""}<span class="result-count">${state.search ? `“${esc(state.search)}” için ` : ""}${page.total} sonuç</span></div>${listSortControl()}</div>${contextBanner}${state.view === "daily" && state.listScope !== "completed" && pendingGoalLinks.length ? `<div class="link-warning">${icon("link")}<span>${pendingGoalLinks.length} açık işin hedef bağlantısı eksik.</span><button type="button" class="text-btn" data-action="unlinked">${state.onlyUnlinked ? "Tüm açık işleri göster" : "Bu işleri göster"}</button></div>` : ""}${state.view === "weekly" && state.status === "transferred" ? '<p class="weekly-archive-note">Eski hafta aktarımları. İlerleme ve bağlı işler bu kayıtlarda korunur.</p>' : ""}${planningBacklog()}${["weekly", "monthly"].includes(state.view) && !records.length ? planningEmpty() : table(records)}${listPagination(page)}<button class="add-inline" data-action="new">${icon("plus")}Yeni kayıt ekle</button></section>`;
   }
   const navCount = (count) =>
     `<span class="count${count ? "" : " is-zero"}">${count}</span>`;
@@ -2959,8 +2969,10 @@ export async function startMainApp() {
       isLive(record)
         ? `<button type="button" class="meeting-live-chip" data-action="meeting-record-details" data-id="${esc(record.id)}" aria-haspopup="dialog" aria-controls="meeting-record-panel" aria-label="${esc(record.title)}: toplantı sürüyor, aç"><span class="meeting-live-dot" aria-hidden="true"></span>Toplantıda</button>`
         : "";
+    // A meeting from Outlook also shows its Outlook time.
+    const timed = outlookMeetingOf(record, outlookFeed?.feed());
     const date = record.sourceDate
-      ? `<span>Toplantı: ${esc(formatDate(record.sourceDate))}</span>`
+      ? `<span>Toplantı: ${esc(formatDate(record.sourceDate))}${timed && timed.date === record.sourceDate ? ` · ${esc(outlookTimeRange(timed))}` : ""}</span>`
       : "";
     return live || date
       ? `<div class="task-sub meeting-date">${live}${date}</div>`
@@ -3815,6 +3827,84 @@ export async function startMainApp() {
     },
     onNewRecord: ({ type, values }) =>
       openEditor(null, "", "", type, { type, values }),
+    getOutlook: () => outlookFeed?.feed().items || [],
+    onOpenMeeting: ({ recordId, outlookId, trigger }) => {
+      const id = recordId || meetingFromOutlook(outlookId);
+      if (!id) return;
+      if (!state.records.some((record) => record.id === id)) {
+        toast("Bu toplantı artık bulunamıyor.", true);
+        return;
+      }
+      openRecordPreview("meeting", id, trigger?.isConnected ? trigger : null);
+    },
+  });
+  outlookPanel = createOutlookMeetingsPanel({
+    root: app,
+    getFeed: () => outlookFeed?.feed() || { state: "off", items: [] },
+    getRecords: () => state.records,
+    onOpen: (outlookId, trigger) => {
+      const id = meetingFromOutlook(outlookId);
+      if (!id) return;
+      openRecordPreview(
+        "meeting",
+        id,
+        trigger?.isConnected ? trigger : null,
+      );
+    },
+    onStart: (outlookId) => {
+      const id = meetingFromOutlook(outlookId);
+      if (!id || !setMeetingLive(id, true)) return;
+      meetingRecordPanel?.open(id, { section: "items" });
+      document
+        .querySelector("#meeting-item-input")
+        ?.focus({ preventScroll: true });
+    },
+  });
+  /**
+   * The ODAK meeting an Outlook meeting is: the one started from it before,
+   * or a new one saved now (Undo-able), on the Outlook meeting's date.
+   */
+  function meetingFromOutlook(outlookId) {
+    const linked = state.records.find(
+      (record) => record.type === "meeting" && record.outlookId === outlookId,
+    );
+    if (linked) return linked.id;
+    const item = outlookFeed
+      ?.feed()
+      .items.find((entry) => entry.id === outlookId);
+    if (!item) {
+      toast("Outlook toplantısı artık bulunamıyor.", true);
+      return null;
+    }
+    const record = createRecord({
+      type: "meeting",
+      title: item.title,
+      sourceDate: item.date,
+      outlookId: item.id,
+    });
+    return saveRecords([...state.records, record], "Outlook toplantısını ekleme")
+      ? record.id
+      : null;
+  }
+  // Every minute the file is read again: the calendar and the meetings
+  // page's Outlook part follow; the meetings list itself is redrawn only
+  // when the meetings changed and nothing is being worked on.
+  let outlookShown = "";
+  outlookFeed = watchOutlookFeed({
+    win: window,
+    onChange: (feed) => {
+      dashboardCalendar?.refresh();
+      outlookPanel?.refresh();
+      const shown = JSON.stringify(feed);
+      if (shown === outlookShown) return;
+      outlookShown = shown;
+      if (
+        state.view === "meeting" &&
+        !document.querySelector("dialog:modal, :popover-open") &&
+        !document.activeElement?.closest?.("#content input, #content textarea, #content select")
+      )
+        renderContent();
+    },
   });
   meetingBoth = createMeetingBothUI({
     root: app,

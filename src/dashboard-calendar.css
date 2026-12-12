@@ -1,4 +1,5 @@
 .dashboard-calendar {
+  --calendar-meeting: #6f5c9f;
   --calendar-due: #557e95;
   --calendar-followup: #a27838;
   display: grid;
@@ -240,6 +241,15 @@
   color: var(--calendar-followup, #a27838);
 }
 
+.calendar-meeting {
+  color: var(--calendar-meeting, #6f5c9f);
+}
+
+.calendar-cell-entry strong > time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
 .calendar-date-count > i,
 .calendar-cell-entry > i {
   flex: 0 0 3px;
@@ -453,6 +463,7 @@
 }
 
 .calendar-dialog {
+  --calendar-meeting: #6f5c9f;
   --calendar-due: #557e95;
   --calendar-followup: #a27838;
   width: min(1120px, calc(100vw - 32px));
@@ -770,6 +781,7 @@
 
 [data-theme="dark"] .dashboard-calendar,
 [data-theme="dark"] .calendar-dialog {
+  --calendar-meeting: #b7a6e0;
   --calendar-due: #92b5cc;
   --calendar-followup: #d2b178;
 }

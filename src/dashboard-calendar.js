@@ -47,7 +47,15 @@ const PATHS = {
   expand: "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5",
   close: "m6 6 12 12M18 6 6 18",
   plus: "M12 5v14M5 12h14",
+  people:
+    "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
 };
+const KIND_ICONS = { due: "calendar", followup: "clock", meeting: "people" };
+const KIND_GROUPS = [
+  ["meeting", "Toplantılar"],
+  ["due", "Teslimler"],
+  ["followup", "Takipler"],
+];
 const icon = (name) =>
   `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name] || PATHS.calendar}"/></svg>`;
 const esc = (value) =>
@@ -91,6 +99,8 @@ export function createDashboardCalendar({
   getQuery = () => "",
   onOpenRecord = () => {},
   onNewRecord = () => {},
+  getOutlook = () => [],
+  onOpenMeeting = () => {},
 }) {
   if (!root?.addEventListener)
     throw new TypeError("Takvim için bir ekran kökü gereklidir.");
@@ -120,18 +130,24 @@ export function createDashboardCalendar({
   document.body.append(dialog);
 
   const allEntries = () =>
-    calendarEntries(getRecords(), { query: readQuery() });
+    calendarEntries(getRecords(), {
+      query: readQuery(),
+      meetings: true,
+      outlook: getOutlook() || [],
+    });
   const byDay = (entries, date) =>
     entries.filter((entry) => entry.date === date);
   const dayCount = (entries, date) => {
     const values = byDay(entries, date);
     return {
+      meeting: values.filter((entry) => entry.kind === "meeting").length,
       due: values.filter((entry) => entry.kind === "due").length,
       followup: values.filter((entry) => entry.kind === "followup").length,
     };
   };
   const caption = (counts) =>
     [
+      counts.meeting ? `${counts.meeting} toplantı` : "",
       counts.due ? `${counts.due} teslim` : "",
       counts.followup ? `${counts.followup} takip` : "",
     ]
@@ -147,7 +163,7 @@ export function createDashboardCalendar({
       .join(" ");
 
   function countMarkup(counts) {
-    return `<span class="calendar-counts">${counts.due ? `<span class="calendar-date-count calendar-due" aria-hidden="true"><i></i>${counts.due}</span>` : ""}${counts.followup ? `<span class="calendar-date-count calendar-followup" aria-hidden="true"><i></i>${counts.followup}</span>` : ""}</span>`;
+    return `<span class="calendar-counts">${counts.meeting ? `<span class="calendar-date-count calendar-meeting" aria-hidden="true"><i></i>${counts.meeting}</span>` : ""}${counts.due ? `<span class="calendar-date-count calendar-due" aria-hidden="true"><i></i>${counts.due}</span>` : ""}${counts.followup ? `<span class="calendar-date-count calendar-followup" aria-hidden="true"><i></i>${counts.followup}</span>` : ""}</span>`;
   }
 
   function navigation(expanded = false) {
@@ -177,10 +193,22 @@ export function createDashboardCalendar({
   }
 
   function legend() {
-    return `<div class="calendar-legend"><span class="calendar-due">${icon("calendar")}Teslim</span><span class="calendar-followup">${icon("clock")}Takip</span></div>`;
+    return `<div class="calendar-legend"><span class="calendar-meeting">${icon("people")}Toplantı</span><span class="calendar-due">${icon("calendar")}Teslim</span><span class="calendar-followup">${icon("clock")}Takip</span></div>`;
+  }
+
+  function meetingMarkup(entry, small) {
+    const item = entry.outlook;
+    const title = entry.record?.title ?? item?.title ?? "";
+    const range = item ? `${item.start.slice(11)}–${item.end.slice(11)}` : "";
+    const detail = [range, item?.location || ""].filter(Boolean).join(" · ");
+    const hint = entry.record
+      ? `${title} · Toplantı${detail ? ` · ${detail}` : ""}`
+      : `${title} · Outlook toplantısı${detail ? ` · ${detail}` : ""} · ODAK’ta toplantı kaydı aç`;
+    return `<button type="button" class="${small ? "calendar-cell-entry" : "calendar-entry"} calendar-meeting${entry.record ? "" : " is-outlook"}" data-calendar-action="open-meeting"${entry.record ? ` data-calendar-record-id="${esc(entry.record.id)}"` : ""}${item ? ` data-calendar-outlook-id="${esc(item.id)}"` : ""} title="${esc(hint)}">${small ? '<i aria-hidden="true"></i>' : icon("people")}<span><strong>${small && item ? `<time>${esc(item.start.slice(11))}</time> ` : ""}${esc(title)}</strong>${small ? "" : `<small class="calendar-entry-kind">${esc(detail || "Toplantı")}${item && !entry.record ? " · Outlook" : ""}</small>`}</span></button>`;
   }
 
   function entryMarkup(entry, small = false, fullDetails = true) {
+    if (entry.kind === "meeting") return meetingMarkup(entry, small);
     return `<button type="button" class="${small ? "calendar-cell-entry" : "calendar-entry"} calendar-${entry.kind === "due" ? "due" : "followup"}" data-calendar-action="open-record" data-calendar-record-id="${esc(entry.record.id)}" title="${esc(`${entry.record.title} · ${TYPES[entry.record.type] || entry.record.type} · ${entry.kind === "due" ? "Teslim" : "Takip"}: ${format(entry.date, "short")}`)}">${small ? '<i aria-hidden="true"></i>' : icon(entry.kind === "due" ? "calendar" : "clock")}<span><strong>${esc(entry.record.title)}</strong>${small ? "" : `<small class="calendar-entry-kind">${esc(TYPES[entry.record.type] || entry.record.type)}${fullDetails ? ` · ${entry.kind === "due" ? "Teslim" : "Takip"} ${esc(format(entry.date, "short"))}` : ""}</small>`}</span></button>`;
   }
 
@@ -188,14 +216,12 @@ export function createDashboardCalendar({
     const records = byDay(entries, selectedDay);
     return `<section class="calendar-day-agenda" aria-label="Seçili günün kayıtları"><div class="calendar-selected-header"><h3 class="calendar-selected-label"><time datetime="${selectedDay}">${esc(format(selectedDay, expanded ? "day" : "date"))}</time><span>${records.length} kayıt</span></h3>${addControl()}</div><div class="calendar-agenda-entries" data-calendar-selected="${selectedDay}" tabindex="0" role="region" aria-label="${esc(format(selectedDay, "full"))} kayıtları">${
       records.length
-        ? ["due", "followup"]
-            .map((kind) => {
-              const values = records.filter((entry) => entry.kind === kind);
-              if (!values.length) return "";
-              return `<div class="calendar-agenda-group"><h4>${kind === "due" ? "Teslimler" : "Takipler"}</h4><ul>${values.map((entry) => `<li>${entryMarkup(entry, false, expanded)}</li>`).join("")}</ul></div>`;
-            })
-            .join("")
-        : `<p class="calendar-empty">${readQuery() ? "Bu gün aramanla eşleşen kayıt yok." : "Bu güne planlı teslim veya takip yok."}</p>`
+        ? KIND_GROUPS.map(([kind, heading]) => {
+            const values = records.filter((entry) => entry.kind === kind);
+            if (!values.length) return "";
+            return `<div class="calendar-agenda-group"><h4>${heading}</h4><ul>${values.map((entry) => `<li>${entryMarkup(entry, false, expanded)}</li>`).join("")}</ul></div>`;
+          }).join("")
+        : `<p class="calendar-empty">${readQuery() ? "Bu gün aramanla eşleşen kayıt yok." : "Bu güne planlı toplantı, teslim veya takip yok."}</p>`
     }</div></section>`;
   }
 
@@ -456,7 +482,14 @@ export function createDashboardCalendar({
       revealSelectedDay(dialog);
     } else if (action === "expand") open(button);
     else if (action === "close") closeExpanded();
-    else if (action === "open-record") {
+    else if (action === "open-meeting") {
+      // The meeting opens in its own panel beside the page, so the large
+      // calendar steps aside first.
+      const recordId = button.dataset.calendarRecordId || "";
+      const outlookId = button.dataset.calendarOutlookId || "";
+      if (expanded) closeExpanded(false);
+      onOpenMeeting({ recordId, outlookId, trigger: expanded ? null : button });
+    } else if (action === "open-record") {
       const id = button.dataset.calendarRecordId;
       const entry = allEntries().find((item) => item.record.id === id);
       if (entry && entry.date !== selectedDay) selectDay(entry.date);

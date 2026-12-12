@@ -9,7 +9,7 @@ import { localDate } from "./model.js";
 export const OUTLOOK_FEED_FILE = "ODAK-Outlook.js";
 /** A file not rewritten for this long is left over from an earlier day. */
 export const OUTLOOK_STALE_MINUTES = 10;
-const MAX_ITEMS = 400;
+const MAX_ITEMS = 1000;
 const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 
 const text = (value, limit) =>

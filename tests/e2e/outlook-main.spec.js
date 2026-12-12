@@ -1,0 +1,267 @@
+import { test, expect } from "@playwright/test";
+import { createRecord } from "../../src/model.js";
+
+const STAMP = "2026-11-01T09:00:00.000Z";
+const meeting = (id, title, start, end, location = "") => ({
+  id,
+  title,
+  start,
+  end,
+  location,
+});
+const FEED = {
+  readAt: "2026-12-07T10:39:00",
+  state: "ok",
+  items: [
+    meeting("G-0", "Haftalık durum", "2026-12-07T09:00", "2026-12-07T09:45"),
+    meeting(
+      "G-1",
+      "Proje durum",
+      "2026-12-07T10:30",
+      "2026-12-07T11:30",
+      "Oda 3",
+    ),
+    meeting(
+      "G-2",
+      "Müşteri görüşmesi",
+      "2026-12-07T14:00",
+      "2026-12-07T15:00",
+      "Teams",
+    ),
+    meeting("G-3", "Satın alma", "2026-12-08T11:00", "2026-12-08T11:30"),
+    meeting("G-4", "Kurul hazırlık", "2026-12-10T15:00", "2026-12-10T16:30"),
+    meeting("G-5", "Çok ileride", "2026-12-20T10:00", "2026-12-20T11:00"),
+  ],
+};
+
+async function open(page, { outlook = true, records = [] } = {}) {
+  await page.clock.setFixedTime(new Date("2026-12-07T10:40:00+03:00"));
+  await page.route("**/ODAK-Outlook.js*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: `window.ODAK_OUTLOOK=${JSON.stringify(FEED)};`,
+    }),
+  );
+  await page.addInitScript(
+    (raw) => {
+      if (sessionStorage.getItem("outlook-main")) return;
+      sessionStorage.setItem("outlook-main", "1");
+      localStorage.setItem("is-takip-v1", raw);
+    },
+    JSON.stringify({
+      version: 1,
+      records: [
+        createRecord({
+          id: "m0",
+          type: "meeting",
+          title: "Haftalık durum",
+          sourceDate: "2026-12-07",
+          outlookId: "G-0",
+          createdAt: STAMP,
+          updatedAt: STAMP,
+        }),
+        createRecord({
+          id: "m1",
+          type: "meeting",
+          title: "Bütçe gözden geçirme",
+          sourceDate: "2026-12-05",
+          createdAt: STAMP,
+          updatedAt: STAMP,
+        }),
+        ...records,
+      ],
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(outlook ? "/?outlook" : "/");
+}
+
+const stored = (page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem("is-takip-v1")).records);
+
+test("the meetings page lists the coming Outlook meetings and opens or starts them in ODAK", async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('#nav [data-view="meeting"]').click();
+  const panel = page.locator(".outlook-panel");
+  await expect(panel.locator("h2")).toHaveText("Outlook toplantıları");
+  await expect(panel.locator(".outlook-panel-day h3")).toHaveText([
+    "Bugün",
+    "Yarın",
+    "10 Aralık Perşembe",
+  ]);
+  const rows = panel.locator(".outlook-panel-row");
+  await expect(rows.locator(".outlook-panel-time")).toHaveText([
+    "09:00–09:45",
+    "10:30–11:30",
+    "14:00–15:00",
+    "11:00–11:30",
+    "15:00–16:30",
+  ]);
+  await expect(rows.nth(0)).toHaveClass(/is-over/);
+  await expect(rows.nth(0).locator(".outlook-panel-linked")).toHaveText(
+    "ODAK’ta",
+  );
+  await expect(rows.nth(1).locator(".outlook-panel-meta")).toHaveText(
+    "ŞimdiOda 3",
+  );
+  // Only today's meetings still to come can start.
+  await expect(rows.locator(".outlook-panel-start")).toHaveCount(2);
+  // The Outlook time shows under an ODAK meeting started from it.
+  const ownRow = page.locator('.meeting-table tr[data-id="m0"]');
+  await expect(ownRow.locator(".meeting-date")).toHaveText(
+    "Toplantı: 7 Ara · 09:00–09:45",
+  );
+  // A title opens the meeting as a new ODAK meeting on its date.
+  await rows
+    .getByRole("button", { name: "Satın alma: ODAK’ta toplantı kaydı aç" })
+    .click();
+  const details = page.locator("#meeting-record-panel");
+  await expect(details.locator(".meeting-record-title")).toHaveText(
+    "Satın alma",
+  );
+  const added = (await stored(page)).find(
+    (record) => record.outlookId === "G-3",
+  );
+  expect(added).toMatchObject({ type: "meeting", sourceDate: "2026-12-08" });
+  expect(added.liveSince).toBeUndefined();
+  await details.getByRole("button", { name: "Kapat", exact: true }).click();
+  await expect(rows.nth(3).locator(".outlook-panel-linked")).toHaveText(
+    "ODAK’ta",
+  );
+  // Opening it again opens the same meeting.
+  await rows.getByRole("button", { name: "Satın alma: toplantıyı aç" }).click();
+  await expect(details.locator(".meeting-record-title")).toHaveText(
+    "Satın alma",
+  );
+  expect(
+    (await stored(page)).filter((record) => record.outlookId === "G-3"),
+  ).toHaveLength(1);
+  await details.getByRole("button", { name: "Kapat", exact: true }).click();
+  // The symbol starts one right away.
+  await rows
+    .getByRole("button", { name: "Müşteri görüşmesi: toplantıyı başlat" })
+    .click();
+  await expect(details).toHaveAttribute("data-live", "true");
+  const started = (await stored(page)).find(
+    (record) => record.outlookId === "G-2",
+  );
+  expect(typeof started.liveSince).toBe("string");
+  // Undo takes back the start, then the adding, one step each.
+  await details.getByRole("button", { name: "Kapat", exact: true }).click();
+  await page.locator("#undo-button").click();
+  await expect
+    .poll(
+      async () =>
+        (await stored(page)).find((record) => record.outlookId === "G-2")
+          ?.liveSince,
+    )
+    .toBeUndefined();
+  await page.locator("#undo-button").click();
+  await expect
+    .poll(async () =>
+      (await stored(page)).some((record) => record.outlookId === "G-2"),
+    )
+    .toBe(false);
+});
+
+test("the calendar shows ODAK and Outlook meetings with their times", async ({
+  page,
+}) => {
+  await open(page);
+  const calendar = page.locator(".dashboard-calendar");
+  await expect(calendar.locator(".calendar-legend")).toContainText("Toplantı");
+  await expect(
+    calendar.locator(
+      '[data-calendar-action="select-day"][data-calendar-date="2026-12-07"]',
+    ),
+  ).toHaveAttribute("aria-label", /3 toplantı/);
+  const agenda = calendar.locator(".calendar-day-agenda");
+  await expect(agenda.locator("h4").first()).toHaveText("Toplantılar");
+  const meetings = agenda.locator(".calendar-entry.calendar-meeting");
+  await expect(meetings.locator("strong")).toHaveText([
+    "Haftalık durum",
+    "Proje durum",
+    "Müşteri görüşmesi",
+  ]);
+  await expect(meetings.nth(1).locator("small")).toHaveText(
+    "10:30–11:30 · Oda 3 · Outlook",
+  );
+  await expect(meetings.nth(0)).toHaveAttribute(
+    "data-calendar-record-id",
+    "m0",
+  );
+  // ODAK's own meeting on its date; Outlook ones weeks ahead too.
+  await calendar
+    .locator(
+      '[data-calendar-action="select-day"][data-calendar-date="2026-12-05"]',
+    )
+    .click();
+  await expect(agenda.locator(".calendar-meeting strong")).toHaveText([
+    "Bütçe gözden geçirme",
+  ]);
+  await calendar
+    .locator(
+      '[data-calendar-action="select-day"][data-calendar-date="2026-12-20"]',
+    )
+    .click();
+  await expect(agenda.locator(".calendar-meeting strong")).toHaveText([
+    "Çok ileride",
+  ]);
+  // The search narrows meetings like the rest.
+  await page.locator("#global-search").fill("müşteri");
+  await calendar
+    .locator(
+      '[data-calendar-action="select-day"][data-calendar-date="2026-12-07"]',
+    )
+    .click();
+  await expect(agenda.locator(".calendar-meeting strong")).toHaveText([
+    "Müşteri görüşmesi",
+  ]);
+  await page.locator("#global-search").fill("");
+  // From the large calendar an Outlook meeting opens as an ODAK meeting.
+  await calendar.locator('[data-calendar-action="expand"]').click();
+  const dialog = page.locator(".calendar-dialog");
+  await expect(
+    dialog.locator(".calendar-cell-entry.calendar-meeting time").first(),
+  ).toHaveText("09:00");
+  await dialog
+    .locator('.calendar-day-agenda [data-calendar-outlook-id="G-1"]')
+    .click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.locator("#meeting-record-panel .meeting-record-title"),
+  ).toHaveText("Proje durum");
+  const opened = (await stored(page)).find(
+    (record) => record.outlookId === "G-1",
+  );
+  expect(opened).toMatchObject({ type: "meeting", sourceDate: "2026-12-07" });
+  // Now an ODAK meeting, it shows once, with its Outlook time.
+  await page
+    .locator("#meeting-record-panel")
+    .getByRole("button", { name: "Kapat", exact: true })
+    .click();
+  await expect(
+    agenda.locator(
+      `.calendar-meeting[data-calendar-record-id="${opened.id}"] small`,
+    ),
+  ).toHaveText("10:30–11:30 · Oda 3");
+  await expect(agenda.locator(".calendar-meeting")).toHaveCount(3);
+});
+
+test("without the Windows package the meetings page has no Outlook part", async ({
+  page,
+}) => {
+  await open(page, { outlook: false });
+  const agenda = page.locator(".dashboard-calendar .calendar-day-agenda");
+  await expect(agenda.locator(".calendar-meeting strong")).toHaveText([
+    "Haftalık durum",
+  ]);
+  await expect(agenda.locator(".calendar-meeting small")).toHaveText(
+    "Toplantı",
+  );
+  await page.locator('#nav [data-view="meeting"]').click();
+  await expect(page.locator(".meeting-table")).toBeVisible();
+  await expect(page.locator(".outlook-panel")).toHaveCount(0);
+});

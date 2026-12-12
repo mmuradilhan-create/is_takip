@@ -52,7 +52,7 @@ function Read-OdakCalendar($app,[DateTime]$from,[int]$days) {
   $list=New-Object System.Collections.ArrayList
   $item=$found.GetFirst()
   $guard=0
-  while ($null -ne $item -and $guard -lt 400) {
+  while ($null -ne $item -and $guard -lt 1000) {
     $guard++
     try { $entry=ConvertTo-OdakMeeting $item $from $until; if ($entry) { [void]$list.Add($entry) } } catch {}
     $item=$found.GetNext()
@@ -64,7 +64,8 @@ function Get-OdakOutlookFeed($app,[DateTime]$now) {
   $feed=[ordered]@{ readAt=$now.ToString('yyyy-MM-ddTHH:mm:ss',$invariant); state='closed'; items=@() }
   if ($null -eq $app) { return $feed }
   try {
-    $feed.items=Read-OdakCalendar $app $now.Date 7
+    # A week back and six weeks on: enough for the calendar's month view.
+    $feed.items=Read-OdakCalendar $app $now.Date.AddDays(-7) 49
     $feed.state='ok'
   } catch {
     $feed.state='error'

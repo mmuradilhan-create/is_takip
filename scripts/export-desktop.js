@@ -826,6 +826,7 @@ GECEN TOPLANTIDAN ACIK KALANLAR VE KARARLARI DAGIT (1.22.0)
 
 Ayni serideki onceki toplantinin acik kararlari panelde "Gecen toplantidan
 acik kalanlar" olarak gorunur; + ya da Hepsini al ile bu toplantiya alinir.
+Ayni seri: ikisi de Outlook'tan geldiyse ayni Outlook serisi, degilse ayni ad.
 Toplantiyi bitir deyince acik kararlar "Kararlari dagit" penceresinde listelenir:
 her biri icin Is, Takip ya da Kalsin sec, Uygula. Sonra hicbir sey yapmaz.
 

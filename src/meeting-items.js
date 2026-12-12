@@ -347,11 +347,26 @@ export function itemsWithDecisionText(record, text, makeId = newId) {
 export function meetingSeriesKey(record) {
   if (record?.type !== "meeting") return "";
   if (record.outlookId) return `outlook:${record.outlookId.split("|")[0]}`;
-  const name = String(record.title || "")
+  const name = meetingName(record);
+  return name ? `name:${name}` : "";
+}
+
+const meetingName = (record) =>
+  String(record?.title || "")
     .trim()
     .toLocaleLowerCase("tr-TR")
     .replace(/\s+/g, " ");
-  return name ? `name:${name}` : "";
+
+/**
+ * Two meetings of one series: two Outlook meetings by their Outlook series,
+ * otherwise (one or both made by hand) by the same name.
+ */
+export function sameMeetingSeries(a, b) {
+  if (a?.type !== "meeting" || b?.type !== "meeting") return false;
+  if (a.outlookId && b.outlookId)
+    return meetingSeriesKey(a) === meetingSeriesKey(b);
+  const name = meetingName(a);
+  return Boolean(name) && name === meetingName(b);
 }
 
 const meetingWhen = (record) =>
@@ -362,14 +377,13 @@ const meetingWhen = (record) =>
  * still open (not done, not made into a closed work, not taken on yet).
  */
 export function carryOver(meeting, records = []) {
-  const key = meetingSeriesKey(meeting);
-  if (!key) return { previous: null, items: [] };
+  if (!meetingSeriesKey(meeting)) return { previous: null, items: [] };
   const when = meetingWhen(meeting);
   const previous = records
     .filter(
       (record) =>
         record.id !== meeting.id &&
-        meetingSeriesKey(record) === key &&
+        sameMeetingSeries(meeting, record) &&
         meetingWhen(record) < when,
     )
     .sort((a, b) => meetingWhen(b).localeCompare(meetingWhen(a)))[0];

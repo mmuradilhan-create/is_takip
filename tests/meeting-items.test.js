@@ -366,6 +366,35 @@ test("a meeting's series brings the previous meeting's open decisions to take on
   const before = after.find((record) => record.id === "w2");
   assert.deepEqual(openDecisions(before, after), []);
   assert.equal(carryOver(after[2], after).items.length, 0);
+  // Outlook and hand-made meetings of the same name are one series; two
+  // Outlook series are told apart by their id even when they share a name.
+  const { sameMeetingSeries } = await import("../src/meeting-items.js");
+  const fromOutlook = weekly("w4", "2026-12-14", {
+    outlookId: "G-1|2026-12-14",
+  });
+  assert.equal(sameMeetingSeries(fromOutlook, now), true);
+  assert.equal(
+    sameMeetingSeries(
+      fromOutlook,
+      weekly("w5", "2026-12-21", { outlookId: "G-2|2026-12-21" }),
+    ),
+    false,
+  );
+  assert.equal(
+    sameMeetingSeries(
+      fromOutlook,
+      weekly("w6", "2026-12-21", {
+        title: "Yeni ad",
+        outlookId: "G-1|2026-12-21",
+      }),
+    ),
+    true,
+  );
+  assert.equal(sameMeetingSeries(fromOutlook, other), false);
+  assert.equal(
+    carryOver(fromOutlook, [...records, fromOutlook]).previous.id,
+    "w3",
+  );
   // The fields survive a store round trip.
   const [saved] = validateStore({ version: 1, records: [before] }).records;
   assert.equal(

@@ -146,6 +146,7 @@ export function mergeWorkDrafts(
     snapshot.entries.map((entry) => [entry.recordId, entry]),
   );
   const replacements = [];
+  const fills = [];
   for (const entry of incoming.drafts.entries) {
     if (
       snapshot.entries.some(
@@ -172,6 +173,17 @@ export function mergeWorkDrafts(
       }
       continue;
     }
+    // A work going on in a window right now keeps its own session (state,
+    // time, window); only the backup's words are put into it.
+    if (
+      current &&
+      current.status !== "finished" &&
+      !retiringIds.has(entry.recordId) &&
+      (current.status === "running" || current.ownerId)
+    ) {
+      fills.push({ current, draftNote: entry.draftNote });
+      continue;
+    }
     replacements.push(entry);
   }
   const added = replacements.filter((entry) => !byRecord.has(entry.recordId));
@@ -179,7 +191,12 @@ export function mergeWorkDrafts(
     throw new Error(
       "Çalışma notları birleştirilemiyor: en fazla 50 iş tutulabilir.",
     );
-  if (replacements.length || clearSelection || retirements.length) {
+  if (
+    replacements.length ||
+    fills.length ||
+    clearSelection ||
+    retirements.length
+  ) {
     const at = typeof now === "function" ? now() : NaN;
     if (!Number.isSafeInteger(at) || at < 0)
       throw new Error("Çalışma notunun tarihi geçersiz.");
@@ -190,6 +207,10 @@ export function mergeWorkDrafts(
       entry.updatedAt = at;
       delete entry.draftNote;
       if (snapshot.currentId === entry.recordId) snapshot.currentId = null;
+    }
+    for (const { current, draftNote } of fills) {
+      current.draftNote = draftNote;
+      current.updatedAt = at;
     }
     for (const entry of replacements) {
       const restored = {

@@ -289,14 +289,20 @@ test("merge preserves unmentioned local contexts and equal-text identity while r
     ],
     "blank",
   );
-  const replaced = mergeWorkDrafts(
+  // A work going on keeps its session, time and window; only the backup's
+  // words come in.
+  const filled = mergeWorkDrafts(
     blankCurrent,
     drafts(draft("blank")),
     records,
     { now: () => 8000 },
   ).snapshot;
-  assert.equal(replaced.currentId, "blank");
-  assert.equal(replaced.entries[0].status, "paused");
+  assert.equal(filled.currentId, "blank");
+  assert.deepEqual(filled.entries[0], {
+    ...blankCurrent.entries[0],
+    draftNote: draft("blank").draftNote,
+    updatedAt: 8000,
+  });
 });
 
 test("different local drafts or cross-record session identities reject before applying any incoming entry", () => {

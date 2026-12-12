@@ -210,6 +210,14 @@ import {
   watchOutlookFeed,
 } from "./outlook-meetings.js";
 import { createOutlookMeetingsPanel } from "./outlook-meetings-panel.js";
+import {
+  autoBackupSupported,
+  chooseFolder,
+  folderPermission,
+  forgetFolder,
+  savedFolder,
+  writeDailyBackup,
+} from "./auto-backup.js";
 import { selectCurrentWork } from "./dashboard-model.js";
 import { createWorkspaceStore } from "./workspace-store.js";
 import { createSummaryWidget } from "./widget.js";
@@ -800,13 +808,40 @@ export async function startMainApp() {
       estimate && Number.isFinite(estimate.quota)
         ? ` · tarayıcıda ${sizeText(Math.max(0, estimate.quota - (estimate.usage || 0)))} boş`
         : "";
+    // The daily backup's folder, if this browser can keep one.
+    let auto = "";
+    if (autoBackupSupported(window)) {
+      const folder = await savedFolder().catch(() => null);
+      const permission = folder
+        ? await folderPermission(folder).catch(() => "denied")
+        : null;
+      const lastAuto = readKey(AUTO_BACKUP_KEY);
+      const autoWhen =
+        lastAuto && !Number.isNaN(new Date(lastAuto).getTime())
+          ? new Date(lastAuto).toLocaleString("tr-TR", {
+              day: "numeric",
+              month: "long",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
+          : "";
+      auto = !folder
+        ? `<div class="settings-auto-backup"><p class="settings-storage-line">Otomatik yedek: kapalı</p><button type="button" class="btn small" data-action="auto-backup" data-auto-backup="choose">Klasör seç</button></div>`
+        : permission === "granted"
+          ? `<div class="settings-auto-backup"><p class="settings-storage-line">Otomatik yedek: “${esc(folder.name)}” klasörüne her gün (son 14 yedek kalır)${autoWhen ? ` · en son ${esc(autoWhen)}` : ""}</p><button type="button" class="btn small" data-action="auto-backup" data-auto-backup="now">Şimdi yedekle</button><button type="button" class="btn small" data-action="auto-backup" data-auto-backup="choose">Klasörü değiştir</button><button type="button" class="btn small" data-action="auto-backup" data-auto-backup="off">Kapat</button></div>`
+          : `<div class="settings-auto-backup"><p class="settings-storage-line is-warning">Otomatik yedek: “${esc(folder.name)}” için izin gerekli</p><button type="button" class="btn small primary" data-action="auto-backup" data-auto-backup="allow">İzin ver</button><button type="button" class="btn small" data-action="auto-backup" data-auto-backup="off">Kapat</button></div>`;
+    }
     if (!box.isConnected) return;
-    box.innerHTML = `<div class="settings-storage-row ${level}"><span>Kayıt deposu</span><span class="settings-storage-bar" role="meter" aria-label="Kayıt deposu yüzde ${percent} dolu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${Math.max(percent, 1)}%"></i></span><b>%${percent}</b></div><p class="settings-storage-line">Resimler: ${pictures ? `${pictures.count} resim · ${sizeText(pictures.bytes)}` : "okunamadı"}${free}</p><p class="settings-storage-line${days === null || days > 7 ? " is-warning" : ""}">${lastText}</p><p class="settings-storage-line${persisted === false ? " is-warning" : ""}">Kalıcı depolama: ${persisted === true ? "açık (Chrome yer açmak için silmez)" : persisted === false ? "kapalı (disk dolarsa Chrome silebilir; düzenli yedek al)" : "bilinmiyor"}</p>`;
+    box.innerHTML = `<div class="settings-storage-row ${level}"><span>Kayıt deposu</span><span class="settings-storage-bar" role="meter" aria-label="Kayıt deposu yüzde ${percent} dolu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${Math.max(percent, 1)}%"></i></span><b>%${percent}</b></div><p class="settings-storage-line">Resimler: ${pictures ? `${pictures.count} resim · ${sizeText(pictures.bytes)}` : "okunamadı"}${free}</p><p class="settings-storage-line${days === null || days > 7 ? " is-warning" : ""}">${lastText}</p><p class="settings-storage-line${persisted === false ? " is-warning" : ""}">Kalıcı depolama: ${persisted === true ? "açık (Chrome yer açmak için silmez)" : persisted === false ? "kapalı (disk dolarsa Chrome silebilir; düzenli yedek al)" : "bilinmiyor"}</p>${auto}`;
   }
   // Ask Chrome once to keep this site's data even when the disk runs low.
   navigator.storage?.persisted?.()
     .then((kept) => (kept ? true : navigator.storage.persist?.()))
     .catch(() => {});
+  // The day's backup: shortly after opening, then looked at every hour (a
+  // window left open overnight backs up the new day too).
+  window.setTimeout(() => void runDailyBackup(), 20000);
+  window.setInterval(() => void runDailyBackup(), 3600000);
   function workspaceResetSnapshot() {
     return {
       records: workspaceStore?.records || state.records,
@@ -907,54 +942,69 @@ export async function startMainApp() {
   }
   // Restore reads at most 400 MB; the pictures leave room for the rest.
   const BACKUP_IMAGES_LIMIT = 380 * 1024 * 1024;
+  /**
+   * The backup file: records, settings' lists, notes, unfinished work notes
+   * and the pictures, each picture written as its own part so a large
+   * backup never becomes one huge text.
+   */
+  async function buildBackup() {
+    workspaceStore.synchronize(localStorage.getItem(STORAGE_KEY));
+    syncWorkspaceView();
+    const drafts = exportWorkDrafts(
+      workSessions.getDraftSnapshot(),
+      state.records,
+    );
+    const records = state.records;
+    const exported = await exportImages(
+      records.flatMap((record) => recordImages(record).map((entry) => entry.id)),
+    );
+    // A backup larger than a restore accepts would be of no use: then the
+    // records go without their pictures, and the message says so.
+    const fits = exported.size < BACKUP_IMAGES_LIMIT;
+    const images = fits ? exported.images : [];
+    const base = JSON.stringify(
+      {
+        ...validateStore({ version: 1, records }),
+        ...(Object.hasOwn(preferences, "choiceLists")
+          ? { choiceLists: normalizeChoiceLists(preferences.choiceLists) }
+          : {}),
+        ...(workspaceStore?.hasNotes ? { notes: workspaceStore.notes } : {}),
+        workDrafts: drafts,
+      },
+      null,
+      2,
+    );
+    const parts = images.length
+      ? [
+          base.slice(0, base.lastIndexOf("}")).trimEnd(),
+          ',\n  "images": [\n    ',
+          images.join(",\n    "),
+          "\n  ]\n}",
+        ]
+      : [base];
+    return {
+      blob: new Blob(parts, { type: "application/json" }),
+      drafts,
+      exported,
+      fits,
+      images,
+    };
+  }
+  function noteBackupTaken() {
+    try {
+      localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
+    } catch {
+      /* The backup itself is done; only its date is not kept. */
+    }
+  }
   async function backupRecords() {
     try {
-      workspaceStore.synchronize(localStorage.getItem(STORAGE_KEY));
-      syncWorkspaceView();
-      const drafts = exportWorkDrafts(
-        workSessions.getDraftSnapshot(),
-        state.records,
-      );
-      const records = state.records;
-      // The pictures the records point to travel with them, each written
-      // as its own part so a large backup never becomes one huge text.
-      const exported = await exportImages(
-        records.flatMap((record) => recordImages(record).map((entry) => entry.id)),
-      );
-      // A backup larger than a restore accepts would be of no use: then the
-      // records go without their pictures, and the message says so.
-      const fits = exported.size < BACKUP_IMAGES_LIMIT;
-      const images = fits ? exported.images : [];
-      const base = JSON.stringify(
-        {
-          ...validateStore({ version: 1, records }),
-          ...(Object.hasOwn(preferences, "choiceLists")
-            ? { choiceLists: normalizeChoiceLists(preferences.choiceLists) }
-            : {}),
-          ...(workspaceStore?.hasNotes ? { notes: workspaceStore.notes } : {}),
-          workDrafts: drafts,
-        },
-        null,
-        2,
-      );
-      const parts = images.length
-        ? [
-            base.slice(0, base.lastIndexOf("}")).trimEnd(),
-            ',\n  "images": [\n    ',
-            images.join(",\n    "),
-            "\n  ]\n}",
-          ]
-        : [base];
-      const blob = new Blob(parts, { type: "application/json" });
+      const { blob, drafts, exported, fits, images } = await buildBackup();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
       link.download = `kayit-yedegi-${today()}.json`;
-      try {
-        localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
-      } catch {
-        /* The backup itself is done; only its date is not kept. */
-      }
+      noteBackupTaken();
       document.body.append(link);
       link.click();
       link.remove();
@@ -976,6 +1026,98 @@ export async function startMainApp() {
     } catch (error) {
       toast(error.message || "Kayıt yedeği hazırlanamadı.", true);
     }
+  }
+  /*
+   * The daily backup into a folder chosen once (see auto-backup.js): the
+   * first time ODAK is open each day, and right after a folder is chosen.
+   * When Chrome asks again for the folder, Ayarlar shows "İzin ver" and a
+   * message says so once a day.
+   */
+  const AUTO_BACKUP_KEY = `${STORAGE_KEY}-auto-backup`;
+  const AUTO_BACKUP_ASKED_KEY = `${STORAGE_KEY}-auto-backup-asked`;
+  let autoBackupRunning = false;
+  const readKey = (key) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
+  const writeKey = (key, value) => {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* Only a reminder of when it ran is lost. */
+    }
+  };
+  function autoBackupDoneToday() {
+    const last = readKey(AUTO_BACKUP_KEY);
+    const date = last ? new Date(last) : null;
+    return Boolean(
+      date && !Number.isNaN(date.getTime()) && localDate(date) === today(),
+    );
+  }
+  async function runDailyBackup({ ask = false, force = false } = {}) {
+    if (!autoBackupSupported(window) || autoBackupRunning || storageError)
+      return false;
+    if (!force && autoBackupDoneToday()) return false;
+    const folder = await savedFolder().catch(() => null);
+    if (!folder) return false;
+    const permission = await folderPermission(folder, { ask }).catch(
+      () => "denied",
+    );
+    if (permission !== "granted") {
+      if (readKey(AUTO_BACKUP_ASKED_KEY) !== today()) {
+        writeKey(AUTO_BACKUP_ASKED_KEY, today());
+        toast(
+          "Otomatik yedek için Chrome klasör iznini yeniden istiyor: Ayarlar → Yedekleme → İzin ver.",
+          true,
+        );
+      }
+      void renderStorageUsage();
+      return false;
+    }
+    autoBackupRunning = true;
+    try {
+      const built = await buildBackup();
+      await writeDailyBackup(folder, today(), built.blob);
+      writeKey(AUTO_BACKUP_KEY, new Date().toISOString());
+      noteBackupTaken();
+      if (!built.fits && built.exported.images.length)
+        toast(
+          "Otomatik yedek resimsiz yazıldı: resimler yedeğe sığmıyor.",
+          true,
+        );
+      else if (force) toast(`Yedek “${folder.name}” klasörüne yazıldı.`);
+      return true;
+    } catch (error) {
+      toast(
+        `Otomatik yedek yazılamadı: ${error?.message || "klasöre erişilemedi."}`,
+        true,
+      );
+      return false;
+    } finally {
+      autoBackupRunning = false;
+      void renderStorageUsage();
+    }
+  }
+  async function autoBackupAction(action) {
+    try {
+      if (action === "choose") {
+        await chooseFolder(window);
+        await runDailyBackup({ force: true });
+      } else if (action === "allow") await runDailyBackup({ ask: true, force: true });
+      else if (action === "now") await runDailyBackup({ force: true });
+      else if (action === "off") {
+        await forgetFolder();
+        toast("Otomatik yedek kapatıldı. Klasördeki yedekler yerinde kalır.");
+      }
+    } catch (error) {
+      // Closing the folder picker is not an error.
+      if (error?.name !== "AbortError")
+        toast(error?.message || "Yedek klasörü seçilemedi.", true);
+    }
+    void renderStorageUsage();
   }
   async function restoreRecords(file, input) {
     if (!file) return;
@@ -4623,6 +4765,9 @@ export async function startMainApp() {
         break;
       case "settings":
         openSettings();
+        break;
+      case "auto-backup":
+        await autoBackupAction(button.dataset.autoBackup);
         break;
       case "reset-workspace":
         resetWorkspace(button);

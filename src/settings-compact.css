@@ -392,3 +392,21 @@
 [data-theme="dark"] #settings-dialog .settings-storage-line.is-warning {
   color: #e0aa6b;
 }
+
+#settings-dialog .settings-auto-backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  margin-top: 4px;
+}
+
+#settings-dialog .settings-auto-backup > .settings-storage-line {
+  flex: 1 1 100%;
+}
+
+#settings-dialog .settings-auto-backup > .btn {
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 11px;
+}

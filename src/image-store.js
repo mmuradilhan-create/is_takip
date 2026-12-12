@@ -320,6 +320,21 @@ export async function forgetUnusedImages(
   );
 }
 
+/** How many pictures are kept, and how much room they take. */
+export function imageUsage() {
+  return run("readonly", (store, done) =>
+    request(store.getAll()).then((entries) =>
+      done({
+        count: entries.length,
+        bytes: entries.reduce(
+          (sum, entry) => sum + (Number(entry.size) || entry.blob?.size || 0),
+          0,
+        ),
+      }),
+    ),
+  );
+}
+
 /** Puts a picture on the clipboard; the clipboard takes PNG. */
 async function copyToClipboard(id) {
   const entry = await readImage(id);

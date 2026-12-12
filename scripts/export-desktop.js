@@ -815,6 +815,19 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+VERIN NEREDE (1.20.1)
+
+Kayitlar, notlar ve ayarlar Chrome'un bu site icin ayirdigi kucuk depoda
+(localStorage, yaklasik 5 milyon karakter) durur. Resimler ayni Chrome
+profilindeki buyuk depoda (IndexedDB) durur. Ikisi de TAKIP.html dosyasinin
+icinde degil, Chrome profilinin icindedir: TAKIP.html'i baska klasore tasimak,
+baska Chrome profili kullanmak ya da Chrome'da site verilerini temizlemek
+onlara ulasimi keser. Yedegi indir, kayitlari ve resimleri tek JSON dosyasina
+yazar; bu dosyayi ODAK klasorunun disinda (or. OneDrive) saklamak en guvenli
+yoldur. Ayarlar > Yedekleme kayit deposunun ne kadar dolu oldugunu, resimlerin
+sayisini ve boyutunu, son yedegin tarihini ve kalici depolamanin acik olup
+olmadigini gosterir.
+
 OUTLOOK TOPLANTILARI (1.19.1)
 
 ODAK-Outlook.ps1 de ayni klasorde kalmalidir. Pencere yardimcisi onu gizli

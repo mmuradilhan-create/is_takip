@@ -124,6 +124,7 @@ import {
 import {
   createImageViewer,
   exportImages,
+  imageUsage,
   forgetUnusedImages,
   imageStripMarkup,
   imagesFromBackup,
@@ -722,7 +723,7 @@ export async function startMainApp() {
             `<label class="settings-theme-choice"><input type="radio" name="theme" value="${value}" ${(preferences.theme || "light") === value ? "checked" : ""}>${icon(symbol)}<span>${title}</span></label>`,
         )
         .join("")}</div><div id="settings-error" role="alert"></div></section>
-      <details class="settings-backup" open><summary><span class="settings-summary-icon">${icon("download")}</span><span>Yedekleme</span><span class="settings-chevron">${icon("chevron")}</span></summary><div class="settings-backup-body"><div class="settings-backup-actions"><button type="button" class="btn" data-action="backup-records" aria-label="Kayıt yedeğini indir">${icon("download")}Yedeği indir</button><button type="button" class="btn" data-action="select-backup" aria-label="Kayıt yedeğini geri yükle">${icon("upload")}Yedeği yükle</button></div><input type="file" id="restore-file" accept=".json,application/json" aria-label="Kayıt yedeği seç" hidden><div id="settings-backup-error" role="alert"></div></div></details>
+      <details class="settings-backup" open><summary><span class="settings-summary-icon">${icon("download")}</span><span>Yedekleme</span><span class="settings-chevron">${icon("chevron")}</span></summary><div class="settings-backup-body"><div class="settings-backup-actions"><button type="button" class="btn" data-action="backup-records" aria-label="Kayıt yedeğini indir">${icon("download")}Yedeği indir</button><button type="button" class="btn" data-action="select-backup" aria-label="Kayıt yedeğini geri yükle">${icon("upload")}Yedeği yükle</button></div><input type="file" id="restore-file" accept=".json,application/json" aria-label="Kayıt yedeği seç" hidden><div class="settings-storage" id="settings-storage" aria-live="polite"></div><div id="settings-backup-error" role="alert"></div></div></details>
       ${settingsHiddenPromptsMarkup()}
       ${settingsHistoryMarkup()}
       <details class="settings-help"><summary><span>Yardım</span><span class="settings-chevron">${icon("chevron")}</span></summary><div class="settings-help-body"><section class="settings-goal-rules" aria-label="Hedef ilerlemesi"><h3>Hedef ilerlemesi</h3><p>Günlük iş → Haftalık → Aylık → Senelik</p><p>Bağlantılar isteğe bağlıdır. Sayısal hedef varsa kendi ölçümü kullanılır; yoksa bağlı işlerin ilerlemesi hesaplanır. Hedefi tamamlamak ayrıca senin kararındır.</p></section><section><h3>Kayıtlar ve yedekleme</h3><p>Kayıtlar ve tercihler bu tarayıcıda otomatik saklanır; HTML dosyasının içine yazılmaz. Yedeği indir, kayıtlarını, resimlerini, bağımsız notlarını ve bitmemiş çalışma taslaklarını JSON dosyası olarak saklar. Yedeği yükle, seçtiğin yedeği onayından sonra geri getirir.</p></section></div></details>
@@ -734,7 +735,78 @@ export async function startMainApp() {
     <div class="modal-footer"><small class="settings-version">ODAK ${APP_VERSION} · Bu tarayıcıda saklanır</small><button type="button" class="btn primary" data-action="close">Tamam</button></div>
   `;
     document.querySelector("#settings-dialog").showModal();
+    void renderStorageUsage();
   }
+  /*
+   * Where the data is and how full: records in the browser's small store
+   * (about 5 million characters per site), pictures in its large one, the
+   * last backup, and whether Chrome keeps the data even when the disk is
+   * short of room.
+   */
+  const LAST_BACKUP_KEY = `${STORAGE_KEY}-last-backup`;
+  const LOCAL_STORE_LIMIT = 5 * 1024 * 1024;
+  const sizeText = (bytes) =>
+    bytes >= 1073741824
+      ? `${(bytes / 1073741824).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} GB`
+      : `${(bytes / 1048576).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} MB`;
+  function localStoreChars() {
+    let total = 0;
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index) || "";
+      total += key.length + (localStorage.getItem(key) || "").length;
+    }
+    return total;
+  }
+  async function renderStorageUsage() {
+    const box = document.querySelector("#settings-storage");
+    if (!box) return;
+    let used = 0;
+    try {
+      used = localStoreChars();
+    } catch {
+      /* Unreadable storage shows as empty. */
+    }
+    const percent = Math.min(100, Math.round((used / LOCAL_STORE_LIMIT) * 100));
+    const level = percent >= 80 ? "is-full" : percent >= 60 ? "is-high" : "";
+    const [pictures, estimate, persisted] = await Promise.all([
+      imageUsage().catch(() => null),
+      navigator.storage?.estimate?.().catch(() => null) ?? null,
+      navigator.storage?.persisted?.().catch(() => null) ?? null,
+    ]);
+    let last = null;
+    try {
+      last = localStorage.getItem(LAST_BACKUP_KEY);
+    } catch {
+      /* No date to show. */
+    }
+    const lastDate = last ? new Date(last) : null;
+    const days =
+      lastDate && !Number.isNaN(lastDate.getTime())
+        ? Math.floor(
+            (new Date(`${today()}T12:00:00`) -
+              new Date(`${localDate(lastDate)}T12:00:00`)) /
+              86400000,
+          )
+        : null;
+    const lastText =
+      days === null
+        ? "Henüz yedek alınmadı."
+        : days <= 0
+          ? "Son yedek bugün alındı."
+          : days === 1
+            ? "Son yedek dün alındı."
+            : `Son yedek ${days} gün önce alındı.`;
+    const free =
+      estimate && Number.isFinite(estimate.quota)
+        ? ` · tarayıcıda ${sizeText(Math.max(0, estimate.quota - (estimate.usage || 0)))} boş`
+        : "";
+    if (!box.isConnected) return;
+    box.innerHTML = `<div class="settings-storage-row ${level}"><span>Kayıt deposu</span><span class="settings-storage-bar" role="meter" aria-label="Kayıt deposu yüzde ${percent} dolu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${Math.max(percent, 1)}%"></i></span><b>%${percent}</b></div><p class="settings-storage-line">Resimler: ${pictures ? `${pictures.count} resim · ${sizeText(pictures.bytes)}` : "okunamadı"}${free}</p><p class="settings-storage-line${days === null || days > 7 ? " is-warning" : ""}">${lastText}</p><p class="settings-storage-line${persisted === false ? " is-warning" : ""}">Kalıcı depolama: ${persisted === true ? "açık (Chrome yer açmak için silmez)" : persisted === false ? "kapalı (disk dolarsa Chrome silebilir; düzenli yedek al)" : "bilinmiyor"}</p>`;
+  }
+  // Ask Chrome once to keep this site's data even when the disk runs low.
+  navigator.storage?.persisted?.()
+    .then((kept) => (kept ? true : navigator.storage.persist?.()))
+    .catch(() => {});
   function workspaceResetSnapshot() {
     return {
       records: workspaceStore?.records || state.records,
@@ -878,6 +950,11 @@ export async function startMainApp() {
       const link = document.createElement("a");
       link.href = url;
       link.download = `kayit-yedegi-${today()}.json`;
+      try {
+        localStorage.setItem(LAST_BACKUP_KEY, new Date().toISOString());
+      } catch {
+        /* The backup itself is done; only its date is not kept. */
+      }
       document.body.append(link);
       link.click();
       link.remove();
@@ -895,6 +972,7 @@ export async function startMainApp() {
           `Kayıt yedeği indirildi. ${drafts.entries.length} çalışma taslağı${images.length ? ` ve ${images.length} resim` : ""} dahil.${lost}`,
           Boolean(exported.missing),
         );
+      void renderStorageUsage();
     } catch (error) {
       toast(error.message || "Kayıt yedeği hazırlanamadı.", true);
     }

@@ -815,6 +815,13 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+OUTLOOK DURUMU (1.21.2)
+
+Windows'ta ODAK nasil acilmis olursa olsun Toplanti aksiyonlarinin ust
+satirinda Outlook durumu gorunur. "Outlook okunmuyor." yaziyorsa ODAK'i
+ODAK.cmd ya da ODAK-Widget.cmd ile ac. Kayitlar her tarayicida ayridir;
+baska tarayiciya ya da bilgisayara tasimak icin Yedegi indir / Yedegi yukle.
+
 OTOMATIK GUNLUK YEDEK (1.21.1)
 
 Ayarlar > Yedekleme > Klasor sec ile bir kez bir klasor (or. OneDrive'da

@@ -814,6 +814,14 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+TOPLANTI EKSIKLERI (1.16.6)
+
+Arama toplanti notlarinda da arar. Baslandigi gunden sonra ya da 8 saatten
+uzun acik kalan toplanti surmuyor sayilir. Widget'ta silinen madde icin kisa
+sure Geri al cikar. Elle secilen durum, kutunun uzerine gelince ve menude
+"Elle secildi" diye gorunur; menudeki "Kendiliginden hesaplansin" durumu
+yeniden islerden ve kararlardan hesaplatir.
+
 KARARLAR VE NOTLAR (1.16.5)
 
 Toplantinin maddeleri iki gruptur: once kararlar (tiklenir, ilerlemesi

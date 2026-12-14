@@ -167,6 +167,24 @@ export function nextOutlookMeeting(feed, now = new Date()) {
   return ahead.length ? { item: ahead[0], phase: "later" } : null;
 }
 
+/**
+ * Today's Outlook meetings by id: "past" once over, "now" for the one going
+ * on, "next" for the next one when none is going on.
+ */
+export function meetingTimeline(feed, now = new Date()) {
+  const today = localDate(now);
+  const clock = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const next = nextOutlookMeeting(feed, now);
+  const timeline = {};
+  for (const item of feed?.items || []) {
+    if (item.date !== today) continue;
+    if (next?.item.id === item.id)
+      timeline[item.id] = next.phase === "now" ? "now" : "next";
+    else if (item.end <= clock) timeline[item.id] = "past";
+  }
+  return timeline;
+}
+
 /** The Outlook meeting a record was started from, when it is in the feed. */
 export function outlookMeetingOf(record, feed) {
   if (!record?.outlookId) return null;

@@ -308,6 +308,19 @@ test("the top bar points to the meeting going on, else the next one today", asyn
   assert.deepEqual(pick(new Date(2026, 11, 7, 12, 30)), ["sonra", "later"]);
   assert.equal(pick(new Date(2026, 11, 7, 15, 0)), null);
   assert.equal(nextOutlookMeeting({ state: "closed", items: [] }, now), null);
+  // The calendar's day list: over, going on, next.
+  const { meetingTimeline } = await import("../src/outlook-meetings.js");
+  const ids = (timeline) => Object.fromEntries(Object.entries(timeline));
+  assert.deepEqual(ids(meetingTimeline(feed, now)), {
+    bitti: "past",
+    süren: "now",
+  });
+  assert.deepEqual(ids(meetingTimeline(feed, new Date(2026, 11, 7, 12, 30))), {
+    bitti: "past",
+    uzun: "past",
+    süren: "past",
+    sonra: "next",
+  });
 });
 
 test("a meeting moved in Outlook stays the same ODAK meeting", async () => {

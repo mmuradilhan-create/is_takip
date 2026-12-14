@@ -954,3 +954,41 @@
     min-height: 75px;
   }
 }
+
+/* Today's meeting going on (Şimdi) or the next one (Sıradaki) stands out in
+   the day list; those that are over step back. */
+.calendar-entry.calendar-meeting:is(.is-now, .is-next) {
+  background: color-mix(
+    in srgb,
+    var(--calendar-meeting, #6f5c9f) 9%,
+    transparent
+  );
+  box-shadow: inset 2px 0 0 var(--calendar-meeting, #6f5c9f);
+}
+
+.calendar-entry.calendar-meeting:is(.is-now, .is-next) strong {
+  font-weight: 700;
+}
+
+.calendar-entry-badge {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--calendar-meeting, #6f5c9f);
+  background: color-mix(
+    in srgb,
+    var(--calendar-meeting, #6f5c9f) 14%,
+    transparent
+  );
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.calendar-entry.calendar-meeting.is-past {
+  opacity: 0.55;
+}

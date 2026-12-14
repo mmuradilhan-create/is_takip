@@ -166,30 +166,6 @@ test("the calendar shows ODAK and Outlook meetings with their times", async ({
   page,
 }) => {
   await open(page);
-  // Under the page title: the meeting going on now.
-  const next = page.locator("#next-meeting");
-  await expect(next).toBeVisible();
-  await expect(next).toHaveClass(/is-now/);
-  await expect(next.locator(".next-meeting-copy")).toHaveText(
-    "ŞimdiProje durum",
-  );
-  await expect(next).toHaveAttribute(
-    "title",
-    "Süren toplantı: 10:30–11:30 Proje durum · Oda 3",
-  );
-  // Only on the overview.
-  await page.locator('#nav [data-view="monthly"]').click();
-  await expect(next).toBeHidden();
-  await page.locator('#nav [data-view="dashboard"]').click();
-  await expect(next).toBeVisible();
-  await next.click();
-  await expect(
-    page.locator("#meeting-record-panel .meeting-record-title"),
-  ).toHaveText("Proje durum");
-  await page
-    .locator("#meeting-record-panel")
-    .getByRole("button", { name: "Kapat", exact: true })
-    .click();
   const calendar = page.locator(".dashboard-calendar");
   await expect(calendar.locator(".calendar-legend")).toContainText("Toplantı");
   await expect(
@@ -206,11 +182,44 @@ test("the calendar shows ODAK and Outlook meetings with their times", async ({
     "Müşteri görüşmesi",
   ]);
   await expect(meetings.nth(1).locator("small")).toHaveText(
-    "10:30–11:30 · Oda 3",
+    "10:30–11:30 · Oda 3 · Outlook",
   );
   await expect(meetings.nth(2).locator("small")).toHaveText(
     "14:00–15:00 · Teams · Outlook",
   );
+  // Today's list marks the meeting going on and dims the one that is over.
+  await expect(meetings.nth(0)).toHaveClass(/is-past/);
+  await expect(meetings.nth(1)).toHaveClass(/is-now/);
+  await expect(meetings.nth(1).locator(".calendar-entry-badge")).toHaveText(
+    "Şimdi",
+  );
+  await expect(meetings.nth(2).locator(".calendar-entry-badge")).toHaveCount(0);
+  await expect(page.locator(".page-heading button")).toHaveCount(0);
+  // After the meeting the next one is marked, on the next read.
+  await page.route("**/ODAK-Outlook.js*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: `window.ODAK_OUTLOOK=${JSON.stringify({
+        ...FEED,
+        readAt: "2026-12-07T11:39:00",
+      })};`,
+    }),
+  );
+  await page.clock.setFixedTime(new Date("2026-12-07T11:40:00+03:00"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(meetings.nth(1)).toHaveClass(/is-past/);
+  await expect(meetings.nth(2).locator(".calendar-entry-badge")).toHaveText(
+    "Sıradaki",
+  );
+  await page.route("**/ODAK-Outlook.js*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: `window.ODAK_OUTLOOK=${JSON.stringify(FEED)};`,
+    }),
+  );
+  await page.clock.setFixedTime(new Date("2026-12-07T10:40:00+03:00"));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(meetings.nth(1)).toHaveClass(/is-now/);
   await expect(meetings.nth(0)).toHaveAttribute(
     "data-calendar-record-id",
     "m0",
@@ -277,7 +286,7 @@ test("without the Windows package the meetings page has no Outlook part", async 
   page,
 }) => {
   await open(page, { outlook: false });
-  await expect(page.locator("#next-meeting")).toBeHidden();
+  await expect(page.locator(".calendar-entry-badge")).toHaveCount(0);
   const agenda = page.locator(".dashboard-calendar .calendar-day-agenda");
   await expect(agenda.locator(".calendar-meeting strong")).toHaveText([
     "Haftalık durum",
@@ -357,45 +366,4 @@ test("a meeting moved in Outlook stays the ODAK meeting started from it", async 
   await expect(
     page.locator('.meeting-table tr[data-id="moved"] .meeting-date'),
   ).toHaveText("Toplantı: 7 Ara · 14:00–15:00");
-});
-
-test("a long meeting name under the title keeps the top bar on one row", async ({
-  page,
-}) => {
-  await open(page);
-  await page.setViewportSize({ width: 1000, height: 800 });
-  await page.route("**/ODAK-Outlook.js*", (route) =>
-    route.fulfill({
-      contentType: "text/javascript; charset=utf-8",
-      body: `window.ODAK_OUTLOOK=${JSON.stringify({
-        ...FEED,
-        items: [
-          meeting(
-            "G-L",
-            "Müşteri görüşmesi – Q4 bütçe değerlendirmesi ve yıllık plan toplantısı tüm ekip katılımıyla",
-            "2026-12-07T16:00",
-            "2026-12-07T17:00",
-          ),
-        ],
-      })};`,
-    }),
-  );
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  const next = page.locator("#next-meeting");
-  await expect(next.locator(".next-meeting-copy b")).toHaveText("16:00");
-  const box = (selector) =>
-    page.locator(selector).evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      return { top: Math.round(rect.top), right: Math.round(rect.right) };
-    });
-  const search = await box(".topbar .search");
-  const settings = await box(".settings-trigger");
-  // Same row as the search box (a pixel or two of rounding aside).
-  expect(Math.abs(settings.top - search.top)).toBeLessThanOrEqual(4);
-  expect(settings.right).toBeLessThanOrEqual(1000);
-  const title = await box("#page-title");
-  const nextBox = await box("#next-meeting");
-  expect(nextBox.right).toBeLessThanOrEqual((await box(".topbar-right")).right);
-  expect(nextBox.right).toBeLessThan(search.right);
-  expect(title.top).toBeLessThan(nextBox.top);
 });

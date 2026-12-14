@@ -100,6 +100,7 @@ export function createDashboardCalendar({
   onOpenRecord = () => {},
   onNewRecord = () => {},
   getOutlook = () => [],
+  getMeetingTimeline = () => ({}),
   onOpenMeeting = () => {},
 }) {
   if (!root?.addEventListener)
@@ -204,7 +205,11 @@ export function createDashboardCalendar({
     const hint = entry.record
       ? `${title} · Toplantı${detail ? ` · ${detail}` : ""}`
       : `${title} · Outlook toplantısı${detail ? ` · ${detail}` : ""} · ODAK’ta toplantı kaydı aç`;
-    return `<button type="button" class="${small ? "calendar-cell-entry" : "calendar-entry"} calendar-meeting" data-calendar-action="open-meeting"${entry.record ? ` data-calendar-record-id="${esc(entry.record.id)}"` : ""}${item ? ` data-calendar-outlook-id="${esc(item.id)}"` : ""} title="${esc(hint)}">${small ? '<i aria-hidden="true"></i>' : icon("people")}<span><strong>${small && item ? `<time>${esc(item.start.slice(11))}</time> ` : ""}${esc(title)}</strong>${small ? "" : `<small class="calendar-entry-kind">${esc(detail || "Toplantı")}${item && !entry.record ? " · Outlook" : ""}</small>`}</span></button>`;
+    // Today's list marks the meeting going on or the next one, and dims
+    // those that are over.
+    const when = (!small && item && getMeetingTimeline()?.[item.id]) || "";
+    const badge = when === "now" ? "Şimdi" : when === "next" ? "Sıradaki" : "";
+    return `<button type="button" class="${small ? "calendar-cell-entry" : "calendar-entry"} calendar-meeting${when ? ` is-${when}` : ""}" data-calendar-action="open-meeting"${entry.record ? ` data-calendar-record-id="${esc(entry.record.id)}"` : ""}${item ? ` data-calendar-outlook-id="${esc(item.id)}"` : ""} title="${esc(hint)}">${small ? '<i aria-hidden="true"></i>' : icon("people")}<span><strong>${small && item ? `<time>${esc(item.start.slice(11))}</time> ` : ""}${esc(title)}</strong>${small ? "" : `<small class="calendar-entry-kind">${esc(detail || "Toplantı")}${item && !entry.record ? " · Outlook" : ""}</small>`}</span>${badge ? `<em class="calendar-entry-badge">${badge}</em>` : ""}</button>`;
   }
 
   function entryMarkup(entry, small = false, fullDetails = true) {

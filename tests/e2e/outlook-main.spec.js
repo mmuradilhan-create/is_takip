@@ -177,6 +177,11 @@ test("the calendar shows ODAK and Outlook meetings with their times", async ({
     "title",
     "Süren toplantı: 10:30–11:30 Proje durum · Oda 3",
   );
+  // Only on the overview.
+  await page.locator('#nav [data-view="monthly"]').click();
+  await expect(next).toBeHidden();
+  await page.locator('#nav [data-view="dashboard"]').click();
+  await expect(next).toBeVisible();
   await next.click();
   await expect(
     page.locator("#meeting-record-panel .meeting-record-title"),

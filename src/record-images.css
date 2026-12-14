@@ -271,6 +271,16 @@
   font-weight: inherit;
 }
 
+/* The overview's rows make their symbols a fixed small square; the picture
+   symbol keeps room for its count there too. */
+.focus-title-line
+  > .record-title-content
+  > .record-note-trigger.record-image-chip.is-compact {
+  flex: 0 0 auto;
+  width: auto;
+  padding-right: 4px;
+}
+
 /* The count reads like the decision symbol's. */
 .record-image-chip > span {
   color: #6f8566;

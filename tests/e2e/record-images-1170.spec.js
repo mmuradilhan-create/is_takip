@@ -416,3 +416,33 @@ test("the viewer's arrows keep working at the last picture and after one is take
   await expect(viewer).toBeHidden();
   await expect(panel.locator(".record-image-tile:focus")).toHaveCount(1);
 });
+
+test("on the overview the picture symbol keeps room for its count", async ({
+  page,
+}) => {
+  const image = () => ({
+    id: `img-${crypto.randomUUID()}`,
+    addedAt: STAMP,
+    from: "record",
+  });
+  await seed(page, [
+    make({
+      id: "w1",
+      title: "CİRİT VIR dokümanlarını incele",
+      status: "in_progress",
+      images: [image(), image(), image()],
+    }),
+  ]);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  const chip = page.locator(
+    '#content .focus-row[data-id="w1"] .record-image-chip',
+  );
+  await expect(chip).toBeVisible();
+  const fits = await chip.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const count = element.querySelector("span").getBoundingClientRect();
+    return box.width > box.height && count.right <= box.right;
+  });
+  expect(fits).toBe(true);
+});

@@ -4320,7 +4320,10 @@ export async function startMainApp() {
   function renderNextMeeting() {
     const button = document.querySelector("#next-meeting");
     if (!button) return;
-    const next = nextOutlookMeeting(outlookFeed?.feed());
+    // Only on the overview: the other pages have the meetings page, the
+    // calendar and the widget for it.
+    const next =
+      state.view === "dashboard" && nextOutlookMeeting(outlookFeed?.feed());
     button.hidden = !next;
     if (!next) {
       delete button.dataset.outlookId;

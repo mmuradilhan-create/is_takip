@@ -113,39 +113,29 @@ test("the meetings page strip lists today's Outlook meetings and opens or starts
   await expect(card.locator(".outlook-meeting-card-when")).toHaveText(
     "7 Aralık Pazartesi · 10:30–11:30 · Oda 3",
   );
-  await expect(card.locator("#outlook-meeting-card-input")).toBeFocused();
-  await expect(
-    card.getByRole("button", { name: "Toplantıyı başlat" }),
-  ).toBeVisible();
+  const start = card.getByRole("button", { name: "Toplantıyı başlat" });
+  await expect(start).toBeFocused();
+  await expect(card.locator("input, textarea")).toHaveCount(0);
   await card.getByRole("button", { name: "Kapat", exact: true }).click();
   await expect(card).toBeHidden();
   await expect(chipOpen).toBeFocused();
   expect(
     (await stored(page)).some((record) => record.outlookId === "G-1"),
   ).toBe(false);
-  // Its first decision makes the ODAK meeting with it, in one step.
+  // Starting it makes the ODAK meeting.
   await chipOpen.click();
-  await card.locator("#outlook-meeting-card-input").press("ArrowDown");
-  await expect(card.locator(".meeting-item-kind-toggle")).toHaveText("Not");
-  await card.locator("#outlook-meeting-card-input").press("ArrowUp");
-  await card.locator("#outlook-meeting-card-input").fill("Bütçe onaylandı");
-  await card.locator("#outlook-meeting-card-input").press("Enter");
+  await start.click();
   await expect(card).toBeHidden();
   const details = page.locator("#meeting-record-panel");
   await expect(details.locator(".meeting-record-title")).toHaveText(
     "Proje durum",
   );
-  await expect(details.locator(".meeting-item.is-decision")).toContainText(
-    "Bütçe onaylandı",
-  );
+  await expect(details).toHaveAttribute("data-live", "true");
   const added = (await stored(page)).find(
     (record) => record.outlookId === "G-1",
   );
   expect(added).toMatchObject({ type: "meeting", sourceDate: "2026-12-07" });
-  expect(added.liveSince).toBeUndefined();
-  expect(added.meetingItems.map((item) => [item.kind, item.text])).toEqual([
-    ["decision", "Bütçe onaylandı"],
-  ]);
+  expect(typeof added.liveSince).toBe("string");
   await details.getByRole("button", { name: "Kapat", exact: true }).click();
   await expect(chips.nth(1).locator(".planning-prompt-count")).toHaveText(
     "ODAK’ta",

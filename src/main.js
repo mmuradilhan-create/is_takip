@@ -4285,56 +4285,8 @@ export async function startMainApp() {
       .querySelector("#meeting-item-input")
       ?.focus({ preventScroll: true });
   }
-  /**
-   * The first decision or note written on an Outlook meeting's card makes
-   * its ODAK meeting with that item: one Undo-able step.
-   */
-  function addToOutlookMeeting(outlookId, { text, kind }) {
-    const item = outlookItem(outlookId);
-    const linked = outlookMeetingRecord(outlookId);
-    const label = kind === "note" ? "Not ekleme" : "Karar ekleme";
-    let id = linked?.id;
-    try {
-      if (linked) {
-        if (!changeMeeting(linked.id, (record) => addMeetingItem(record, { text, kind }), label))
-          return false;
-      } else {
-        if (!item) {
-          toast("Outlook toplantısı artık bulunamıyor.", true);
-          return false;
-        }
-        const record = addMeetingItem(
-          createRecord({
-            type: "meeting",
-            title: item.title,
-            sourceDate: item.date,
-            outlookId: item.id,
-          }),
-          { text, kind },
-        );
-        if (!saveRecords([...state.records, record], label)) return false;
-        id = record.id;
-      }
-    } catch (error) {
-      toast(error?.message || "Madde eklenemedi.", true);
-      return false;
-    }
-    leaveCard();
-    openRecordPreview(
-      "meeting",
-      id,
-      meetingTrigger(".outlook-strip", id, outlookId) ||
-        meetingTrigger(".dashboard-calendar", id, outlookId),
-      "items",
-    );
-    document
-      .querySelector("#meeting-item-input")
-      ?.focus({ preventScroll: true });
-    return true;
-  }
   const outlookCard = createOutlookMeetingCard({
     root: app,
-    onAdd: addToOutlookMeeting,
     onStart: startOutlookMeeting,
   });
   /**

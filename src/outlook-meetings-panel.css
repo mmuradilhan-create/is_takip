@@ -126,8 +126,7 @@
   }
 }
 
-/* An Outlook meeting not yet in ODAK: its time and place, and a line to
-   write its first decision or note. */
+/* An Outlook meeting not yet in ODAK: its time and place, and a start. */
 .outlook-meeting-card {
   width: min(520px, calc(100vw - 32px));
 }
@@ -147,10 +146,6 @@
   margin: 3px 0 0;
   color: var(--theme-muted, #6c7b65);
   font-size: 12px;
-}
-
-.outlook-meeting-card-form {
-  margin: 0;
 }
 
 [data-theme="dark"] .outlook-meeting-card-kicker {

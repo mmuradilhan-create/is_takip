@@ -865,7 +865,7 @@ export async function startMainApp() {
     const archiveRow = storageRow(
       "Arşiv",
       archivedCount === null ? "okunamadı" : `${archivedCount} kayıt`,
-      `${archivedCount ? `<button type="button" class="btn small" data-action="archive-open">Göster</button>` : ""}<button type="button" class="btn small" data-action="archive-choose">Arşivle…</button>`,
+      `${archivedCount ? `<button type="button" class="btn small" data-action="archive-open">Göster</button>` : ""}<button type="button" class="btn small" data-action="archive-choose">Arşivle</button>`,
       "",
       "Eski kapanmış kayıtlar küçük kayıt deposundan çıkar; arşivde okunur, aranır ve geri getirilir. Yedeklere dahildir.",
     );

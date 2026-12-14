@@ -58,18 +58,22 @@ test("old closed records go to the archive, stay readable and come back with wha
   await expect(archiveRow.locator(".settings-storage-value")).toHaveText(
     "0 kayıt",
   );
-  await archiveRow.getByRole("button", { name: "Arşivle…" }).click();
+  await archiveRow
+    .getByRole("button", { name: "Arşivle", exact: true })
+    .click();
   const chooser = page.locator("#archive-chooser");
   await chooser.getByRole("button", { name: "Vazgeç" }).click();
   await expect(chooser).toBeHidden();
   await expect(
-    archiveRow.getByRole("button", { name: "Arşivle…" }),
+    archiveRow.getByRole("button", { name: "Arşivle", exact: true }),
   ).toBeFocused();
   await expect(page.locator("#settings-dialog")).toHaveCSS(
     "outline-style",
     "none",
   );
-  await archiveRow.getByRole("button", { name: "Arşivle…" }).click();
+  await archiveRow
+    .getByRole("button", { name: "Arşivle", exact: true })
+    .click();
   await expect(chooser.locator(".archive-count")).toHaveText(
     "3 kayıt arşive gider.",
   );

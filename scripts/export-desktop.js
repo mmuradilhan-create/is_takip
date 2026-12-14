@@ -817,7 +817,7 @@ gecikmis kirmizi).
 
 ARSIV (1.22.0)
 
-Kayit deposu dolmaya baslarsa Ayarlar > Yedekleme > Arsiv > Arsivle... ile
+Kayit deposu dolmaya baslarsa Ayarlar > Yedekleme > Arsiv > Arsivle ile
 kapanmis ve uzun suredir degismemis kayitlari arsive tasi (6 ay, 1 yil, 2 yil).
 Arsiv tarayicinin ayri deposundadir; kayitlar silinmez. Goster ile arsivdeki
 kayitlari listele ve ara, Geri getir ile geri al. Arsiv yedege dahildir.

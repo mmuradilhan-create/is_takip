@@ -114,6 +114,9 @@ test("the meetings page strip lists today's Outlook meetings and opens or starts
     "7 Aralık Pazartesi · 10:30–11:30 · Oda 3",
   );
   await expect(card.locator("#outlook-meeting-card-input")).toBeFocused();
+  await expect(
+    card.getByRole("button", { name: "Toplantıyı başlat" }),
+  ).toBeVisible();
   await card.getByRole("button", { name: "Kapat", exact: true }).click();
   await expect(card).toBeHidden();
   await expect(chipOpen).toBeFocused();
@@ -236,6 +239,14 @@ test("the calendar shows ODAK and Outlook meetings with their times", async ({
   await expect(meetings.nth(2).locator(".calendar-entry-badge")).toHaveText(
     "Sıradaki",
   );
+  // One that is over is only written up, not started.
+  await meetings.nth(1).click();
+  const pastCard = page.locator("#outlook-meeting-card");
+  await expect(pastCard.locator("h2")).toHaveText("Proje durum");
+  await expect(
+    pastCard.getByRole("button", { name: "Toplantıyı başlat" }),
+  ).toHaveCount(0);
+  await pastCard.getByRole("button", { name: "Kapat", exact: true }).click();
   await page.route("**/ODAK-Outlook.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript; charset=utf-8",
@@ -295,6 +306,7 @@ test("the calendar shows ODAK and Outlook meetings with their times", async ({
   await card.getByRole("button", { name: "Toplantıyı başlat" }).click();
   await expect(card).toBeHidden();
   await expect(dialog).not.toBeVisible();
+
   await expect(
     page.locator("#meeting-record-panel .meeting-record-title"),
   ).toHaveText("Müşteri görüşmesi");

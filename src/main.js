@@ -155,6 +155,7 @@ import {
 import { recordContextParts } from "./record-context.js";
 import { prepareRecordCreation } from "./record-creation.js";
 import { createDashboardCalendar } from "./dashboard-calendar.js";
+import { createOutlookMeetingCard } from "./outlook-meeting-card.js";
 import { selectDayFocus, toggleDayFocus } from "./day-focus.js";
 import { proposeGoalLinks, applyGoalLinks } from "./goal-link-review.js";
 import { normalizePreferences, applyTheme, watchTheme } from "./preferences.js";
@@ -4220,8 +4221,15 @@ export async function startMainApp() {
     getOutlook: () => outlookFeed?.feed().items || [],
     getMeetingTimeline: () => meetingTimeline(outlookFeed?.feed()),
     onOpenMeeting: ({ recordId, outlookId, close }) => {
-      const id = recordId || meetingFromOutlook(outlookId);
-      if (!id) return false;
+      // An Outlook meeting not in ODAK yet shows its card over the calendar.
+      const id = recordId || outlookMeetingRecord(outlookId)?.id;
+      if (!id) {
+        // A big calendar steps aside once the card makes the meeting.
+        cardLeaves = close;
+        return outlookCard.open(outlookItem(outlookId), {
+          from: document.activeElement,
+        });
+      }
       if (!state.records.some((record) => record.id === id)) {
         toast("Bu toplantı artık bulunamıyor.", true);
         return false;
@@ -4241,27 +4249,93 @@ export async function startMainApp() {
     getFeed: () => outlookFeed?.feed() || { state: "off", items: [] },
     getRecords: () => state.records,
     onOpen: (outlookId) => {
-      const id = meetingFromOutlook(outlookId);
+      const id = outlookMeetingRecord(outlookId)?.id;
       if (id)
         openRecordPreview(
           "meeting",
           id,
           meetingTrigger(".outlook-strip", id, outlookId),
         );
+      else {
+        cardLeaves = null;
+        outlookCard.open(outlookItem(outlookId), {
+          from: document.activeElement,
+        });
+      }
     },
-    onStart: (outlookId) => {
-      const id = meetingFromOutlook(outlookId);
-      if (!id || !setMeetingLive(id, true)) return;
-      openRecordPreview(
-        "meeting",
-        id,
-        meetingTrigger(".outlook-strip", id, outlookId),
-        "items",
-      );
-      document
-        .querySelector("#meeting-item-input")
-        ?.focus({ preventScroll: true });
-    },
+    onStart: (outlookId) => startOutlookMeeting(outlookId),
+  });
+  let cardLeaves = null;
+  const leaveCard = () => {
+    cardLeaves?.();
+    cardLeaves = null;
+  };
+  function startOutlookMeeting(outlookId) {
+    const id = meetingFromOutlook(outlookId);
+    if (!id || !setMeetingLive(id, true)) return;
+    leaveCard();
+    openRecordPreview(
+      "meeting",
+      id,
+      meetingTrigger(".outlook-strip", id, outlookId) ||
+        meetingTrigger(".dashboard-calendar", id, outlookId),
+      "items",
+    );
+    document
+      .querySelector("#meeting-item-input")
+      ?.focus({ preventScroll: true });
+  }
+  /**
+   * The first decision or note written on an Outlook meeting's card makes
+   * its ODAK meeting with that item: one Undo-able step.
+   */
+  function addToOutlookMeeting(outlookId, { text, kind }) {
+    const item = outlookItem(outlookId);
+    const linked = outlookMeetingRecord(outlookId);
+    const label = kind === "note" ? "Not ekleme" : "Karar ekleme";
+    let id = linked?.id;
+    try {
+      if (linked) {
+        if (!changeMeeting(linked.id, (record) => addMeetingItem(record, { text, kind }), label))
+          return false;
+      } else {
+        if (!item) {
+          toast("Outlook toplantısı artık bulunamıyor.", true);
+          return false;
+        }
+        const record = addMeetingItem(
+          createRecord({
+            type: "meeting",
+            title: item.title,
+            sourceDate: item.date,
+            outlookId: item.id,
+          }),
+          { text, kind },
+        );
+        if (!saveRecords([...state.records, record], label)) return false;
+        id = record.id;
+      }
+    } catch (error) {
+      toast(error?.message || "Madde eklenemedi.", true);
+      return false;
+    }
+    leaveCard();
+    openRecordPreview(
+      "meeting",
+      id,
+      meetingTrigger(".outlook-strip", id, outlookId) ||
+        meetingTrigger(".dashboard-calendar", id, outlookId),
+      "items",
+    );
+    document
+      .querySelector("#meeting-item-input")
+      ?.focus({ preventScroll: true });
+    return true;
+  }
+  const outlookCard = createOutlookMeetingCard({
+    root: app,
+    onAdd: addToOutlookMeeting,
+    onStart: startOutlookMeeting,
   });
   /**
    * Where focus goes back when a meeting's panel closes: the control that
@@ -4284,17 +4358,29 @@ export async function startMainApp() {
    * (also after it was moved in Outlook), or a new one saved now (Undo-able),
    * on the Outlook meeting's date.
    */
+  function outlookItem(outlookId) {
+    if (!outlookId) return null;
+    return (
+      outlookFeed?.feed().items.find((entry) => entry.id === outlookId) || null
+    );
+  }
+  /** The ODAK meeting already made for an Outlook meeting, if any. */
+  function outlookMeetingRecord(outlookId) {
+    if (!outlookId) return null;
+    const item = outlookItem(outlookId);
+    return (
+      (item
+        ? outlookLinker(state.records)(item)
+        : state.records.find(
+            (record) =>
+              record.type === "meeting" && record.outlookId === outlookId,
+          )) || null
+    );
+  }
   function meetingFromOutlook(outlookId) {
     if (!outlookId) return null;
-    const item = outlookFeed
-      ?.feed()
-      .items.find((entry) => entry.id === outlookId);
-    const linked = item
-      ? outlookLinker(state.records)(item)
-      : state.records.find(
-          (record) =>
-            record.type === "meeting" && record.outlookId === outlookId,
-        );
+    const item = outlookItem(outlookId);
+    const linked = outlookMeetingRecord(outlookId);
     if (linked) return linked.id;
     if (!item) {
       toast("Outlook toplantısı artık bulunamıyor.", true);

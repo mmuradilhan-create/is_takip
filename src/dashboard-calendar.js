@@ -204,7 +204,7 @@ export function createDashboardCalendar({
     const detail = [range, item?.location || ""].filter(Boolean).join(" · ");
     const hint = entry.record
       ? `${title} · Toplantı${detail ? ` · ${detail}` : ""}`
-      : `${title} · Outlook toplantısı${detail ? ` · ${detail}` : ""} · ODAK’ta toplantı kaydı aç`;
+      : `${title} · Outlook toplantısı${detail ? ` · ${detail}` : ""} · aç`;
     // Today's list marks the meeting going on or the next one, and dims
     // those that are over.
     const when = (!small && item && getMeetingTimeline()?.[item.id]) || "";

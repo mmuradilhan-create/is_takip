@@ -889,13 +889,15 @@ toplantilari kendi tarihlerinde, Outlook toplantilari saatleriyle gorunur;
 Outlook'tan baslatilan bir toplanti tek kez, Outlook saatiyle gorunur. Secili
 gunun listesinde toplantilar en ustte, saat sirasiyla durur; arama
 toplantilari da suzer. Genel bakistaki takvim boylece bugunun toplantilarini
-da gosterir. Bir Outlook toplantisina tiklamak onu ODAK'ta toplanti kaydi
-olarak acar (Geri al ile geri alinir); ODAK toplantisi kendi panelinde acilir.
+da gosterir. Bir Outlook toplantisina tiklamak, ODAK'ta kaydi yoksa saatini
+ve yerini gosteren kucuk bir pencere acar; ODAK toplanti kaydi ancak orada ilk
+karar ya da not yazilinca veya Toplantiyi baslat ile olusur. ODAK toplantisi
+kendi panelinde acilir.
 
 Toplanti aksiyonlari sayfasinin ustunde, Genel bakistaki "Planini netlestir"
 cubugu gibi ince bir "Bugun Outlook'ta" seridi bugunun toplantilarini saatli
 cipler olarak gosterir; suren toplantida "Simdi" yazar, bitenler soluktur.
-Cipe tiklamak toplantiyi ODAK'ta acar; bitmemis toplantilar cipin yanindaki
+Cipe tiklamak toplantiyi acar; bitmemis toplantilar cipin yanindaki
 simgeyle hemen baslar. Sonraki gunler icin seridin sonundaki Takvim takvimi
 acar. Outlook'tan gelen ODAK toplantilarinin altinda Outlook saati de yazar.
 Her sayfada basligin altinda suren ya da siradaki toplanti saatiyle gorunur;

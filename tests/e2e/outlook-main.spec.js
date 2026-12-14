@@ -103,21 +103,46 @@ test("the meetings page strip lists today's Outlook meetings and opens or starts
   await expect(ownRow.locator(".meeting-date")).toHaveText(
     "Toplantı: 7 Ara · 09:00–09:45",
   );
-  // A chip opens the meeting as a new ODAK meeting on its date.
-  await strip
-    .getByRole("button", {
-      name: "Proje durum (10:30–11:30 · Oda 3): ODAK’ta toplantı kaydı aç",
-    })
-    .click();
+  // A chip shows the meeting without making an ODAK meeting.
+  const chipOpen = strip.getByRole("button", {
+    name: "Proje durum (10:30–11:30 · Oda 3): Outlook toplantısını aç",
+  });
+  await chipOpen.click();
+  const card = page.locator("#outlook-meeting-card");
+  await expect(card.locator("h2")).toHaveText("Proje durum");
+  await expect(card.locator(".outlook-meeting-card-when")).toHaveText(
+    "7 Aralık Pazartesi · 10:30–11:30 · Oda 3",
+  );
+  await expect(card.locator("#outlook-meeting-card-input")).toBeFocused();
+  await card.getByRole("button", { name: "Kapat", exact: true }).click();
+  await expect(card).toBeHidden();
+  await expect(chipOpen).toBeFocused();
+  expect(
+    (await stored(page)).some((record) => record.outlookId === "G-1"),
+  ).toBe(false);
+  // Its first decision makes the ODAK meeting with it, in one step.
+  await chipOpen.click();
+  await card.locator("#outlook-meeting-card-input").press("ArrowDown");
+  await expect(card.locator(".meeting-item-kind-toggle")).toHaveText("Not");
+  await card.locator("#outlook-meeting-card-input").press("ArrowUp");
+  await card.locator("#outlook-meeting-card-input").fill("Bütçe onaylandı");
+  await card.locator("#outlook-meeting-card-input").press("Enter");
+  await expect(card).toBeHidden();
   const details = page.locator("#meeting-record-panel");
   await expect(details.locator(".meeting-record-title")).toHaveText(
     "Proje durum",
+  );
+  await expect(details.locator(".meeting-item.is-decision")).toContainText(
+    "Bütçe onaylandı",
   );
   const added = (await stored(page)).find(
     (record) => record.outlookId === "G-1",
   );
   expect(added).toMatchObject({ type: "meeting", sourceDate: "2026-12-07" });
   expect(added.liveSince).toBeUndefined();
+  expect(added.meetingItems.map((item) => [item.kind, item.text])).toEqual([
+    ["decision", "Bütçe onaylandı"],
+  ]);
   await details.getByRole("button", { name: "Kapat", exact: true }).click();
   await expect(chips.nth(1).locator(".planning-prompt-count")).toHaveText(
     "ODAK’ta",
@@ -252,7 +277,8 @@ test("the calendar shows ODAK and Outlook meetings with their times", async ({
     "Müşteri görüşmesi",
   ]);
   await page.locator("#global-search").fill("");
-  // From the large calendar an Outlook meeting opens as an ODAK meeting.
+  // From the large calendar an Outlook meeting shows its card; starting it
+  // makes the ODAK meeting.
   await calendar.locator('[data-calendar-action="expand"]').click();
   const dialog = page.locator(".calendar-dialog");
   await expect(
@@ -261,10 +287,21 @@ test("the calendar shows ODAK and Outlook meetings with their times", async ({
   await dialog
     .locator('.calendar-day-agenda [data-calendar-outlook-id="G-2"]')
     .click();
+  const card = page.locator("#outlook-meeting-card");
+  await expect(card.locator("h2")).toHaveText("Müşteri görüşmesi");
+  expect(
+    (await stored(page)).some((record) => record.outlookId === "G-2"),
+  ).toBe(false);
+  await card.getByRole("button", { name: "Toplantıyı başlat" }).click();
+  await expect(card).toBeHidden();
   await expect(dialog).not.toBeVisible();
   await expect(
     page.locator("#meeting-record-panel .meeting-record-title"),
   ).toHaveText("Müşteri görüşmesi");
+  await expect(page.locator("#meeting-record-panel")).toHaveAttribute(
+    "data-live",
+    "true",
+  );
   const opened = (await stored(page)).find(
     (record) => record.outlookId === "G-2",
   );

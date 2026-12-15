@@ -129,11 +129,19 @@ import {
   forgetUnusedImages,
   imageStripMarkup,
   imagesFromBackup,
+  missingImageIds,
   pastedImage,
+  readImage,
   saveImage,
+  setImageRecovery,
   storeImages,
   watchImages,
 } from "./image-store.js";
+import {
+  IMAGE_FOLDER,
+  readFolderImages,
+  writeFolderImages,
+} from "./image-folder.js";
 import {
   addMeetingItem,
   carryDecisions,
@@ -1010,7 +1018,7 @@ export async function startMainApp() {
    * and the pictures, each picture written as its own part so a large
    * backup never becomes one huge text.
    */
-  async function buildBackup() {
+  async function buildBackup({ withImages = true } = {}) {
     workspaceStore.synchronize(localStorage.getItem(STORAGE_KEY));
     syncWorkspaceView();
     const drafts = exportWorkDrafts(
@@ -1021,11 +1029,19 @@ export async function startMainApp() {
     // The archive travels in every backup; one that cannot be read stops
     // the backup rather than leave it out unnoticed.
     const archived = await readArchive();
-    const exported = await exportImages(
-      [...records, ...archived].flatMap((record) =>
-        recordImages(record).map((entry) => entry.id),
-      ),
+    // Every picture a record or an archived record has, with what names its
+    // file in the folder.
+    const pictures = [...records, ...archived].flatMap((record) =>
+      recordImages(record).map((entry) => ({
+        id: entry.id,
+        title: record.title,
+        date: entry.addedAt || record.createdAt,
+      })),
     );
+    // The folder's daily backup leaves the pictures to their own files.
+    const exported = withImages
+      ? await exportImages(pictures.map((entry) => entry.id))
+      : { images: [], missing: 0, size: 0 };
     // A backup larger than a restore accepts would be of no use: then the
     // records go without their pictures, and the message says so.
     const fits = exported.size < BACKUP_IMAGES_LIMIT;
@@ -1039,6 +1055,7 @@ export async function startMainApp() {
         ...(workspaceStore?.hasNotes ? { notes: workspaceStore.notes } : {}),
         workDrafts: drafts,
         ...(archived.length ? { archive: archived } : {}),
+        ...(withImages ? {} : { imagesInFolder: IMAGE_FOLDER }),
       },
       null,
       2,
@@ -1057,6 +1074,7 @@ export async function startMainApp() {
       exported,
       fits,
       images,
+      pictures,
     };
   }
   function noteBackupTaken() {
@@ -1173,16 +1191,26 @@ export async function startMainApp() {
     }
     autoBackupRunning = true;
     try {
-      const built = await buildBackup();
+      // The pictures first, each as its own file and only once, so the
+      // day's file never names a picture the folder does not have.
+      const built = await buildBackup({ withImages: false });
+      const pictures = await writeFolderImages(
+        folder,
+        built.pictures,
+        readImage,
+      );
       await writeDailyBackup(folder, today(), built.blob);
       writeKey(AUTO_BACKUP_KEY, new Date().toISOString());
       noteBackupTaken();
-      if (!built.fits && built.exported.images.length)
+      if (pictures.missing)
         toast(
-          "Otomatik yedek resimsiz yazıldı: resimler yedeğe sığmıyor.",
+          `Otomatik yedek yazıldı; ${pictures.missing} resim bu tarayıcıda bulunamadığı için klasörde yok.`,
           true,
         );
-      else if (force) toast(`Yedek “${folder.name}” klasörüne yazıldı.`);
+      else if (force)
+        toast(
+          `Yedek “${folder.name}” klasörüne yazıldı${pictures.written ? `; ${pictures.written} yeni resim “${IMAGE_FOLDER}” klasörüne eklendi` : ""}.`,
+        );
       return true;
     } catch (error) {
       toast(
@@ -1223,6 +1251,36 @@ export async function startMainApp() {
     }
     void renderStorageUsage();
   }
+  /**
+   * Pictures read from the backup folder: the daily backup's own folder
+   * when it holds them, else the one the user points to.
+   */
+  async function picturesFromFolder(ids) {
+    let folder = await savedFolder().catch(() => null);
+    const granted =
+      folder &&
+      (await folderPermission(folder, { ask: true }).catch(() => "denied")) ===
+        "granted";
+    let read = granted
+      ? await readFolderImages(folder, ids).catch(() => null)
+      : null;
+    if ((!read || !read.images.length) && autoBackupSupported(window)) {
+      try {
+        folder = await window.showDirectoryPicker({
+          id: "odak-yedek",
+          mode: "read",
+        });
+        read = await readFolderImages(folder, ids);
+      } catch (error) {
+        if (error?.name !== "AbortError")
+          toast(error?.message || "Yedek klasörü okunamadı.", true);
+      }
+    }
+    return {
+      images: read?.images || [],
+      missing: read ? read.missing.length : ids.length,
+    };
+  }
   async function restoreRecords(file, input) {
     if (!file) return;
     const dialog = document.querySelector("#settings-dialog");
@@ -1249,6 +1307,17 @@ export async function startMainApp() {
       const restoredChoiceLists = hasChoiceLists
         ? normalizeChoiceLists(parsed.choiceLists)
         : undefined;
+      // A folder backup's pictures are files beside it: those this browser
+      // does not have yet are read from the folder once the restore is
+      // approved.
+      const inBackup = new Set(restoredImages.map((entry) => entry.id));
+      const fromFolder = parsed.imagesInFolder
+        ? await missingImageIds(
+            [...store.records, ...(restoredArchive || [])]
+              .flatMap((record) => recordImages(record).map((entry) => entry.id))
+              .filter((id) => !inBackup.has(id)),
+          ).catch(() => [])
+        : [];
       if (!input.isConnected || !dialog.open) return;
       workspaceStore.synchronize(localStorage.getItem(STORAGE_KEY));
       syncWorkspaceView();
@@ -1262,7 +1331,7 @@ export async function startMainApp() {
         state.records,
         preferences,
       );
-      const contents = `${store.records.length} kayıt${restoredImages.length ? `, ${restoredImages.length} resim` : ""}${restoredNotes.present ? ` ve ${restoredNotes.notes.length} not` : ""}${restoredDrafts.present ? ` ve ${restoredDrafts.drafts.entries.length} çalışma taslağı` : ""}${hasChoiceLists ? " ve seçenek listeleri" : ""}${restoredArchive?.length ? ` (arşivde ${restoredArchive.length} kayıt)` : ""}`;
+      const contents = `${store.records.length} kayıt${restoredImages.length ? `, ${restoredImages.length} resim` : ""}${fromFolder.length ? `, “${IMAGE_FOLDER}” klasöründen ${fromFolder.length} resim` : ""}${restoredNotes.present ? ` ve ${restoredNotes.notes.length} not` : ""}${restoredDrafts.present ? ` ve ${restoredDrafts.drafts.entries.length} çalışma taslağı` : ""}${hasChoiceLists ? " ve seçenek listeleri" : ""}${restoredArchive?.length ? ` (arşivde ${restoredArchive.length} kayıt)` : ""}`;
       if (
         !(await confirmAction({
           root: app,
@@ -1274,6 +1343,15 @@ export async function startMainApp() {
         }))
       )
         return;
+      // Right after the click, while the browser still lets ODAK ask for
+      // the folder.
+      let folderNote = "";
+      if (fromFolder.length) {
+        const read = await picturesFromFolder(fromFolder);
+        restoredImages.push(...read.images);
+        if (read.missing)
+          folderNote = ` ${read.missing} resim “${IMAGE_FOLDER}” klasöründe bulunamadı.`;
+      }
       // Let queued cross-window changes reach localStorage before comparing
       // the workspace the user approved with the workspace being replaced.
       await new Promise((resolve) => {
@@ -1325,8 +1403,8 @@ export async function startMainApp() {
         }
         dialog.close();
         toast(
-          `${store.records.length} kayıt${restoredDrafts.present ? ` ve ${restoredDrafts.drafts.entries.length} çalışma taslağı` : ""} geri yüklendi.${archiveNote}`,
-          archiveNote.includes("yüklenemedi"),
+          `${store.records.length} kayıt${restoredDrafts.present ? ` ve ${restoredDrafts.drafts.entries.length} çalışma taslağı` : ""} geri yüklendi.${archiveNote}${folderNote}`,
+          archiveNote.includes("yüklenemedi") || Boolean(folderNote),
         );
       }
     } catch (error) {
@@ -4739,6 +4817,16 @@ export async function startMainApp() {
       return false;
     }
   }
+  // A picture this browser lost is read back from the daily backup's folder
+  // when the folder can be read without asking.
+  setImageRecovery(async (id) => {
+    const folder = await savedFolder().catch(() => null);
+    if (!folder) return null;
+    if ((await folderPermission(folder).catch(() => "denied")) !== "granted")
+      return null;
+    const { images } = await readFolderImages(folder, [id]);
+    return images[0] || null;
+  });
   // Ask the browser to keep this site's data even when the disk runs low;
   // when it does not, a window asks for a choice before work goes on.
   void createPersistGate({ root: app, today })

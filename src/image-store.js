@@ -147,9 +147,38 @@ export async function saveImage(blob) {
   return id;
 }
 
-export function readImage(id) {
+// Where a picture the browser no longer has can be read back from (the
+// daily backup's folder); set by the main window.
+let recover = null;
+export function setImageRecovery(read) {
+  recover = typeof read === "function" ? read : null;
+}
+
+function readStored(id) {
   return run("readonly", (store, done) =>
     request(store.get(id)).then((entry) => done(entry || null)),
+  );
+}
+
+/** A kept picture; one the browser lost comes back from the backup folder
+ * when that folder can be read, and is kept again. */
+export async function readImage(id) {
+  const entry = await readStored(id);
+  if (entry || !recover) return entry;
+  const found = await Promise.resolve(recover(id)).catch(() => null);
+  if (!found?.blob) return null;
+  await storeImages([found]).catch(() => {});
+  return found;
+}
+
+/** The ids among these the browser does not keep. */
+export function missingImageIds(ids) {
+  const wanted = [...new Set(ids)];
+  if (!wanted.length) return Promise.resolve([]);
+  return run("readonly", (store, done) =>
+    Promise.all(wanted.map((id) => request(store.getKey(id)))).then((keys) =>
+      done(wanted.filter((_, index) => keys[index] === undefined)),
+    ),
   );
 }
 
@@ -322,17 +351,26 @@ export async function forgetUnusedImages(
 
 /** How many pictures are kept, and how much room they take. */
 export function imageUsage() {
-  return run("readonly", (store, done) =>
-    request(store.getAll()).then((entries) =>
-      done({
-        count: entries.length,
-        bytes: entries.reduce(
-          (sum, entry) => sum + (Number(entry.size) || entry.blob?.size || 0),
-          0,
-        ),
-      }),
-    ),
-  );
+  // One entry at a time: thousands of pictures are never held at once.
+  return run("readonly", (store, done) => {
+    let count = 0;
+    let bytes = 0;
+    const cursor = store.openCursor();
+    return new Promise((resolve, reject) => {
+      cursor.onsuccess = () => {
+        const current = cursor.result;
+        if (!current) {
+          done({ count, bytes });
+          resolve();
+          return;
+        }
+        count++;
+        bytes += Number(current.value?.size) || current.value?.blob?.size || 0;
+        current.continue();
+      };
+      cursor.onerror = () => reject(cursor.error);
+    });
+  });
 }
 
 /** Puts a picture on the clipboard; the clipboard takes PNG. */

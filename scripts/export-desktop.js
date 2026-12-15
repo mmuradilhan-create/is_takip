@@ -854,6 +854,11 @@ yedegi kalir, daha eskileri silinir, baska dosyalara dokunulmaz. Chrome klasor
 iznini yeniden sorarsa Ayarlar'da Izin ver cikar. Simdi, Degistir ve Kapat
 ayni satirdadir.
 Klasor secilemeyen tarayicida Ac ile gunun yedegi her gun Indirilenler'e iner.
+Klasore yazilan yedekte resimler JSON'un icinde degil, klasordeki "resimler"
+klasorunde ay ay normal resim dosyalaridir (or. resimler\2026-12\
+2026-12-15 - Kayit adi - img-....png). Her resim bir kez yazilir, hicbiri
+silinmez. Yedegi yukle bu JSON'da resimleri yanindaki "resimler"
+klasorunden alir. Yedegi indir ise resimleri icinde tasiyan tek dosyadir.
 
 VERIN NEREDE (1.20.1)
 

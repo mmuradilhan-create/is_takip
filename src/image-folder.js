@@ -23,7 +23,8 @@ const TYPES = {
   webp: "image/webp",
   bmp: "image/bmp",
 };
-const FILE = /(img-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(png|jpe?g|gif|webp|bmp)$/i;
+const FILE =
+  /(img-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(png|jpe?g|gif|webp|bmp)$/i;
 
 /** A title Windows and OneDrive accept as part of a file name. */
 function safeTitle(title) {
@@ -70,6 +71,20 @@ async function picturesFolder(handle, { create = false } = {}) {
   }
 }
 
+// A folder's listing, kept a minute: reading many pictures one by one does
+// not list the folder each time. Writing to the folder forgets it.
+const listings = new WeakMap();
+const LISTING_MS = 60000;
+
+function cachedListing(handle) {
+  const kept = listings.get(handle);
+  if (kept && Date.now() - kept.at < LISTING_MS) return kept.promise;
+  const promise = listFolderImages(handle);
+  listings.set(handle, { at: Date.now(), promise });
+  promise.catch(() => listings.delete(handle));
+  return promise;
+}
+
 /** Every picture file under the folder: id → its file handle. */
 export async function listFolderImages(handle) {
   const found = new Map();
@@ -77,7 +92,8 @@ export async function listFolderImages(handle) {
   if (!root) return found;
   const visit = async (directory, depth) => {
     for await (const [name, entry] of directory.entries()) {
-      if (entry.kind === "directory" && depth < 1) await visit(entry, depth + 1);
+      if (entry.kind === "directory" && depth < 1)
+        await visit(entry, depth + 1);
       else if (entry.kind === "file") {
         const id = imageIdOfFile(name);
         if (id && !found.has(id)) found.set(id, entry);
@@ -96,6 +112,7 @@ export async function listFolderImages(handle) {
 export async function writeFolderImages(handle, wanted, read) {
   const result = { written: 0, present: 0, missing: 0 };
   if (!wanted.length) return result;
+  listings.delete(handle);
   const existing = await listFolderImages(handle);
   const pending = wanted.filter((entry) => {
     if (!existing.has(entry.id)) return true;
@@ -129,13 +146,14 @@ export async function writeFolderImages(handle, wanted, read) {
     }
     result.written++;
   }
+  listings.delete(handle);
   return result;
 }
 
 /** Reads the given pictures from the folder, as the picture store keeps
  * them. Gives the pictures found and the ids that were not there. */
 export async function readFolderImages(handle, ids) {
-  const files = await listFolderImages(handle);
+  const files = await cachedListing(handle);
   const images = [];
   const missing = [];
   for (const id of new Set(ids)) {

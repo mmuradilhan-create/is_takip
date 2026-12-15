@@ -142,7 +142,15 @@ test("where no folder can be chosen, the day's backup goes to the downloads", as
       .locator(".settings-storage-value");
   await expect(value("Otomatik yedek")).toHaveText("kapalı");
   const download = page.waitForEvent("download");
-  await box.getByRole("button", { name: "Aç" }).click();
+  await box
+    .locator(".settings-storage-item")
+    .filter({
+      has: page.locator(".settings-storage-label", {
+        hasText: "Otomatik yedek",
+      }),
+    })
+    .getByRole("button", { name: "Aç" })
+    .click();
   expect((await download).suggestedFilename()).toBe(
     "kayit-yedegi-2026-12-07.json",
   );

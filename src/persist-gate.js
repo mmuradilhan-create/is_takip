@@ -69,13 +69,22 @@ export function createPersistGate({
     const status = dialog.querySelector(".persist-gate-status");
     const keep = dialog.querySelector('[data-persist="keep"]');
     return new Promise((resolve) => {
+      let settled = false;
       const finish = (choice) => {
+        settled = true;
         if (dialog.open) dialog.close();
         dialog.remove();
         resolve(choice);
       };
       // Neither Escape nor a click outside closes it: a choice is needed.
+      // Where the browser closes it anyway (an Escape before any click),
+      // it opens again.
       dialog.addEventListener("cancel", (event) => event.preventDefault());
+      dialog.addEventListener("close", () => {
+        if (settled || !dialog.isConnected) return;
+        dialog.showModal();
+        keep.focus({ preventScroll: true });
+      });
       dialog.addEventListener("click", async (event) => {
         const button = event.target.closest?.("[data-persist]");
         if (!button || button.disabled) return;

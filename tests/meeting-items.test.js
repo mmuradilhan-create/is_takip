@@ -402,3 +402,60 @@ test("a meeting's series brings the previous meeting's open decisions to take on
     "w3",
   );
 });
+
+test("a carried decision stays carried through a kind swap or a corrected text, and opens again when its new meeting is gone", async () => {
+  const {
+    carryOver,
+    carryDecisions,
+    setMeetingItemKind,
+    itemsWithDecisionText,
+  } = await import("../src/meeting-items.js");
+  const weekly = (id, date, extra = {}) =>
+    createRecord({
+      id,
+      type: "meeting",
+      title: "Haftalık",
+      sourceDate: date,
+      createdAt: STAMP,
+      updatedAt: STAMP,
+      ...extra,
+    });
+  const before = addMeetingItem(weekly("p", "2026-11-30"), {
+    text: "Rapor",
+    id: "d1",
+  });
+  const now = weekly("c", "2026-12-07");
+  let records = carryDecisions([before, now], "c", "p", ["d1"], { now: NOW });
+  const carried = () => records.find((record) => record.id === "p");
+  // To a note and back: still taken on, nothing offered again.
+  let swapped = setMeetingItemKind(carried(), "d1", "note", { now: NOW });
+  swapped = setMeetingItemKind(swapped, "d1", "decision", { now: NOW });
+  assert.equal(meetingItemsOf(swapped)[0].carriedTo, "c");
+  records = records.map((record) => (record.id === "p" ? swapped : record));
+  assert.equal(carryOver(records[1], records).items.length, 0);
+  // A corrected text keeps it carried.
+  const corrected = itemsWithDecisionText(carried(), "Rapor (düzeltildi)");
+  assert.equal(corrected[0].text, "Rapor (düzeltildi)");
+  assert.equal(corrected[0].carriedTo, "c");
+  // Its new meeting deleted: the decision is open again.
+  const without = records.filter((record) => record.id !== "c");
+  assert.deepEqual(
+    openDecisions(carried(), without).map((item) => item.id),
+    ["d1"],
+  );
+  // By name alone, a meeting months earlier is not the same series.
+  const old = addMeetingItem(weekly("o", "2026-06-01"), {
+    text: "Eski",
+    id: "e1",
+  });
+  assert.equal(carryOver(now, [old, now]).previous, null);
+  // From Outlook on both sides, the series holds however far apart.
+  const fromOutlook = (id, date) =>
+    weekly(id, date, { outlookId: `G-1|${date}` });
+  const far = addMeetingItem(fromOutlook("of", "2026-06-01"), {
+    text: "Eski",
+    id: "e1",
+  });
+  const near = fromOutlook("on", "2026-12-07");
+  assert.equal(carryOver(near, [far, near]).previous.id, "of");
+});

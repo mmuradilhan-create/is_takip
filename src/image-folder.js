@@ -58,10 +58,10 @@ export function imageIdOfFile(name) {
 }
 
 /** The folder the pictures are in: "resimler" inside the backup folder, or
- * the folder itself when "resimler" was the one chosen. */
+ * the folder itself when it is called "resimler" (reading and writing alike). */
 async function picturesFolder(handle, { create = false } = {}) {
   if (!handle) return null;
-  if (handle.name === IMAGE_FOLDER && !create) return handle;
+  if (handle.name === IMAGE_FOLDER) return handle;
   try {
     return await handle.getDirectoryHandle(IMAGE_FOLDER, { create });
   } catch (error) {
@@ -85,7 +85,7 @@ function cachedListing(handle) {
   return promise;
 }
 
-/** Every picture file under the folder: id → its file handle. */
+/** Every picture file under the folder: id → { file, folder } handles. */
 export async function listFolderImages(handle) {
   const found = new Map();
   const root = await picturesFolder(handle);
@@ -96,7 +96,8 @@ export async function listFolderImages(handle) {
         await visit(entry, depth + 1);
       else if (entry.kind === "file") {
         const id = imageIdOfFile(name);
-        if (id && !found.has(id)) found.set(id, entry);
+        if (id && !found.has(id))
+          found.set(id, { file: entry, folder: directory });
       }
     }
   };
@@ -110,15 +111,27 @@ export async function listFolderImages(handle) {
  * Gives how many were written, already there, and missing from the browser.
  */
 export async function writeFolderImages(handle, wanted, read) {
-  const result = { written: 0, present: 0, missing: 0 };
+  const result = { written: 0, present: 0, missing: 0, failed: 0 };
   if (!wanted.length) return result;
   listings.delete(handle);
   const existing = await listFolderImages(handle);
-  const pending = wanted.filter((entry) => {
-    if (!existing.has(entry.id)) return true;
-    result.present++;
-    return false;
-  });
+  const pending = [];
+  for (const entry of new Map(wanted.map((item) => [item.id, item])).values()) {
+    const found = existing.get(entry.id);
+    // An empty file is a write that never finished: it is written again.
+    const size = found
+      ? await found.file
+          .getFile()
+          .then((file) => file.size)
+          .catch(() => 0)
+      : 0;
+    if (size > 0) {
+      result.present++;
+      continue;
+    }
+    if (found) await found.folder.removeEntry(found.file.name).catch(() => {});
+    pending.push(entry);
+  }
   if (!pending.length) return result;
   const root = await picturesFolder(handle, { create: true });
   const months = new Map();
@@ -128,23 +141,30 @@ export async function writeFolderImages(handle, wanted, read) {
       result.missing++;
       continue;
     }
-    const type = stored.type || stored.blob.type || "image/png";
-    const place = imageFilePlace({ ...entry, type });
-    let month = months.get(place.month);
-    if (!month) {
-      month = await root.getDirectoryHandle(place.month, { create: true });
-      months.set(place.month, month);
-    }
-    const file = await month.getFileHandle(place.name, { create: true });
-    const writable = await file.createWritable();
+    // One file that cannot be written (a lock, a quota) never stops the
+    // others nor the day's backup; it is tried again the next day.
     try {
-      await writable.write(stored.blob);
-      await writable.close();
-    } catch (error) {
-      await writable.abort?.().catch(() => {});
-      throw error;
+      const type = stored.type || stored.blob.type || "image/png";
+      const place = imageFilePlace({ ...entry, type });
+      let month = months.get(place.month);
+      if (!month) {
+        month = await root.getDirectoryHandle(place.month, { create: true });
+        months.set(place.month, month);
+      }
+      const file = await month.getFileHandle(place.name, { create: true });
+      const writable = await file.createWritable();
+      try {
+        await writable.write(stored.blob);
+        await writable.close();
+      } catch (error) {
+        await writable.abort?.().catch(() => {});
+        await month.removeEntry(place.name).catch(() => {});
+        throw error;
+      }
+      result.written++;
+    } catch {
+      result.failed++;
     }
-    result.written++;
   }
   listings.delete(handle);
   return result;
@@ -157,20 +177,24 @@ export async function readFolderImages(handle, ids) {
   const images = [];
   const missing = [];
   for (const id of new Set(ids)) {
-    const entry = files.get(id);
+    const entry = files.get(id)?.file;
     if (!entry) {
       missing.push(id);
       continue;
     }
     try {
       const file = await entry.getFile();
+      if (!file.size) throw new Error("Boş dosya.");
       const extension = /\.([a-z]+)$/i.exec(entry.name)?.[1]?.toLowerCase();
       const type = file.type || TYPES[extension] || "image/png";
+      // Read now: a file that cannot be read (offline OneDrive) is missing
+      // here, not a failure later while the restore is saved.
+      const bytes = await file.arrayBuffer();
       images.push({
         id,
-        blob: file.type ? file : new Blob([file], { type }),
+        blob: new Blob([bytes], { type }),
         type,
-        size: file.size,
+        size: bytes.byteLength,
         createdAt: new Date().toISOString(),
       });
     } catch {

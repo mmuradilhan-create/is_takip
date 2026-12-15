@@ -898,7 +898,7 @@ export async function startMainApp() {
         ? storageRow(
             "Kalıcı depolama",
             "kapalı",
-            `<button type="button" class="btn small" data-action="persist-storage">Aç</button>`,
+            `<button type="button" class="btn small" data-action="persist-storage" aria-label="Kalıcı depolamayı aç">Aç</button>`,
             "is-warning",
             "Disk dolarsa Chrome bu verileri silebilir; yedeğe güven.",
           )
@@ -1202,7 +1202,12 @@ export async function startMainApp() {
       await writeDailyBackup(folder, today(), built.blob);
       writeKey(AUTO_BACKUP_KEY, new Date().toISOString());
       noteBackupTaken();
-      if (pictures.missing)
+      if (pictures.failed)
+        toast(
+          `Otomatik yedek yazıldı; ${pictures.failed} resim klasöre yazılamadı, yarın yeniden denenecek.`,
+          true,
+        );
+      else if (pictures.missing)
         toast(
           `Otomatik yedek yazıldı; ${pictures.missing} resim bu tarayıcıda bulunamadığı için klasörde yok.`,
           true,
@@ -1392,14 +1397,27 @@ export async function startMainApp() {
       );
       if (restored) {
         let archiveNote = "";
-        if (restoredArchive) {
-          try {
-            await replaceArchive(restoredArchive);
-            if (restoredArchive.length)
-              archiveNote = ` Arşive ${restoredArchive.length} kayıt geri geldi.`;
-          } catch (error) {
-            archiveNote = ` Arşiv geri yüklenemedi: ${error.message}`;
-          }
+        // The archive is joined, not replaced: what this browser archived
+        // after the backup stays (an Undo of the restore finds it again),
+        // and nothing is both a record and archived.
+        try {
+          const current = await readArchive();
+          const live = new Set(store.records.map((record) => record.id));
+          const fromBackup = restoredArchive || [];
+          const taken = new Set(fromBackup.map((record) => record.id));
+          const joined = [
+            ...fromBackup,
+            ...current.filter((record) => !taken.has(record.id)),
+          ].filter((record) => !live.has(record.id));
+          if (
+            restoredArchive ||
+            joined.length !== current.length
+          )
+            await replaceArchive(joined);
+          if (restoredArchive?.length)
+            archiveNote = ` Arşive ${restoredArchive.length} kayıt geri geldi.`;
+        } catch (error) {
+          archiveNote = ` Arşiv geri yüklenemedi: ${error.message}`;
         }
         dialog.close();
         toast(
@@ -4342,7 +4360,10 @@ export async function startMainApp() {
         });
       }
     },
-    onStart: (outlookId) => startOutlookMeeting(outlookId),
+    onStart: (outlookId) => {
+      cardLeaves = null;
+      startOutlookMeeting(outlookId);
+    },
   });
   let cardLeaves = null;
   const leaveCard = () => {
@@ -4381,6 +4402,14 @@ export async function startMainApp() {
       }
       dashboardCalendar?.refresh();
       outlookPanel?.refresh();
+      // The redraw replaced the control that opened the card: focus goes
+      // to the same meeting's control again.
+      window.setTimeout(() =>
+        (
+          meetingTrigger(".outlook-strip", "", item.id) ||
+          meetingTrigger(".dashboard-calendar", "", item.id)
+        )?.focus({ preventScroll: true }),
+      );
       return true;
     },
   });
@@ -4721,7 +4750,13 @@ export async function startMainApp() {
     // Ending a meeting asks once what its open decisions become.
     onLive: (id, start) => {
       const done = setMeetingLive(id, start);
-      if (done && !start) meetingWrapUp?.open(id);
+      if (done && !start)
+        meetingWrapUp?.open(id, {
+          from: () =>
+            document.querySelector(
+              '#meeting-record-panel [data-action="meeting-live"]',
+            ),
+        });
       return done;
     },
     onCarry: (meetingId, previousId, itemIds) => {
@@ -4779,7 +4814,8 @@ export async function startMainApp() {
       }
       syncWorkspaceView();
       toast(`${moving.length} kayıt arşive taşındı. Ayarlar → Arşiv’den okunur ve geri getirilir.`);
-      void renderStorageUsage();
+      // Redrawn before the window closes, so focus lands on the new row.
+      await renderStorageUsage();
       return true;
     } catch (error) {
       syncWorkspaceView();
@@ -4799,7 +4835,16 @@ export async function startMainApp() {
         await removeFromArchive([id]);
         return true;
       }
-      const records = [...state.records, ...back];
+      // A plan or goal deleted while it was archived: the link to it goes,
+      // the record comes back.
+      const known = new Set([...present, ...back.map((record) => record.id)]);
+      const unlinked = back.map((record) => {
+        let next = record;
+        for (const key of ["parentId", "goalParentId"])
+          if (next[key] && !known.has(next[key])) next = { ...next, [key]: null };
+        return next;
+      });
+      const records = [...state.records, ...unlinked];
       validateStore({ version: 1, records });
       workspaceStore.saveRecordsWithoutUndo(records);
       await removeFromArchive(back.map((record) => record.id));
@@ -4853,6 +4898,7 @@ export async function startMainApp() {
   function distributeDecisions(meetingId, chosen) {
     try {
       let records = state.records;
+      const made = { daily: 0, waiting: 0 };
       for (const { itemId, type } of chosen) {
         const meeting = records.find((record) => record.id === meetingId);
         const item = meetingItemsOf(meeting).find((entry) => entry.id === itemId);
@@ -4874,10 +4920,13 @@ export async function startMainApp() {
             ? linkMeetingItem(record, itemId, prepared.record.id)
             : record,
         );
+        made[type === "daily" ? "daily" : "waiting"]++;
       }
+      // Only what was made is counted; nothing made, nothing saved.
+      if (!made.daily && !made.waiting) return true;
       if (!saveRecords(records, "Kararları dağıtma")) return false;
       toast(
-        `${chosen.length} karar ${chosen.length > 1 ? "iş ya da takip oldu" : chosen[0].type === "daily" ? "iş oldu" : "takip oldu"}.`,
+        `${[made.daily ? `${made.daily} iş` : "", made.waiting ? `${made.waiting} takip` : ""].filter(Boolean).join(" ve ")} oluşturuldu.`,
       );
       return true;
     } catch (error) {
@@ -5128,7 +5177,12 @@ export async function startMainApp() {
         const start = button.dataset.live === "start";
         if (!setMeetingLive(id, start)) break;
         if (!start) {
-          meetingWrapUp?.open(id, { from: button });
+          meetingWrapUp?.open(id, {
+            from: () =>
+              document.querySelector(
+                `[data-action="meeting-row-live"][data-id="${CSS.escape(id)}"]`,
+              ),
+          });
           break;
         }
         meetingRecordPanel?.open(id, { trigger: button, section: "items" });

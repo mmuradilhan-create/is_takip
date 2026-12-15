@@ -19,8 +19,13 @@ test("without Kalıcı depolama work goes on only after a choice", async ({
   const gate = page.locator("#persist-gate");
   await expect(gate).toBeVisible();
   await expect(gate.locator("h2")).toHaveText("Kalıcı depolama kapalı");
-  // Escape does not close it.
+  // Escape and a click outside do not close it.
   await page.keyboard.press("Escape");
+  await expect(gate).toBeVisible();
+  await page.mouse.click(10, 10);
+  await expect(gate).toBeVisible();
+  // Closed by the browser anyway, it opens again.
+  await gate.evaluate((dialog) => dialog.close());
   await expect(gate).toBeVisible();
   await gate.getByRole("button", { name: "Kalıcı depolamayı aç" }).click();
   await expect(gate.locator(".persist-gate-status")).toHaveText(

@@ -202,12 +202,12 @@ export function createDashboardCalendar({
     const title = entry.record?.title ?? item?.title ?? "";
     const range = item ? `${item.start.slice(11)}–${item.end.slice(11)}` : "";
     const detail = [range, item?.location || ""].filter(Boolean).join(" · ");
-    const hint = entry.record
-      ? `${title} · Toplantı${detail ? ` · ${detail}` : ""}`
-      : `${title} · Outlook toplantısı${detail ? ` · ${detail}` : ""} · aç`;
     // Today's list marks the meeting going on or the next one, and dims
     // those that are over.
     const when = (!small && item && getMeetingTimeline()?.[item.id]) || "";
+    const hint = entry.record
+      ? `${title} · Toplantı${detail ? ` · ${detail}` : ""}`
+      : `${title} · Outlook toplantısı${detail ? ` · ${detail}` : ""}${when === "skipped" ? " · girmeyeceğim" : ""} · aç`;
     const badge = when === "now" ? "Şimdi" : when === "next" ? "Sıradaki" : "";
     return `<button type="button" class="${small ? "calendar-cell-entry" : "calendar-entry"} calendar-meeting${when ? ` is-${when}` : ""}" data-calendar-action="open-meeting"${entry.record ? ` data-calendar-record-id="${esc(entry.record.id)}"` : ""}${item ? ` data-calendar-outlook-id="${esc(item.id)}"` : ""} title="${esc(hint)}">${small ? '<i aria-hidden="true"></i>' : icon("people")}<span><strong>${small && item ? `<time>${esc(item.start.slice(11))}</time> ` : ""}${esc(title)}</strong>${small ? "" : `<small class="calendar-entry-kind">${esc(detail || "Toplantı")}${item && !entry.record ? " · Outlook" : ""}</small>`}</span>${badge ? `<em class="calendar-entry-badge">${badge}</em>` : ""}</button>`;
   }

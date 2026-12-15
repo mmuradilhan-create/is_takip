@@ -152,9 +152,18 @@ export function createArchiveDialogs({
     if (control.dataset.archive === "close") browser.close();
     else if (control.dataset.archive === "restore") {
       control.disabled = true;
+      const buttons = [...browser.querySelectorAll('[data-archive="restore"]')];
+      const at = buttons.indexOf(control);
       if (await onRestore(control.dataset.id)) {
         archived = await readArchive();
         paintBrowser({ keepSearch: true });
+        // Focus stays in the list: the row now in its place, else the one
+        // before, else the search.
+        const left = [...browser.querySelectorAll('[data-archive="restore"]')];
+        (
+          left[Math.min(at, left.length - 1)] ||
+          browser.querySelector("#archive-search")
+        )?.focus({ preventScroll: true });
       } else control.disabled = false;
     }
   });

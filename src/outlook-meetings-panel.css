@@ -116,21 +116,6 @@
   background: #1f2d23;
 }
 
-@media (max-width: 1250px) {
-  .page-heading .next-meeting {
-    min-width: 150px;
-  }
-}
-
-/* On phones the title row is a grid cell: the line simply fills it. */
-@media (max-width: 760px) {
-  .page-heading .next-meeting {
-    contain: none;
-    min-width: 0;
-    max-width: 100%;
-  }
-}
-
 /* An Outlook meeting not yet in ODAK: its time and place, and a start. */
 .outlook-meeting-card {
   width: min(520px, calc(100vw - 32px));

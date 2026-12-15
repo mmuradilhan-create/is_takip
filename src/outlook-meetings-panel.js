@@ -67,7 +67,7 @@ export function createOutlookMeetingsPanel({
     const detail = `${outlookTimeRange(item)}${item.location ? ` · ${item.location}` : ""}`;
     const open = record
       ? `${title} (${detail}): toplantıyı aç`
-      : `${title} (${detail}): Outlook toplantısını aç`;
+      : `${title} (${detail})${skipped ? ", girmeyeceğim" : ""}: Outlook toplantısını aç`;
     const shown = skipped ? "skipped" : phase;
     return `<span class="outlook-chip${shown === "over" ? " is-over" : ""}${shown === "now" ? " is-now" : ""}${skipped ? " is-skipped" : ""}" data-outlook-id="${esc(item.id)}"><button type="button" class="planning-prompt outlook-chip-open" data-outlook-action="open" data-outlook-id="${esc(item.id)}" aria-label="${esc(open)}" title="${esc(open)}"><time datetime="${esc(item.start)}">${esc(item.start.slice(11))}</time><span class="outlook-chip-title">${esc(title)}</span>${shown === "now" ? '<b class="outlook-chip-now">Şimdi</b>' : ""}${record ? '<span class="planning-prompt-count">ODAK’ta</span>' : ""}</button>${shown === "over" || shown === "skipped" ? "" : `<button type="button" class="planning-prompt outlook-chip-start" data-outlook-action="start" data-outlook-id="${esc(item.id)}" aria-label="${esc(title)}: toplantıyı başlat" title="Toplantıyı başlat">${START_ICON}</button>`}</span>`;
   }

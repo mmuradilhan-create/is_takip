@@ -14,6 +14,8 @@ const esc = (value) =>
       ],
   );
 
+const CLOSED = new Set(["completed", "cancelled", "transferred"]);
+
 const CHOICES = [
   ["daily", "İş"],
   ["waiting", "Takip"],
@@ -56,7 +58,8 @@ export function createMeetingWrapUp({
   function open(id, { from = null } = {}) {
     const records = getRecords();
     const meeting = records.find((record) => record.id === id);
-    if (meeting?.type !== "meeting") return false;
+    // A meeting closed by hand takes no new works.
+    if (meeting?.type !== "meeting" || CLOSED.has(meeting.status)) return false;
     const items = decisionsToSettle(meeting, records);
     if (!items.length) return false;
     meetingId = id;
@@ -69,10 +72,13 @@ export function createMeetingWrapUp({
     return true;
   }
 
+  // `from` may be a control, or a way to find it again once the page that
+  // ended the meeting has been redrawn.
   function close() {
     if (dialog.open) dialog.close();
     meetingId = null;
-    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    const target = typeof trigger === "function" ? trigger() : trigger;
+    if (target?.isConnected) target.focus({ preventScroll: true });
     trigger = null;
   }
 

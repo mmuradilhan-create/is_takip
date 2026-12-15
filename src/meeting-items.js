@@ -68,11 +68,10 @@ export function normalizeMeetingItems(value) {
     if (typeof input.targetId === "string" && input.targetId.trim())
       item.targetId = input.targetId.trim();
     // A decision taken on to the next meeting of its series, and the copy
-    // there, remember each other.
-    if (kind === "decision")
-      for (const key of ["carriedTo", "carriedFrom"])
-        if (typeof input[key] === "string" && input[key].trim())
-          item[key] = input[key].trim().slice(0, 400);
+    // there, remember each other (also while turned into a note).
+    for (const key of ["carriedTo", "carriedFrom"])
+      if (typeof input[key] === "string" && input[key].trim())
+        item[key] = input[key].trim().slice(0, 400);
     return item;
   });
 }
@@ -141,7 +140,17 @@ export function openDecisions(record, records = []) {
  */
 export function decisionDone(item, records = []) {
   if (item.kind !== "decision") return false;
-  if (item.done || item.carriedTo) return true;
+  if (item.done) return true;
+  // Taken on by a later meeting: done while that meeting is still there.
+  if (item.carriedTo) {
+    const known = records instanceof Map ? records.size : records?.length;
+    if (!known) return true;
+    const taker = (meetingId) =>
+      records instanceof Map
+        ? records.get(meetingId)
+        : records.find((record) => record.id === meetingId);
+    if (taker(item.carriedTo)) return true;
+  }
   if (!item.targetId) return false;
   const target =
     records instanceof Map
@@ -244,6 +253,10 @@ export function setMeetingItemKind(
   const next = { id: item.id, kind, text: item.text };
   if (kind === "decision") next.done = false;
   if (item.targetId) next.targetId = item.targetId;
+  // Where it was carried from and to stays: turning it into a note and back
+  // never offers it again to the next meeting.
+  if (item.carriedTo) next.carriedTo = item.carriedTo;
+  if (item.carriedFrom) next.carriedFrom = item.carriedFrom;
   return withItems(
     record,
     items.map((entry, at) => (at === index ? next : entry)),
@@ -336,6 +349,22 @@ export function itemsWithDecisionText(record, text, makeId = newId) {
     const match = take(plainDecision(item.text));
     decisions.push(match ? { ...match } : item);
   }
+  // A carried decision whose text was only corrected keeps where it was
+  // carried, when the lines left over pair up one to one.
+  const leftOld = previous.filter(
+    (old) => !used.has(old.id) && (old.carriedTo || old.carriedFrom),
+  );
+  const fresh = decisions.filter(
+    (item) => !previous.some((old) => old.id === item.id),
+  );
+  const unusedCount = previous.filter((old) => !used.has(old.id)).length;
+  if (leftOld.length && unusedCount === fresh.length)
+    previous
+      .filter((old) => !used.has(old.id))
+      .forEach((old, index) => {
+        if (old.carriedTo) fresh[index].carriedTo = old.carriedTo;
+        if (old.carriedFrom) fresh[index].carriedFrom = old.carriedFrom;
+      });
   const notes = items.filter((item) => item.kind === "note");
   return normalizeMeetingItems([...decisions, ...notes]);
 }
@@ -369,6 +398,8 @@ export function sameMeetingSeries(a, b) {
   return Boolean(name) && name === meetingName(b);
 }
 
+const NAME_SERIES_DAYS = 45;
+
 const meetingWhen = (record) =>
   `${record.sourceDate || String(record.createdAt || "").slice(0, 10)}|${record.createdAt || ""}`;
 
@@ -379,12 +410,20 @@ const meetingWhen = (record) =>
 export function carryOver(meeting, records = []) {
   if (!meetingSeriesKey(meeting)) return { previous: null, items: [] };
   const when = meetingWhen(meeting);
+  // Found by name only, a meeting is the same series when it was held in the
+  // last weeks: two unrelated meetings both called "Toplantı" months apart
+  // are not.
+  const day = (record) => Date.parse(meetingWhen(record).slice(0, 10));
+  const recent = (record) =>
+    (meeting.outlookId && record.outlookId) ||
+    !(day(meeting) - day(record) > NAME_SERIES_DAYS * 86400000);
   const previous = records
     .filter(
       (record) =>
         record.id !== meeting.id &&
         sameMeetingSeries(meeting, record) &&
-        meetingWhen(record) < when,
+        meetingWhen(record) < when &&
+        recent(record),
     )
     .sort((a, b) => meetingWhen(b).localeCompare(meetingWhen(a)))[0];
   if (!previous) return { previous: null, items: [] };

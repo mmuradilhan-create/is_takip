@@ -815,6 +815,14 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+KALICI DEPOLAMA (1.23.0)
+
+Tarayici ODAK'in verisini kalici tutmuyorsa ODAK acilirken "Kalici depolama
+kapali" penceresi cikar ve bir secim yapilmadan kapanmaz. Kalici depolamayi ac
+izni yeniden ister; izin gelmezse ODAK'i yer imlerine ekle (Ctrl+D) ve yeniden
+dene. Acmadan devam et o gun bir daha sormaz. Kapaliyken Ayarlar > Yedekleme'de
+Kalici depolama satirinda da Ac dugmesi vardir.
+
 GIRMEYECEGIM TOPLANTILAR
 
 ODAK'ta kaydi olmayan bir Outlook toplantisina tiklayinca acilan pencerede
@@ -848,8 +856,8 @@ baska tarayiciya ya da bilgisayara tasimak icin Yedegi indir / Yedegi yukle.
 OTOMATIK GUNLUK YEDEK (1.21.1)
 
 Ayarlar > Yedekleme > Klasor sec ile bir kez bir klasor (or. OneDrive'da
-"ODAK Yedek") sec. ODAK her gun o gunun ilk acilisinda Yedegi indir ile ayni
-dosyayi kayit-yedegi-YYYY-AA-GG.json adiyla bu klasore yazar; ODAK'in son 14
+"ODAK Yedek") sec. ODAK her gun o gunun ilk acilisinda kayitlarin yedegini
+kayit-yedegi-YYYY-AA-GG.json adiyla bu klasore yazar; ODAK'in son 14
 yedegi kalir, daha eskileri silinir, baska dosyalara dokunulmaz. Chrome klasor
 iznini yeniden sorarsa Ayarlar'da Izin ver cikar. Simdi, Degistir ve Kapat
 ayni satirdadir.
@@ -870,8 +878,8 @@ baska Chrome profili kullanmak ya da Chrome'da site verilerini temizlemek
 onlara ulasimi keser. Yedegi indir, kayitlari ve resimleri tek JSON dosyasina
 yazar; bu dosyayi ODAK klasorunun disinda (or. OneDrive) saklamak en guvenli
 yoldur. Ayarlar > Yedekleme kayit deposunun ne kadar dolu oldugunu, resimlerin
-sayisini ve boyutunu, son yedegin tarihini ve kalici depolamanin acik olup
-olmadigini gosterir.
+sayisini ve boyutunu, son yedegin tarihini ve kalici depolama kapaliysa bunu
+gosterir.
 
 OUTLOOK TOPLANTILARI (1.19.1)
 
@@ -912,8 +920,8 @@ cipler olarak gosterir; suren toplantida "Simdi" yazar, bitenler soluktur.
 Cipe tiklamak toplantiyi acar; bitmemis toplantilar cipin yanindaki
 simgeyle hemen baslar. Sonraki gunler icin seridin sonundaki Takvim takvimi
 acar. Outlook'tan gelen ODAK toplantilarinin altinda Outlook saati de yazar.
-Her sayfada basligin altinda suren ya da siradaki toplanti saatiyle gorunur;
-tiklayinca toplanti ODAK'ta acilir.
+Genel bakistaki takvimin bugunku listesinde suren toplantilar "Simdi", yoksa
+siradaki saatte baslayanlar "Siradaki" olarak vurgulanir.
 
 WIDGET'TA UC SEKME VE TOPLANTI LISTESI (1.18.0)
 

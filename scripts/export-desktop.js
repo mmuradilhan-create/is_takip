@@ -819,8 +819,8 @@ GIRMEYECEGIM TOPLANTILAR
 
 ODAK'ta kaydi olmayan bir Outlook toplantisina tiklayinca acilan pencerede
 Girmeyecegim dersen toplanti takvimde, Bugun Outlook'ta seridinde ve widget'ta
-soluk ve ustu cizili gorunur; vurgulanmaz, baslatilmaz. Gireceksen ayni pencerede Girecegim.
-Ayni anda suren ya da ayni saatte baslayan toplantilarin hepsi birlikte
+soluk ve ustu cizili gorunur; vurgulanmaz, baslatilmaz. Ayni penceredeki
+Girecegim bunu geri alir. Ayni anda suren ya da ayni saatte baslayan toplantilarin hepsi birlikte
 "Simdi" ya da "Siradaki" olarak vurgulanir.
 
 ARSIV (1.22.0)

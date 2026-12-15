@@ -156,6 +156,7 @@ import { recordContextParts } from "./record-context.js";
 import { prepareRecordCreation } from "./record-creation.js";
 import { createDashboardCalendar } from "./dashboard-calendar.js";
 import { createOutlookMeetingCard } from "./outlook-meeting-card.js";
+import { createPersistGate, keepStorage, refusedText } from "./persist-gate.js";
 import { selectDayFocus, toggleDayFocus } from "./day-focus.js";
 import { proposeGoalLinks, applyGoalLinks } from "./goal-link-review.js";
 import { normalizePreferences, applyTheme, watchTheme } from "./preferences.js";
@@ -889,7 +890,7 @@ export async function startMainApp() {
         ? storageRow(
             "Kalıcı depolama",
             "kapalı",
-            "",
+            `<button type="button" class="btn small" data-action="persist-storage">Aç</button>`,
             "is-warning",
             "Disk dolarsa Chrome bu verileri silebilir; yedeğe güven.",
           )
@@ -900,10 +901,6 @@ export async function startMainApp() {
   function storageRow(label, value, actions = "", tone = "", hint = "") {
     return `<div class="settings-storage-item${tone ? ` ${tone}` : ""}"${hint ? ` title="${esc(hint)}"` : ""}><span class="settings-storage-label">${label}</span><span class="settings-storage-value">${value}</span>${actions ? `<span class="settings-storage-actions">${actions}</span>` : ""}</div>`;
   }
-  // Ask Chrome once to keep this site's data even when the disk runs low.
-  navigator.storage?.persisted?.()
-    .then((kept) => (kept ? true : navigator.storage.persist?.()))
-    .catch(() => {});
   // The day's backup: shortly after opening, then looked at every hour (a
   // window left open overnight backs up the new day too).
   window.setTimeout(() => void runDailyBackup(), 20000);
@@ -4742,6 +4739,11 @@ export async function startMainApp() {
       return false;
     }
   }
+  // Ask the browser to keep this site's data even when the disk runs low;
+  // when it does not, a window asks for a choice before work goes on.
+  void createPersistGate({ root: app, today })
+    .run()
+    .then(() => renderStorageUsage());
   const archiveDialogs = createArchiveDialogs({
     root: app,
     readArchive,
@@ -5071,6 +5073,13 @@ export async function startMainApp() {
         break;
       case "auto-backup":
         await autoBackupAction(button.dataset.autoBackup);
+        break;
+      case "persist-storage":
+        if (await keepStorage())
+          toast("Kalıcı depolama açıldı.");
+        else
+          toast(refusedText(), true);
+        void renderStorageUsage();
         break;
       case "archive-choose":
         archiveDialogs.openChooser();

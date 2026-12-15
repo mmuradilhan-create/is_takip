@@ -62,3 +62,19 @@
   font-size: 12px;
   cursor: pointer;
 }
+
+/* Kalıcı depolama's window: what the browser answered. */
+.persist-gate .persist-gate-status {
+  margin: 8px 0 0;
+  color: #9a5a1f;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.persist-gate .persist-gate-status:empty {
+  display: none;
+}
+
+[data-theme="dark"] .persist-gate .persist-gate-status {
+  color: #f0b77a;
+}

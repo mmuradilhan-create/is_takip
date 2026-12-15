@@ -992,3 +992,12 @@
 .calendar-entry.calendar-meeting.is-past {
   opacity: 0.55;
 }
+
+/* A meeting marked "not going" steps back and is crossed out. */
+.calendar-entry.calendar-meeting.is-skipped {
+  opacity: 0.5;
+}
+
+.calendar-entry.calendar-meeting.is-skipped strong {
+  text-decoration: line-through;
+}

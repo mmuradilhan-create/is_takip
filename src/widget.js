@@ -212,6 +212,8 @@ export const widgetDocumentHtml = `<!doctype html>
     .wb-meeting-section { padding:7px 10px 5px; border-bottom:1px solid #e8eee4; color:#64775f; background:#f7faf5; font-size:10px; font-weight:650; line-height:1.3; }
     .wb-meeting-empty + .wb-meeting-section { border-top:1px solid #e8eee4; }
     .wb-meeting-row.is-old .wb-meeting-row-copy { opacity:.55; }
+    .wb-meeting-row.is-skipped .wb-meeting-row-copy { opacity:.5; }
+    .wb-meeting-row.is-skipped .wb-meeting-row-title { text-decoration:line-through; }
     .wb-meeting-row.is-old:hover .wb-meeting-row-copy { opacity:.85; }
     .wb-meeting-empty { padding:14px 10px; color:#6c7b65; font-size:11px; text-align:center; }
     .wb-meeting-start svg { fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; }

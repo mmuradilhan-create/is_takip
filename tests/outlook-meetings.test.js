@@ -308,19 +308,63 @@ test("the top bar points to the meeting going on, else the next one today", asyn
   assert.deepEqual(pick(new Date(2026, 11, 7, 12, 30)), ["sonra", "later"]);
   assert.equal(pick(new Date(2026, 11, 7, 15, 0)), null);
   assert.equal(nextOutlookMeeting({ state: "closed", items: [] }, now), null);
-  // The calendar's day list: over, going on, next.
-  const { meetingTimeline } = await import("../src/outlook-meetings.js");
-  const ids = (timeline) => Object.fromEntries(Object.entries(timeline));
-  assert.deepEqual(ids(meetingTimeline(feed, now)), {
-    bitti: "past",
-    süren: "now",
-  });
-  assert.deepEqual(ids(meetingTimeline(feed, new Date(2026, 11, 7, 12, 30))), {
-    bitti: "past",
-    uzun: "past",
-    süren: "past",
-    sonra: "next",
-  });
+  // The calendar's day list: over, every one going on, else every one that
+  // starts next; one marked "not going" is passed over.
+  const { meetingTimeline, readSkippedMeetings, setMeetingSkipped } =
+    await import("../src/outlook-meetings.js");
+  assert.deepEqual(
+    { ...meetingTimeline(feed, now) },
+    { bitti: "past", uzun: "now", süren: "now" },
+  );
+  assert.deepEqual(
+    { ...meetingTimeline(feed, new Date(2026, 11, 7, 12, 30)) },
+    {
+      bitti: "past",
+      uzun: "past",
+      süren: "past",
+      sonra: "next",
+    },
+  );
+  const twin = normalizeOutlookFeed(
+    {
+      readAt: "2026-12-07T10:30:00",
+      state: "ok",
+      items: [
+        meeting("bir", "2026-12-07T13:00", "2026-12-07T14:00"),
+        meeting("iki", "2026-12-07T13:00", "2026-12-07T13:30"),
+        meeting("üç", "2026-12-07T15:00", "2026-12-07T16:00"),
+      ],
+    },
+    now,
+  );
+  assert.deepEqual(
+    { ...meetingTimeline(twin, now) },
+    { bir: "next", iki: "next" },
+  );
+  const memory = new Map();
+  const storage = {
+    getItem: (key) => memory.get(key) ?? null,
+    setItem: (key, value) => memory.set(key, String(value)),
+  };
+  const [bir, iki] = twin.items;
+  assert.equal(setMeetingSkipped(storage, bir, true, now), true);
+  assert.equal(setMeetingSkipped(storage, iki, true, now), true);
+  const skipped = readSkippedMeetings(storage, now);
+  assert.deepEqual([...skipped].sort(), ["bir", "iki"]);
+  assert.deepEqual(
+    { ...meetingTimeline(twin, now, skipped) },
+    {
+      bir: "skipped",
+      iki: "skipped",
+      üç: "next",
+    },
+  );
+  setMeetingSkipped(storage, iki, false, now);
+  assert.deepEqual([...readSkippedMeetings(storage, now)], ["bir"]);
+  // Marks older than two weeks are forgotten.
+  assert.equal(readSkippedMeetings(storage, new Date(2026, 11, 30)).size, 0);
+  storage.setItem("is-takip-v1-outlook-skipped", "bozuk");
+  assert.equal(readSkippedMeetings(storage, now).size, 0);
 });
 
 test("a meeting moved in Outlook stays the same ODAK meeting", async () => {

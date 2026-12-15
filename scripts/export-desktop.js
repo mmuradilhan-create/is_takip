@@ -815,6 +815,14 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
+GIRMEYECEGIM TOPLANTILAR
+
+ODAK'ta kaydi olmayan bir Outlook toplantisina tiklayinca acilan pencerede
+Girmeyecegim dersen toplanti takvimde, Bugun Outlook'ta seridinde ve widget'ta
+soluk ve ustu cizili gorunur; vurgulanmaz, baslatilmaz. Gireceksen ayni pencerede Girecegim.
+Ayni anda suren ya da ayni saatte baslayan toplantilarin hepsi birlikte
+"Simdi" ya da "Siradaki" olarak vurgulanir.
+
 ARSIV (1.22.0)
 
 Kayit deposu dolmaya baslarsa Ayarlar > Yedekleme > Arsiv > Arsivle ile

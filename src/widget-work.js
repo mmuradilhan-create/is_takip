@@ -5,6 +5,8 @@ import {
   outlookStatusText,
   outlookTimeRange,
   todaysOutlookMeetings,
+  readSkippedMeetings,
+  OUTLOOK_SKIPPED_KEY,
   watchOutlookFeed,
 } from "./outlook-meetings.js";
 import { appendWorkLog } from "./work-journal.js";
@@ -774,20 +776,28 @@ export function createWidgetWork({
       '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>';
     const feed = outlook.feed();
     const fromOutlook =
-      workspace && !unavailable ? todaysOutlookMeetings(feed, records) : [];
+      workspace && !unavailable
+        ? todaysOutlookMeetings(feed, records, new Date(), skippedMeetings())
+        : [];
     const outlookStatus = fromOutlook.length ? "" : outlookStatusText(feed);
     const grouped = fromOutlook.length > 0 || Boolean(outlookStatus);
     if (meetingListHeading) meetingListHeading.hidden = grouped;
     const outlookRows = fromOutlook
       .map((item) => {
         const meta = [
-          item.phase === "now" ? '<b class="wb-meeting-today">Şimdi</b>' : "",
+          item.phase === "now" && !item.skipped
+            ? '<b class="wb-meeting-today">Şimdi</b>'
+            : "",
           escapeHtml(outlookTimeRange(item)),
           escapeHtml(item.location),
         ]
           .filter(Boolean)
           .join(" · ");
-        return `<li class="wb-meeting-row wb-outlook-row${item.phase === "over" ? " is-old" : ""}" data-outlook-id="${escapeHtml(item.id)}"><span class="wb-meeting-row-copy"><span class="wb-meeting-row-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</span><span class="wb-meeting-row-meta">${meta}</span></span><button type="button" class="wb-row-start wb-meeting-start" data-wb="outlook-start" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title)}: toplantıyı başlat" title="Toplantıyı başlat"${unavailable || meetingSaving ? " disabled" : ""}>${start}</button></li>`;
+        // One marked "not going" in ODAK is crossed out and not started.
+        const startButton = item.skipped
+          ? ""
+          : `<button type="button" class="wb-row-start wb-meeting-start" data-wb="outlook-start" data-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.title)}: toplantıyı başlat" title="Toplantıyı başlat"${unavailable || meetingSaving ? " disabled" : ""}>${start}</button>`;
+        return `<li class="wb-meeting-row wb-outlook-row${item.phase === "over" ? " is-old" : ""}${item.skipped ? " is-skipped" : ""}" data-outlook-id="${escapeHtml(item.id)}"><span class="wb-meeting-row-copy"><span class="wb-meeting-row-title" title="${escapeHtml(item.title)}${item.skipped ? " · girmeyeceğim" : ""}">${escapeHtml(item.title)}</span><span class="wb-meeting-row-meta">${meta}</span></span>${startButton}</li>`;
       })
       .join("");
     const head = grouped
@@ -1571,6 +1581,19 @@ export function createWidgetWork({
     if (event.target === note) flush();
   }
 
+  // The Outlook meetings marked "not going" in ODAK's main window.
+  function skippedMeetings() {
+    try {
+      return readSkippedMeetings(window.localStorage);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function onSkippedStorage(event) {
+    if (event.key === OUTLOOK_SKIPPED_KEY && !destroyed) render();
+  }
+
   function destroy() {
     if (destroyed) return;
     window.clearTimeout(meetingUndoTimer);
@@ -1590,6 +1613,7 @@ export function createWidgetWork({
     note.removeEventListener("input", onInput);
     note.removeEventListener("blur", onBlur);
     document.removeEventListener("keydown", onKeydown, true);
+    window.removeEventListener("storage", onSkippedStorage);
     outlook.stop();
     bell?.destroy();
   }
@@ -1627,6 +1651,7 @@ export function createWidgetWork({
   note.addEventListener("input", onInput);
   note.addEventListener("blur", onBlur);
   document.addEventListener("keydown", onKeydown, true);
+  window.addEventListener("storage", onSkippedStorage);
   render();
   return {
     refresh,

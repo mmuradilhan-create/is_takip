@@ -80,13 +80,18 @@
   background: #e8f3ea;
 }
 
-.outlook-chip.is-over {
+.outlook-chip:is(.is-over, .is-skipped) {
   opacity: 0.55;
 }
 
-.outlook-chip.is-over:hover,
-.outlook-chip.is-over:focus-within {
+.outlook-chip:is(.is-over, .is-skipped):hover,
+.outlook-chip:is(.is-over, .is-skipped):focus-within {
   opacity: 0.9;
+}
+
+/* Marked "not going": crossed out. */
+.outlook-chip.is-skipped .outlook-chip-title {
+  text-decoration: line-through;
 }
 
 .outlook-strip-status {
@@ -150,4 +155,8 @@
 
 [data-theme="dark"] .outlook-meeting-card-kicker {
   color: #b7a6e0;
+}
+
+.outlook-meeting-card .outlook-meeting-card-spacer {
+  flex: 1 1 auto;
 }

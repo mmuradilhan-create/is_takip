@@ -207,6 +207,8 @@ import {
 } from "./model.js";
 import {
   meetingTimeline,
+  readSkippedMeetings,
+  setMeetingSkipped,
   outlookLinker,
   outlookMeetingOf,
   outlookTimeRange,
@@ -4219,7 +4221,8 @@ export async function startMainApp() {
     onNewRecord: ({ type, values }) =>
       openEditor(null, "", "", type, { type, values }),
     getOutlook: () => outlookFeed?.feed().items || [],
-    getMeetingTimeline: () => meetingTimeline(outlookFeed?.feed()),
+    getMeetingTimeline: () =>
+      meetingTimeline(outlookFeed?.feed(), new Date(), skippedOutlook()),
     onOpenMeeting: ({ recordId, outlookId, close }) => {
       // An Outlook meeting not in ODAK yet shows its card over the calendar.
       const id = recordId || outlookMeetingRecord(outlookId)?.id;
@@ -4248,6 +4251,7 @@ export async function startMainApp() {
     root: app,
     getFeed: () => outlookFeed?.feed() || { state: "off", items: [] },
     getRecords: () => state.records,
+    getSkipped: () => skippedOutlook(),
     onOpen: (outlookId) => {
       const id = outlookMeetingRecord(outlookId)?.id;
       if (id)
@@ -4288,6 +4292,22 @@ export async function startMainApp() {
   const outlookCard = createOutlookMeetingCard({
     root: app,
     onStart: startOutlookMeeting,
+    isSkipped: (id) => skippedOutlook().has(id),
+    onSkip: (item, skip) => {
+      let saved = false;
+      try {
+        saved = setMeetingSkipped(window.localStorage, item, skip);
+      } catch {
+        saved = false;
+      }
+      if (!saved) {
+        toast("Toplantı işaretlenemedi.", true);
+        return false;
+      }
+      dashboardCalendar?.refresh();
+      outlookPanel?.refresh();
+      return true;
+    },
   });
   /**
    * Where focus goes back when a meeting's panel closes: the control that
@@ -4310,6 +4330,14 @@ export async function startMainApp() {
    * (also after it was moved in Outlook), or a new one saved now (Undo-able),
    * on the Outlook meeting's date.
    */
+  /** The Outlook meetings marked "not going" (kept beside the records). */
+  function skippedOutlook() {
+    try {
+      return readSkippedMeetings(window.localStorage);
+    } catch {
+      return new Set();
+    }
+  }
   function outlookItem(outlookId) {
     if (!outlookId) return null;
     return (
@@ -4364,7 +4392,7 @@ export async function startMainApp() {
     win: window,
     onChange: (feed) => {
       outlookPanel?.refresh();
-      const shown = `${today()}|${JSON.stringify(feed)}|${JSON.stringify(meetingTimeline(feed))}`;
+      const shown = `${today()}|${JSON.stringify(feed)}|${JSON.stringify(meetingTimeline(feed, new Date(), skippedOutlook()))}`;
       if (shown === outlookShown) return;
       if (
         state.view === "meeting" &&

@@ -406,3 +406,57 @@ test("a meeting moved in Outlook stays the ODAK meeting started from it", async 
     page.locator('.meeting-table tr[data-id="moved"] .meeting-date'),
   ).toHaveText("Toplantı: 7 Ara · 14:00–15:00");
 });
+
+test("a meeting marked not going is crossed out everywhere and not started", async ({
+  page,
+  context,
+}) => {
+  await open(page);
+  const agenda = page.locator(".dashboard-calendar .calendar-day-agenda");
+  const entry = agenda.locator('[data-calendar-outlook-id="G-2"]');
+  await entry.click();
+  const card = page.locator("#outlook-meeting-card");
+  await expect(card.locator("h2")).toHaveText("Müşteri görüşmesi");
+  await card.getByRole("button", { name: "Girmeyeceğim" }).click();
+  await expect(card).toBeHidden();
+  await expect(entry).toHaveClass(/is-skipped/);
+  await expect(entry.locator(".calendar-entry-badge")).toHaveCount(0);
+  expect(
+    (await stored(page)).some((record) => record.outlookId === "G-2"),
+  ).toBe(false);
+  // Its card says so and offers no start.
+  await entry.click();
+  await expect(card.locator(".outlook-meeting-card-kicker")).toHaveText(
+    "Outlook toplantısı · girmeyeceğim",
+  );
+  await expect(
+    card.getByRole("button", { name: "Toplantıyı başlat" }),
+  ).toHaveCount(0);
+  await card.getByRole("button", { name: "Kapat", exact: true }).click();
+  // The meetings page strip crosses it out and has no start for it.
+  await page.locator('#nav [data-view="meeting"]').click();
+  const chip = page.locator('.outlook-chip[data-outlook-id="G-2"]');
+  await expect(chip).toHaveClass(/is-skipped/);
+  await expect(chip.locator(".outlook-chip-start")).toHaveCount(0);
+  // So does the widget.
+  const widget = await context.newPage();
+  await widget.setViewportSize({ width: 380, height: 520 });
+  await widget.route("**/ODAK-Outlook.js*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: `window.ODAK_OUTLOOK=${JSON.stringify(FEED)};`,
+    }),
+  );
+  await widget.goto("/?outlook#widget");
+  await widget.locator("#widget-tab-meeting").click();
+  const row = widget.locator('.wb-outlook-row[data-outlook-id="G-2"]');
+  await expect(row).toHaveClass(/is-skipped/);
+  await expect(row.locator('[data-wb="outlook-start"]')).toHaveCount(0);
+  // Taking the mark back brings it back in both.
+  await chip.locator(".outlook-chip-open").click();
+  await card.getByRole("button", { name: "Gireceğim" }).click();
+  await expect(chip).not.toHaveClass(/is-skipped/);
+  await expect(chip.locator(".outlook-chip-start")).toHaveCount(1);
+  await expect(row).not.toHaveClass(/is-skipped/);
+  await widget.close();
+});

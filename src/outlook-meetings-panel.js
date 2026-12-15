@@ -29,34 +29,47 @@ const ARROW_ICON =
  * Today's Outlook meetings in time order, each with where it stands now and
  * the ODAK meeting it already is, if any.
  */
-export function outlookStripMeetings(feed, records, now = new Date()) {
+export function outlookStripMeetings(
+  feed,
+  records,
+  now = new Date(),
+  skipped = new Set(),
+) {
   const today = localDate(now);
   const clock = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   const linked = outlookLinker(records);
   return (feed?.items || [])
     .filter((item) => item.date === today)
-    .map((item) => ({
-      item,
-      record: linked(item),
-      phase: item.end <= clock ? "over" : item.start <= clock ? "now" : "later",
-    }));
+    .map((item) => {
+      const record = linked(item);
+      return {
+        item,
+        record,
+        phase:
+          item.end <= clock ? "over" : item.start <= clock ? "now" : "later",
+        // Only one not started in ODAK can be marked "not going".
+        skipped: !record && skipped.has(item.id),
+      };
+    });
 }
 
 export function createOutlookMeetingsPanel({
   root,
   getFeed = () => ({ state: "off", items: [] }),
   getRecords = () => [],
+  getSkipped = () => new Set(),
   now = () => new Date(),
   onOpen = () => {},
   onStart = () => {},
 }) {
-  function chip({ item, record, phase }) {
+  function chip({ item, record, phase, skipped }) {
     const title = record?.title || item.title;
     const detail = `${outlookTimeRange(item)}${item.location ? ` · ${item.location}` : ""}`;
     const open = record
       ? `${title} (${detail}): toplantıyı aç`
       : `${title} (${detail}): Outlook toplantısını aç`;
-    return `<span class="outlook-chip${phase === "over" ? " is-over" : ""}${phase === "now" ? " is-now" : ""}" data-outlook-id="${esc(item.id)}"><button type="button" class="planning-prompt outlook-chip-open" data-outlook-action="open" data-outlook-id="${esc(item.id)}" aria-label="${esc(open)}" title="${esc(open)}"><time datetime="${esc(item.start)}">${esc(item.start.slice(11))}</time><span class="outlook-chip-title">${esc(title)}</span>${phase === "now" ? '<b class="outlook-chip-now">Şimdi</b>' : ""}${record ? '<span class="planning-prompt-count">ODAK’ta</span>' : ""}</button>${phase === "over" ? "" : `<button type="button" class="planning-prompt outlook-chip-start" data-outlook-action="start" data-outlook-id="${esc(item.id)}" aria-label="${esc(title)}: toplantıyı başlat" title="Toplantıyı başlat">${START_ICON}</button>`}</span>`;
+    const shown = skipped ? "skipped" : phase;
+    return `<span class="outlook-chip${shown === "over" ? " is-over" : ""}${shown === "now" ? " is-now" : ""}${skipped ? " is-skipped" : ""}" data-outlook-id="${esc(item.id)}"><button type="button" class="planning-prompt outlook-chip-open" data-outlook-action="open" data-outlook-id="${esc(item.id)}" aria-label="${esc(open)}" title="${esc(open)}"><time datetime="${esc(item.start)}">${esc(item.start.slice(11))}</time><span class="outlook-chip-title">${esc(title)}</span>${shown === "now" ? '<b class="outlook-chip-now">Şimdi</b>' : ""}${record ? '<span class="planning-prompt-count">ODAK’ta</span>' : ""}</button>${shown === "over" || shown === "skipped" ? "" : `<button type="button" class="planning-prompt outlook-chip-start" data-outlook-action="start" data-outlook-id="${esc(item.id)}" aria-label="${esc(title)}: toplantıyı başlat" title="Toplantıyı başlat">${START_ICON}</button>`}</span>`;
   }
 
   // What was drawn last: the page writes markup back differently (SVG,
@@ -73,7 +86,9 @@ export function createOutlookMeetingsPanel({
     if (!feed || ["off", "waiting"].includes(feed.state)) return "";
     const at = now();
     const meetings =
-      feed.state === "ok" ? outlookStripMeetings(feed, getRecords(), at) : [];
+      feed.state === "ok"
+        ? outlookStripMeetings(feed, getRecords(), at, getSkipped())
+        : [];
     const status = meetings.length ? "" : outlookStatusText(feed, at);
     // The list's top row, like the period row of the plan pages.
     return `<div class="planning-periodbar outlook-strip" data-outlook-panel role="group" aria-label="Bugün Outlook’ta"><div class="outlook-strip-main"><h2>Bugün Outlook’ta</h2><div class="planning-prompt-actions">${

@@ -26,6 +26,9 @@ const realStamp = (value) => {
   return Boolean(parsed) && localDate(parsed) === value.slice(0, 10);
 };
 
+const clockOf = (now) =>
+  `${localDate(now)}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
 /**
  * Outlook ids are "key" for a single meeting, so it keeps its id when moved,
  * and "key|date" for one occurrence of a series. Records saved by 1.19 hold
@@ -116,15 +119,21 @@ export function outlookTimeRange(item) {
  * Today's Outlook meetings not yet started in ODAK, each with where it stands
  * now: over, going on, or still to come.
  */
-export function todaysOutlookMeetings(feed, records, now = new Date()) {
+export function todaysOutlookMeetings(
+  feed,
+  records,
+  now = new Date(),
+  skipped = new Set(),
+) {
   const today = localDate(now);
   const linked = outlookLinker(records);
-  const clock = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const clock = clockOf(now);
   return (feed?.items || [])
     .filter((item) => item.date === today && !linked(item))
     .map((item) => ({
       ...item,
       phase: item.end <= clock ? "over" : item.start <= clock ? "now" : "later",
+      skipped: skipped.has(item.id),
     }));
 }
 
@@ -152,15 +161,69 @@ export function outlookStatusText(feed, now = new Date()) {
   }
 }
 
+/** Where the Outlook meetings the user will not go to are kept, by id. */
+export const OUTLOOK_SKIPPED_KEY = "is-takip-v1-outlook-skipped";
+const SKIP_KEEP_DAYS = 14;
+
+function readSkipMap(storage) {
+  try {
+    const parsed = JSON.parse(storage?.getItem(OUTLOOK_SKIPPED_KEY) || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function skipFrom(now) {
+  const oldest = new Date(now);
+  oldest.setDate(oldest.getDate() - SKIP_KEEP_DAYS);
+  return localDate(oldest);
+}
+
+/** The ids of the Outlook meetings marked "not going", of the last days. */
+export function readSkippedMeetings(storage, now = new Date()) {
+  const from = skipFrom(now);
+  return new Set(
+    Object.entries(readSkipMap(storage))
+      .filter(([, date]) => typeof date === "string" && date >= from)
+      .map(([id]) => id),
+  );
+}
+
+/** Marks an Outlook meeting "not going", or takes the mark back. */
+export function setMeetingSkipped(storage, item, skipped, now = new Date()) {
+  if (!item?.id) return false;
+  const from = skipFrom(now);
+  const map = Object.fromEntries(
+    Object.entries(readSkipMap(storage)).filter(
+      ([id, date]) =>
+        typeof date === "string" && date >= from && id !== item.id,
+    ),
+  );
+  if (skipped) map[item.id] = item.date || localDate(now);
+  try {
+    storage.setItem(OUTLOOK_SKIPPED_KEY, JSON.stringify(map));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The meeting the top bar points to: today's meeting going on now (the one
- * that started last), else the next one still to come today.
+ * Today's meeting going on now (the one that started last), else the next
+ * one still to come today; meetings marked "not going" are passed over.
  */
-export function nextOutlookMeeting(feed, now = new Date()) {
+export function nextOutlookMeeting(
+  feed,
+  now = new Date(),
+  skipped = new Set(),
+) {
   const today = localDate(now);
-  const clock = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const clock = clockOf(now);
   const ahead = (feed?.items || []).filter(
-    (item) => item.date === today && item.end > clock,
+    (item) => item.date === today && item.end > clock && !skipped.has(item.id),
   );
   const going = ahead.filter((item) => item.start <= clock);
   if (going.length) return { item: going[going.length - 1], phase: "now" };
@@ -168,19 +231,30 @@ export function nextOutlookMeeting(feed, now = new Date()) {
 }
 
 /**
- * Today's Outlook meetings by id: "past" once over, "now" for the one going
- * on, "next" for the next one when none is going on.
+ * Today's Outlook meetings by id: "past" once over, "skipped" when marked
+ * "not going", "now" for every one going on, else "next" for every one that
+ * starts next.
  */
-export function meetingTimeline(feed, now = new Date()) {
+export function meetingTimeline(feed, now = new Date(), skipped = new Set()) {
   const today = localDate(now);
-  const clock = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const next = nextOutlookMeeting(feed, now);
+  const clock = clockOf(now);
   const timeline = {};
+  const coming = [];
   for (const item of feed?.items || []) {
     if (item.date !== today) continue;
-    if (next?.item.id === item.id)
-      timeline[item.id] = next.phase === "now" ? "now" : "next";
+    if (skipped.has(item.id)) timeline[item.id] = "skipped";
     else if (item.end <= clock) timeline[item.id] = "past";
+    else coming.push(item);
+  }
+  const going = coming.filter((item) => item.start <= clock);
+  if (going.length) for (const item of going) timeline[item.id] = "now";
+  else if (coming.length) {
+    const first = coming.reduce(
+      (soonest, item) => (item.start < soonest ? item.start : soonest),
+      coming[0].start,
+    );
+    for (const item of coming)
+      if (item.start === first) timeline[item.id] = "next";
   }
   return timeline;
 }

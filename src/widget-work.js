@@ -1493,6 +1493,20 @@ export function createWidgetWork({
 
   function onKeydown(event) {
     if (destroyed || root.hidden || event.defaultPrevented) return;
+    // In the meeting's writing line ↑ and ↓ switch decision and note.
+    if (
+      event.target === meetingInput &&
+      (event.key === "ArrowUp" || event.key === "ArrowDown") &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.isComposing
+    ) {
+      event.preventDefault();
+      meetingKind = meetingKind === "decision" ? "note" : "decision";
+      render();
+      return;
+    }
     // The work keys act only where the work is shown, not in the agenda or
     // in a meeting's lines.
     const view = root.closest(".widget-shell")?.dataset.view;
@@ -1513,16 +1527,6 @@ export function createWidgetWork({
     if (journalId && event.key === "Escape") {
       event.preventDefault();
       journalId = null;
-      render();
-      return;
-    }
-    if (
-      event.target === meetingInput &&
-      (event.key === "ArrowUp" || event.key === "ArrowDown") &&
-      !event.isComposing
-    ) {
-      event.preventDefault();
-      meetingKind = meetingKind === "decision" ? "note" : "decision";
       render();
       return;
     }

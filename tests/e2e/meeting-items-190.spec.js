@@ -224,6 +224,19 @@ test("meeting mode: one meeting is live, writes from the panel's bottom line and
   await tab.click();
   await expect(shell).toHaveAttribute("data-view", "meeting");
   await expect(widget.locator("#wb-meeting-input")).toBeFocused();
+  // ↑ and ↓ switch the line between decision and note, keeping its text.
+  const kind = widget.locator('[data-wb="meeting-kind"]');
+  await widget.locator("#wb-meeting-input").fill("Yarım");
+  await widget.locator("#wb-meeting-input").press("ArrowDown");
+  await expect(kind).toHaveText("Not");
+  await expect(widget.locator("#wb-meeting-input")).toHaveAttribute(
+    "placeholder",
+    "Not yaz, Enter ile ekle",
+  );
+  await expect(widget.locator("#wb-meeting-input")).toHaveValue("Yarım");
+  await expect(widget.locator("#wb-meeting-input")).toBeFocused();
+  await widget.locator("#wb-meeting-input").press("ArrowUp");
+  await expect(kind).toHaveText("Karar");
   await widget.locator("#wb-meeting-input").fill("Widget kararı");
   await widget.locator("#wb-meeting-input").press("Enter");
   await expect(card.locator(".wb-meeting-item")).toHaveText(["Widget kararı"]);

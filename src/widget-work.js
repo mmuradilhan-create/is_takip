@@ -36,6 +36,7 @@ import {
   meetingItemsOf,
   liveDuration,
   removeMeetingItem,
+  setMeetingItemKind,
   toggleMeetingItem,
 } from "./meeting-items.js";
 
@@ -945,8 +946,9 @@ export function createWidgetWork({
         item.id === meetingEditId
           ? `<textarea id="wb-meeting-edit" class="wb-meeting-edit" data-wb="meeting-edit-field" data-id="${escapeHtml(item.id)}" rows="1" maxlength="2000" aria-label="Maddeyi düzenle">${escapeHtml(meetingEditSeed)}</textarea>`
           : `<button type="button" class="wb-meeting-text" data-wb="meeting-edit" data-id="${escapeHtml(item.id)}" title="Düzenle">${label}</button>`;
+      const swap = `<button type="button" class="wb-meeting-swap" data-wb="meeting-swap" data-id="${escapeHtml(item.id)}" aria-label="${label}: ${decision ? "nota çevir" : "karara çevir"}" title="${decision ? "Nota çevir" : "Karara çevir"}"${meetingSaving ? " disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>`;
       const remove = `<button type="button" class="wb-meeting-delete" data-wb="meeting-delete" data-id="${escapeHtml(item.id)}" aria-label="${label}: sil" title="Sil"${meetingSaving ? " disabled" : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
-      return `<li class="wb-meeting-item is-${item.kind}${ticked ? " is-done" : ""}">${mark}${body}${remove}</li>`;
+      return `<li class="wb-meeting-item is-${item.kind}${ticked ? " is-done" : ""}">${mark}${body}${swap}${remove}</li>`;
     };
     // Decisions, then notes, each under a small label; one writing line.
     const notes = items.filter((item) => item.kind === "note");
@@ -1415,6 +1417,23 @@ export function createWidgetWork({
       if (meetingEditId && meetingEditId !== control.dataset.id)
         finishMeetingEdit(true);
       startMeetingEdit(control.dataset.id);
+      return;
+    }
+    if (action === "meeting-swap") {
+      // A decision becomes a note and back; it moves to the other group.
+      const id = control.dataset.id;
+      if (meetingEditId === id) finishMeetingEdit(true);
+      const live = liveMeeting(records);
+      const item = meetingItemsOf(live).find((entry) => entry.id === id);
+      if (!item) return;
+      const kind = item.kind === "decision" ? "note" : "decision";
+      changeLiveMeeting(
+        (record) => setMeetingItemKind(record, id, kind),
+        kind === "note" ? "Kararı nota çevirme" : "Notu karara çevirme",
+      );
+      [...meetingItems.querySelectorAll('[data-wb="meeting-swap"]')]
+        .find((button) => button.dataset.id === id)
+        ?.focus({ preventScroll: true });
       return;
     }
     if (action === "meeting-delete") {

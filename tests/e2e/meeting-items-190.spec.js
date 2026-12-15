@@ -259,6 +259,27 @@ test("meeting mode: one meeting is live, writes from the panel's bottom line and
   await expect(panel.locator(".meeting-item")).toHaveText([
     "Widget kararı düzeltildi",
   ]);
+  // A saved item turns from decision to note and back from the widget.
+  await card.locator(".wb-meeting-item").first().hover();
+  await card
+    .getByRole("button", { name: "Widget kararı düzeltildi: nota çevir" })
+    .click();
+  await expect(card.locator(".wb-meeting-item.is-note")).toHaveText([
+    "Widget kararı düzeltildi",
+  ]);
+  await expect(panel.locator(".meeting-item.is-note")).toHaveCount(1);
+  await expect(
+    card.getByRole("button", {
+      name: "Widget kararı düzeltildi: karara çevir",
+    }),
+  ).toBeFocused();
+  await card
+    .getByRole("button", { name: "Widget kararı düzeltildi: karara çevir" })
+    .click();
+  await expect(card.locator(".wb-meeting-item.is-decision")).toHaveText([
+    "Widget kararı düzeltildi",
+  ]);
+  await expect(panel.locator(".meeting-item.is-decision")).toHaveCount(1);
   await widget.locator("#wb-meeting-input").fill("Silinecek not");
   await widget.locator("#wb-meeting-input").press("Enter");
   await expect(card.locator(".wb-meeting-item")).toHaveCount(2);

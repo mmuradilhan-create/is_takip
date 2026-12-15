@@ -871,7 +871,7 @@ export async function startMainApp() {
             );
     }
     // The archive: how many records wait there, and the way in and out.
-    const archivedCount = await readArchive()
+    const archivedCount = await shownArchive()
       .then((list) => list.length)
       .catch(() => null);
     const archiveRow = storageRow(
@@ -1397,23 +1397,18 @@ export async function startMainApp() {
       );
       if (restored) {
         let archiveNote = "";
-        // The archive is joined, not replaced: what this browser archived
-        // after the backup stays (an Undo of the restore finds it again),
-        // and nothing is both a record and archived.
+        // The archive is joined, never cut: what this browser archived
+        // after the backup stays, so an Undo of the restore finds it again.
+        // One that is also a record now is only not shown (shownArchive).
         try {
-          const current = await readArchive();
-          const live = new Set(store.records.map((record) => record.id));
-          const fromBackup = restoredArchive || [];
-          const taken = new Set(fromBackup.map((record) => record.id));
-          const joined = [
-            ...fromBackup,
-            ...current.filter((record) => !taken.has(record.id)),
-          ].filter((record) => !live.has(record.id));
-          if (
-            restoredArchive ||
-            joined.length !== current.length
-          )
-            await replaceArchive(joined);
+          if (restoredArchive) {
+            const current = await readArchive();
+            const taken = new Set(restoredArchive.map((record) => record.id));
+            await replaceArchive([
+              ...restoredArchive,
+              ...current.filter((record) => !taken.has(record.id)),
+            ]);
+          }
           if (restoredArchive?.length)
             archiveNote = ` Arşive ${restoredArchive.length} kayıt geri geldi.`;
         } catch (error) {
@@ -4823,6 +4818,15 @@ export async function startMainApp() {
       return false;
     }
   }
+  /**
+   * The archive as shown: a record that is also in the list (a backup
+   * restored over it) is not shown twice; it stays stored, so an Undo of
+   * that restore still finds it.
+   */
+  async function shownArchive() {
+    const live = new Set(state.records.map((record) => record.id));
+    return (await readArchive()).filter((record) => !live.has(record.id));
+  }
   async function restoreFromArchive(id) {
     try {
       workspaceStore.synchronize(localStorage.getItem(STORAGE_KEY));
@@ -4879,7 +4883,7 @@ export async function startMainApp() {
     .then(() => renderStorageUsage());
   const archiveDialogs = createArchiveDialogs({
     root: app,
-    readArchive,
+    readArchive: shownArchive,
     countFor: (months) =>
       archivableRecords(state.records, { before: archiveBefore(months) })
         .length,

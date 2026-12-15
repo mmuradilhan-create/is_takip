@@ -145,4 +145,53 @@ test("old closed records go to the archive, stay readable and come back with wha
   await expect(archiveRow.locator(".settings-storage-value")).toHaveText(
     "1 kayıt",
   );
+  // A backup where that record is in the list: restoring it never takes
+  // the archive away, the record is only not shown there twice, and an
+  // Undo of the restore finds it in the archive again.
+  const archivedCount = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const open = indexedDB.open("odak-archive");
+          open.onsuccess = () => {
+            const db = open.result;
+            const count = db
+              .transaction(db.objectStoreNames[0])
+              .objectStore(db.objectStoreNames[0])
+              .count();
+            count.onsuccess = () => {
+              db.close();
+              resolve(count.result);
+            };
+          };
+        }),
+    );
+  await page.locator("#restore-file").setInputFiles({
+    name: "kayit-yedegi-2.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        ...backup,
+        records: [...backup.records, backup.archive[0]],
+        archive: [],
+      }),
+    ),
+  });
+  await confirm.getByRole("button", { name: "Yedeği yükle" }).click();
+  await expect.poll(async () => (await ids()).includes("eski-is")).toBe(true);
+  await page.locator('[data-action="settings"]').click();
+  await expect(archiveRow.locator(".settings-storage-value")).toHaveText(
+    "0 kayıt",
+  );
+  expect(await archivedCount()).toBe(1);
+  await page
+    .locator("#settings-dialog")
+    .getByRole("button", { name: "Tamam" })
+    .click();
+  await page.locator("#undo-button").click();
+  await expect.poll(async () => (await ids()).includes("eski-is")).toBe(false);
+  await page.locator('[data-action="settings"]').click();
+  await expect(archiveRow.locator(".settings-storage-value")).toHaveText(
+    "1 kayıt",
+  );
 });

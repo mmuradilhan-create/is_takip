@@ -165,6 +165,7 @@ import { prepareRecordCreation } from "./record-creation.js";
 import { createDashboardCalendar } from "./dashboard-calendar.js";
 import { createOutlookMeetingCard } from "./outlook-meeting-card.js";
 import { createPersistGate, keepStorage, refusedText } from "./persist-gate.js";
+import { helperBackupZip, watchBackupHelper } from "./backup-helper.js";
 import { selectDayFocus, toggleDayFocus } from "./day-focus.js";
 import { proposeGoalLinks, applyGoalLinks } from "./goal-link-review.js";
 import { normalizePreferences, applyTheme, watchTheme } from "./preferences.js";
@@ -481,6 +482,7 @@ export async function startMainApp() {
   let outlookFeed = null;
   let outlookPanel = null;
   let meetingWrapUp = null;
+  let backupHelper = null;
   let planningPromptKind = null;
   let planningShowHidden = false;
   let goalLinkReviewEntries = [];
@@ -853,7 +855,17 @@ export async function startMainApp() {
       const permission = folder
         ? await folderPermission(folder).catch(() => "denied")
         : null;
-      auto = !folder
+      const helper = backupHelper?.status();
+      // With ODAK.cmd's backup helper, no folder permission is needed.
+      if (helper && permission !== "granted")
+        auto = storageRow(
+          "Otomatik yedek",
+          `${esc(helper.name)} · her gün`,
+          button("now", "Şimdi"),
+          "",
+          helper.folder,
+        );
+      else auto = !folder
         ? storageRow("Otomatik yedek", "kapalı", button("choose", "Klasör seç"))
         : permission === "granted"
           ? storageRow(
@@ -1086,11 +1098,14 @@ export async function startMainApp() {
   }
   /** Hands the backup file to the browser's downloads. */
   function downloadBackup(blob) {
+    noteBackupTaken();
+    downloadFile(blob, `kayit-yedegi-${today()}.json`);
+  }
+  function downloadFile(blob, name) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `kayit-yedegi-${today()}.json`;
-    noteBackupTaken();
+    link.download = name;
     document.body.append(link);
     link.click();
     link.remove();
@@ -1150,9 +1165,62 @@ export async function startMainApp() {
       date && !Number.isNaN(date.getTime()) && localDate(date) === today(),
     );
   }
+  /**
+   * The day's backup through ODAK.cmd's backup helper: one download that
+   * the helper opens into the backup folder (see backup-helper.js).
+   */
+  async function helperDailyBackup(helper, { force = false } = {}) {
+    autoBackupRunning = true;
+    try {
+      const built = await buildBackup({ withImages: false });
+      const zip = await helperBackupZip({
+        date: today(),
+        backup: built.blob,
+        pictures: built.pictures,
+        inFolder: helper.pictures,
+        read: readImage,
+      });
+      downloadFile(zip.blob, zip.name);
+      writeKey(AUTO_BACKUP_KEY, new Date().toISOString());
+      noteBackupTaken();
+      if (zip.missing)
+        toast(
+          `Otomatik yedek gönderildi; ${zip.missing} resim bu tarayıcıda bulunamadığı için yedekte yok.`,
+          true,
+        );
+      else if (force)
+        toast(
+          `Yedek “${helper.name}” klasörüne gönderildi${zip.added ? `; ${zip.added} yeni resimle` : ""}.`,
+        );
+      // The helper takes it within seconds; then its picture list is new.
+      window.setTimeout(() => backupHelper?.refresh(), 12000);
+      return true;
+    } catch (error) {
+      toast(
+        `Otomatik yedek hazırlanamadı: ${error?.message || "yeniden dene."}`,
+        true,
+      );
+      return false;
+    } finally {
+      autoBackupRunning = false;
+      void renderStorageUsage();
+    }
+  }
   async function runDailyBackup({ ask = false, force = false } = {}) {
     if (autoBackupRunning || storageError) return false;
     if (!force && autoBackupDoneToday()) return false;
+    // ODAK.cmd's backup helper writes the folder unless the browser can
+    // write it without asking.
+    const helper = backupHelper?.status();
+    if (helper && !ask) {
+      const chosen = autoBackupSupported(window)
+        ? await savedFolder().catch(() => null)
+        : null;
+      const writable =
+        chosen &&
+        (await folderPermission(chosen).catch(() => "denied")) === "granted";
+      if (!writable) return helperDailyBackup(helper, { force });
+    }
     if (!autoBackupSupported(window)) {
       if (readKey(AUTO_DOWNLOAD_KEY) !== "on") return false;
       autoBackupRunning = true;
@@ -4486,6 +4554,18 @@ export async function startMainApp() {
   // meetings list only when the meetings or today's next one changed, and
   // the list not while something on the page is being worked on: then the
   // next read tries again.
+  // ODAK.cmd's backup helper: once it answers, the day's backup can go.
+  let helperSeen = false;
+  backupHelper = watchBackupHelper({
+    win: window,
+    onChange: (status) => {
+      void renderStorageUsage();
+      if (status && !helperSeen) {
+        helperSeen = true;
+        void runDailyBackup();
+      }
+    },
+  });
   let outlookShown = "";
   outlookFeed = watchOutlookFeed({
     win: window,
@@ -4883,6 +4963,8 @@ export async function startMainApp() {
     today,
     // Kept safe by the daily backup when it can be written without asking.
     checkBackup: async () => {
+      await backupHelper?.ready;
+      if (backupHelper?.status()) return { state: "ok" };
       if (!autoBackupSupported(window))
         return {
           state: readKey(AUTO_DOWNLOAD_KEY) === "on" ? "ok" : "unsupported",

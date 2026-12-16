@@ -1,0 +1,143 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { createRecord } from "../../src/model.js";
+
+const STAMP = "2026-12-01T09:00:00.000Z";
+
+/** What ODAK-Yedek.ps1 would have written next to TAKIP.html. */
+const status = (pictures = []) =>
+  `window.ODAK_BACKUP=${JSON.stringify({
+    readAt: "2026-12-16T08:59:00",
+    folder: "C:\\Users\\ben\\OneDrive\\ODAK Yedek",
+    pictures,
+    last: "2026-12-15",
+    message: "",
+  })};`;
+
+/** The ZIP's file names (stored entries, as ODAK writes them). */
+function zipNames(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const names = [];
+  for (let at = 0; view.getUint32(at, true) === 0x04034b50; ) {
+    const size = view.getUint32(at + 18, true);
+    const length = view.getUint16(at + 26, true);
+    names.push(
+      new TextDecoder().decode(bytes.slice(at + 30, at + 30 + length)),
+    );
+    at += 30 + length + view.getUint16(at + 28, true) + size;
+  }
+  return names;
+}
+
+test("with ODAK.cmd's backup helper the day's backup is one download, with only new pictures, and nothing asks for a folder", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T09:00:00+03:00"));
+  let helper = status();
+  await page.route("**/ODAK-Yedek.js*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: helper,
+    }),
+  );
+  await page.addInitScript(() => {
+    // A browser that keeps no data and has no folder chosen: still no
+    // window asks for anything, the helper keeps the records.
+    Object.defineProperty(navigator, "webdriver", { get: () => false });
+    navigator.storage.persisted = async () => false;
+    navigator.storage.persist = async () => false;
+  });
+  await page.addInitScript(
+    (raw) => {
+      if (sessionStorage.getItem("backup-helper")) return;
+      sessionStorage.setItem("backup-helper", "1");
+      localStorage.setItem("is-takip-v1", raw);
+    },
+    JSON.stringify({
+      version: 1,
+      records: [
+        createRecord({
+          id: "m1",
+          type: "meeting",
+          title: "RSNET2 Toplanti",
+          status: "in_progress",
+          createdAt: STAMP,
+          updatedAt: STAMP,
+        }),
+      ],
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const first = page.waitForEvent("download");
+  await page.goto("/?backuphelper");
+  // The day's backup goes as soon as the helper answers.
+  const download = await first;
+  expect(download.suggestedFilename()).toBe("odak-gunluk-yedek-2026-12-16.zip");
+  const names = zipNames(await readFile(await download.path()));
+  expect(names).toEqual(["kayit-yedegi-2026-12-16.json"]);
+  await expect(page.locator("#persist-gate")).toHaveCount(0);
+  // A picture pasted into the meeting goes once, then not again.
+  await page.locator('#nav [data-view="meeting"]').click();
+  await page
+    .locator('.meeting-table tr[data-record-row][data-id="m1"] .meeting-title')
+    .click();
+  const panel = page.locator("#meeting-record-panel");
+  await panel.locator("#meeting-item-input").evaluate(async (element) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 60;
+    canvas.height = 40;
+    canvas.getContext("2d").fillRect(0, 0, 60, 40);
+    const blob = await new Promise((resolve) =>
+      canvas.toBlob(resolve, "image/png"),
+    );
+    const data = new DataTransfer();
+    data.items.add(new File([blob], "ekran.png", { type: "image/png" }));
+    element.focus();
+    element.dispatchEvent(
+      new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  await expect(panel.locator(".record-image-tile img")).toHaveAttribute(
+    "data-loaded",
+    "true",
+  );
+  const imageId = await page.evaluate(
+    () =>
+      JSON.parse(localStorage.getItem("is-takip-v1")).records[0].images[0].id,
+  );
+  await panel.getByRole("button", { name: "Kapat", exact: true }).click();
+  await page.locator('[data-action="settings"]').click();
+  const row = page.locator(".settings-storage-item").filter({
+    has: page.locator(".settings-storage-label", { hasText: "Otomatik yedek" }),
+  });
+  await expect(row.locator(".settings-storage-value")).toHaveText(
+    "ODAK Yedek · her gün",
+  );
+  await expect(row).toHaveAttribute(
+    "title",
+    "C:\\Users\\ben\\OneDrive\\ODAK Yedek",
+  );
+  const second = page.waitForEvent("download");
+  await row.getByRole("button", { name: "Şimdi" }).click();
+  expect(zipNames(await readFile(await (await second).path()))).toEqual([
+    "kayit-yedegi-2026-12-16.json",
+    `resimler/2026-12/2026-12-16 - RSNET2 Toplanti - ${imageId}.png`,
+  ]);
+  await expect(page.locator("#toast")).toHaveText(
+    "Yedek “ODAK Yedek” klasörüne gönderildi; 1 yeni resimle.",
+  );
+  // Once the folder has it, the picture is not sent again.
+  helper = status([imageId]);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.reload();
+  await page.locator('[data-action="settings"]').click();
+  const third = page.waitForEvent("download");
+  await row.getByRole("button", { name: "Şimdi" }).click();
+  expect(zipNames(await readFile(await (await third).path()))).toEqual([
+    "kayit-yedegi-2026-12-16.json",
+  ]);
+});

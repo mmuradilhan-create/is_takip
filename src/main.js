@@ -4878,7 +4878,25 @@ export async function startMainApp() {
   });
   // Ask the browser to keep this site's data even when the disk runs low;
   // when it does not, a window asks for a choice before work goes on.
-  void createPersistGate({ root: app, today })
+  void createPersistGate({
+    root: app,
+    today,
+    // Kept safe by the daily backup when it can be written without asking.
+    checkBackup: async () => {
+      if (!autoBackupSupported(window))
+        return {
+          state: readKey(AUTO_DOWNLOAD_KEY) === "on" ? "ok" : "unsupported",
+        };
+      const folder = await savedFolder().catch(() => null);
+      if (!folder) return { state: "none" };
+      const permission = await folderPermission(folder).catch(() => "prompt");
+      return {
+        state: permission === "granted" ? "ok" : "prompt",
+        name: folder.name,
+      };
+    },
+    onBackupAction: autoBackupAction,
+  })
     .run()
     .then(() => renderStorageUsage());
   const archiveDialogs = createArchiveDialogs({

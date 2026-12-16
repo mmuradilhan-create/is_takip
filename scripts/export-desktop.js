@@ -815,13 +815,15 @@ ayni gorunumu kullanir; hedefler de gunluk islerle ayni kurala uyar. Widget'ta
 tarih duz yazidir, yalniz rengi degisir (bugun kalin amber, 1-3 gun amber,
 gecikmis kirmizi).
 
-KALICI DEPOLAMA (1.23.0)
+KAYITLARIN KORUNMASI
 
-Tarayici ODAK'in verisini kalici tutmuyorsa ODAK acilirken "Kalici depolama
-kapali" penceresi cikar ve bir secim yapilmadan kapanmaz. Kalici depolamayi ac
-izni yeniden ister; izin gelmezse ODAK'i yer imlerine ekle (Ctrl+D) ve yeniden
-dene. Acmadan devam et o gun bir daha sormaz. Kapaliyken Ayarlar > Yedekleme'de
-Kalici depolama satirinda da Ac dugmesi vardir.
+ODAK.cmd ile acilan ODAK'a Chrome kalici depolama izni pratikte vermez; bu
+durumda kayitlari gunluk yedek klasoru korur. Kalici depolama yoksa ve gunluk
+yedek yazilamiyorsa ODAK acilirken "Kayitlarin korunmasi" penceresi cikar:
+klasor hic secilmemisse Yedek klasoru sec, Chrome klasor iznini yeniden
+istiyorsa Izin ver. Chrome "Her ziyarette izin ver" secenegi sunarsa onu sec;
+izin bir daha sorulmaz. Klasore yazilabiliyorsa pencere cikmaz. Simdilik devam
+et o gun bir daha sormaz.
 
 GIRMEYECEGIM TOPLANTILAR
 

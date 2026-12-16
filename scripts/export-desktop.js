@@ -1226,6 +1226,7 @@ execFileSync(
     "ODAK-Widget.cmd",
     "ODAK-Pencere.ps1",
     OUTLOOK_READER_FILE,
+    BACKUP_MOVER_FILE,
     "KULLANIM.txt",
     "ODAK.ico",
     "ODAK-Widget.ico",

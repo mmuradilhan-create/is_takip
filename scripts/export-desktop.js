@@ -8,6 +8,7 @@ import {
 } from "./window-launcher.js";
 import { createWindowsIcon } from "./app-icon.js";
 import { OUTLOOK_READER_FILE, outlookReaderSource } from "./outlook-reader.js";
+import { BACKUP_MOVER_FILE, backupMoverSource } from "./backup-mover.js";
 import {
   createWindowsShortcutSetup,
   createWindowsShortcutSetupLauncher,
@@ -1178,6 +1179,11 @@ await writeFile(
 await writeFile(
   resolve(directory, OUTLOOK_READER_FILE),
   "\ufeff" + outlookReaderSource(),
+  { mode: 0o600 },
+);
+await writeFile(
+  resolve(directory, BACKUP_MOVER_FILE),
+  "\ufeff" + backupMoverSource(),
   { mode: 0o600 },
 );
 await writeFile(resolve(directory, "KULLANIM.txt"), "\ufeff" + guide, {

@@ -349,11 +349,11 @@ test("helper startup and idle shutdown share a per-user lock without changing Ch
       /--(?:user-data-dir|profile-directory|remote-debugging)|Set-ExecutionPolicy|Stop-Process|taskkill|Set-ItemProperty|is-takip-v1/i,
     );
     // Bypass is allowed only as a per-process argument for a sibling script:
-    // the launchers start the window helper and the Outlook reader, the
-    // helper the Outlook reader.
+    // the launchers start the window helper, the Outlook reader and the
+    // backup helper; the window helper the last two (one loop).
     assert.equal(
       source.match(/ExecutionPolicy/gi)?.length ?? 0,
-      source === helper ? 1 : 2,
+      source === helper ? 1 : 3,
     );
     if (source === helper)
       assert.match(

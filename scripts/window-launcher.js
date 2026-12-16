@@ -262,10 +262,13 @@ ${native}
   $ready.Set()
   # Outlook meetings are read by a separate process, so a slow or busy
   # Outlook never holds up folding, pinning or sizing here.
+  # The daily backup's helper too (see backup-mover.js).
   if ($folder) {
-    $outlook=Join-Path $folder 'ODAK-Outlook.ps1'
-    if (Test-Path -LiteralPath $outlook -PathType Leaf) {
-      try { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',([char]34+$outlook+[char]34)) } catch {}
+    foreach ($script in @('ODAK-Outlook.ps1','ODAK-Yedek.ps1')) {
+      $outlook=Join-Path $folder $script
+      if (Test-Path -LiteralPath $outlook -PathType Leaf) {
+        try { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',([char]34+$outlook+[char]34)) } catch {}
+      }
     }
   }
   while ($true) {
@@ -355,7 +358,7 @@ export function createWindowsLauncher(mode) {
     "try { try { $launchOwned=$launch.WaitOne(10000) } catch [Threading.AbandonedMutexException] { $launchOwned=$true }; if ($launchOwned) { try { if (!(Test-Path -LiteralPath $helper -PathType Leaf)) { throw 'ODAK-Pencere.ps1 bulunamadi. Dosyayi TAKIP.html ile ayni klasorde tutun.' }; [IO.File]::Delete($failure); $ready=[Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,$prefix+'.Ready'); $pinReady=[Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::ManualReset,$prefix+'.PinReady'); $wake=[Threading.EventWaitHandle]::new($false,[Threading.EventResetMode]::AutoReset,$prefix+'.Wake'); $wake.Set() | Out-Null; Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',([char]34+$helper+[char]34)); $sizingReady=$ready.WaitOne(10000); if (!$sizingReady) { if (Test-Path -LiteralPath $failure -PathType Leaf) { throw ([IO.File]::ReadAllText($failure)) }; throw 'Pencere yardimcisi 10 saniye icinde hazir olmadi.' } } catch { $sizingReady=$false; $sizingError=$_.Exception.Message } }; if ($sizingReady) { $url+='?windowSizing=native'; if ($pinReady -and $pinReady.WaitOne(0)) { $url+='&windowPin=native' } }; $arguments=@(('--app='+[char]34+$url+[char]34)); Start-Process -FilePath $chrome -ArgumentList $arguments } finally { if ($ready) { $ready.Dispose() }; if ($pinReady) { $pinReady.Dispose() }; if ($wake) { $wake.Dispose() }; if ($launchOwned) { $launch.ReleaseMutex() }; $launch.Dispose() }",
     // The Outlook reader runs once per user; an already running one keeps
     // going, so this also covers a window helper from an earlier version.
-    "if ($sizingReady) { $outlook=Join-Path ([IO.Path]::GetDirectoryName($html)) 'ODAK-Outlook.ps1'; if (Test-Path -LiteralPath $outlook -PathType Leaf) { try { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',([char]34+$outlook+[char]34)) } catch {} } }",
+    "if ($sizingReady) { $outlook=Join-Path ([IO.Path]::GetDirectoryName($html)) 'ODAK-Outlook.ps1'; if (Test-Path -LiteralPath $outlook -PathType Leaf) { try { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',([char]34+$outlook+[char]34)) } catch {} }; $backup=Join-Path ([IO.Path]::GetDirectoryName($html)) 'ODAK-Yedek.ps1'; if (Test-Path -LiteralPath $backup -PathType Leaf) { try { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',([char]34+$backup+[char]34)) } catch {} } }",
     "if (!$sizingReady) { Write-Host 'ODAK acildi; otomatik pencere boyutu uygulanamadi.'; Write-Host $sizingError; pause }",
   ];
   const command =

@@ -1,0 +1,106 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import vm from "node:vm";
+import {
+  BACKUP_MOVER_FILE,
+  BACKUP_STATUS_FILE,
+  backupMoverSource,
+} from "../scripts/backup-mover.js";
+import { zipFiles } from "../src/zip-store.js";
+import {
+  createWindowsLauncher,
+  windowHelperSource,
+} from "../scripts/window-launcher.js";
+
+const pwsh = process.env.PWSH;
+const ID = "img-01234567-89ab-cdef-0123-456789abcdef";
+
+test("the backup helper only takes ODAK's downloads and files, and stops with ODAK", () => {
+  const source = backupMoverSource();
+  assert.equal(BACKUP_MOVER_FILE, "ODAK-Yedek.ps1");
+  assert.match(source, /odak-gunluk-yedek-/);
+  assert.match(
+    source,
+    new RegExp(`Join-Path \\$PSScriptRoot '${BACKUP_STATUS_FILE}'`),
+  );
+  assert.match(source, /OpenExisting\(\$prefix\+'\.Ready'\)/);
+  assert.match(source, /\$prefix\+'\.Yedek\.'\+\$folderKey/);
+  // Nothing but its own day files is ever deleted from the folder.
+  const prune = source.slice(source.indexOf("Only ODAK's own day files"));
+  assert.match(prune.slice(0, 400), /\$OdakDaily/);
+});
+
+test("both launchers and the window helper also start the backup helper", () => {
+  assert.match(windowHelperSource(), /'ODAK-Yedek\.ps1'/);
+  for (const mode of ["desktop", "widget"])
+    assert.match(createWindowsLauncher(mode), /'ODAK-Yedek\.ps1'/);
+});
+
+test(
+  "a downloaded day's backup opens into the folder once, keeping fourteen",
+  { skip: !pwsh || !existsSync(pwsh) ? "PowerShell yok (PWSH)" : false },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "odak-yedek-"));
+    writeFileSync(join(dir, BACKUP_MOVER_FILE), backupMoverSource());
+    mkdirSync(join(dir, "dl"));
+    const zip = await zipFiles([
+      { name: "kayit-yedegi-2026-12-16.json", data: '{"version":1}' },
+      {
+        name: `resimler/2026-12/2026-12-16 - Toplantı - ${ID}.png`,
+        data: new Uint8Array([1, 2, 3]),
+      },
+      { name: "../disari.txt", data: "x" },
+      { name: "baska.txt", data: "x" },
+    ]);
+    writeFileSync(
+      join(dir, "dl", "odak-gunluk-yedek-2026-12-16 (1).zip"),
+      Buffer.from(await zip.arrayBuffer()),
+    );
+    writeFileSync(join(dir, "dl", "baska-indirme.zip"), "x");
+    const folder = join(dir, "ODAK Yedek");
+    const out = execFileSync(
+      pwsh,
+      [
+        "-NoProfile",
+        "-Command",
+        `. '${join(dir, BACKUP_MOVER_FILE)}'
+$folder=Get-OdakBackupFolder '${dir}' '${folder}'
+foreach ($d in 1..15) { [IO.File]::WriteAllText((Join-Path $folder ('kayit-yedegi-2026-11-'+$d.ToString('00')+'.json')),'{}') }
+$zips=Get-OdakDownloads '${join(dir, "dl")}' ([DateTime]::Now.AddMinutes(1))
+$first=Import-OdakBackupZip $zips[0] $folder
+$again=Import-OdakBackupZip $zips[0] $folder
+[ordered]@{
+  zips=$zips.Count; daily=$first.daily; pictures=$first.pictures; again=$again.pictures
+  files=@(Get-ChildItem -LiteralPath $folder -Recurse -File | ForEach-Object { $_.FullName.Substring($folder.Length+1).Replace('\\','/') } | Sort-Object)
+  status=ConvertTo-OdakBackupScript $folder (Get-OdakFolderPictures $folder) (Get-OdakLastBackup $folder) ([DateTime]'2026-12-16T09:00:00') ''
+  config=[IO.File]::ReadAllText((Join-Path '${dir}' 'ODAK-Yedek.txt'))
+} | ConvertTo-Json -Depth 3`,
+      ],
+      { encoding: "utf8" },
+    );
+    const result = JSON.parse(out);
+    assert.equal(result.zips, 1);
+    assert.equal(result.daily, "kayit-yedegi-2026-12-16.json");
+    assert.equal(result.pictures, 1);
+    assert.equal(result.again, 0);
+    const files = result.files;
+    assert.equal(files.filter((name) => name.endsWith(".json")).length, 14);
+    assert.ok(files.includes("kayit-yedegi-2026-12-16.json"));
+    assert.ok(!files.includes("kayit-yedegi-2026-11-01.json"));
+    assert.ok(
+      files.includes(`resimler/2026-12/2026-12-16 - Toplantı - ${ID}.png`),
+    );
+    assert.ok(!files.some((name) => /disari|baska/.test(name)));
+    assert.equal(existsSync(join(dir, "disari.txt")), false);
+    assert.equal(result.config, folder);
+    const sandbox = { window: {} };
+    vm.runInNewContext(result.status, sandbox);
+    assert.deepEqual([...sandbox.window.ODAK_BACKUP.pictures], [ID]);
+    assert.equal(sandbox.window.ODAK_BACKUP.last, "2026-12-16");
+    assert.equal(sandbox.window.ODAK_BACKUP.folder, folder);
+  },
+);

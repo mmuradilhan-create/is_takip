@@ -121,6 +121,17 @@ test("with ODAK.cmd's backup helper the day's backup is one download, with only 
     "title",
     "C:\\Users\\ben\\OneDrive\\ODAK Yedek",
   );
+  // Kalıcı depolama is not asked about while the helper keeps the records.
+  await expect(
+    page.locator(".settings-storage-label", { hasText: "Kalıcı depolama" }),
+  ).toHaveCount(0);
+  // "Değiştir" asks the helper for Windows' folder picker.
+  const request = page.waitForEvent("download");
+  await row.getByRole("button", { name: "Değiştir" }).click();
+  expect((await request).suggestedFilename()).toBe("odak-yedek-klasor-sec.txt");
+  await expect(page.locator("#toast")).toHaveText(
+    "Yedek klasörünü seçme penceresi açılıyor…",
+  );
   const second = page.waitForEvent("download");
   await row.getByRole("button", { name: "Şimdi" }).click();
   expect(zipNames(await readFile(await (await second).path()))).toEqual([

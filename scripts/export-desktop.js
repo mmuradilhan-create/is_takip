@@ -825,7 +825,9 @@ ve resimler/YYYY-AA/...), son 14 gunu tutar ve zip'i siler. Yedek klasoru bu
 klasordeki ODAK-Yedek.txt'de yazan yoldur; yoksa OneDrive'daki (yoksa
 Belgeler'deki) "ODAK Yedek" secilir ve yolu oraya yazilir. Baska bir klasor
 icin ODAK-Yedek.txt'deki yolu degistir. ODAK-Yedek.ps1 TAKIP.html ile ayni
-klasorde kalmalidir.
+klasorde kalmalidir. Yardimci ilk calistiginda yedek klasorunu Windows'un
+klasor secme penceresiyle sorar; Ayarlar > Yedekleme > Otomatik yedek >
+Degistir bu pencereyi yeniden acar.
 
 KAYITLARIN KORUNMASI
 

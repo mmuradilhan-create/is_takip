@@ -7,8 +7,10 @@
  * (the newest 14 kept) and resimler/YYYY-MM/ for the pictures (never
  * removed). It tells the page where the folder is and which pictures it holds
  * through ODAK-Yedek.js next to TAKIP.html. The folder is the path in
- * ODAK-Yedek.txt there; without one, "ODAK Yedek" in OneDrive (or in
- * Documents), written into that file so it can be changed.
+ * ODAK-Yedek.txt there: the first time, the user picks it in Windows' folder
+ * picker (closed without a choice: "ODAK Yedek" in OneDrive or Documents);
+ * ODAK's "Değiştir" downloads "odak-yedek-klasor-sec.txt", and the helper
+ * opens the picker again.
  */
 
 export const BACKUP_MOVER_FILE = "ODAK-Yedek.ps1";
@@ -27,26 +29,68 @@ $OdakDaily='^kayit-yedegi-\\d{4}-\\d{2}-\\d{2}\\.json$'
 $OdakDownload='^odak-gunluk-yedek-\\d{4}-\\d{2}-\\d{2}( \\(\\d+\\))?\\.zip$'
 $OdakPicture='(img-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.(png|jpe?g|gif|webp|bmp)$'
 
-# The backup folder: the path in ODAK-Yedek.txt, else "ODAK Yedek" in
-# OneDrive (work or personal) or in Documents, kept in that file.
-function Get-OdakBackupFolder([string]$root,[string]$fallback) {
+$OdakFolderRequest='^odak-yedek-klasor-sec( \\(\\d+\\))?\\.txt$'
+
+# "ODAK Yedek" in OneDrive (work or personal), else in Documents: where the
+# folder picker starts, and the folder when it is closed without a choice.
+function Get-OdakDefaultFolder {
+  $base=$env:OneDriveCommercial
+  if (!$base) { $base=$env:OneDrive }
+  if (!$base) { $base=[Environment]::GetFolderPath('MyDocuments') }
+  return Join-Path $base 'ODAK Yedek'
+}
+
+function Set-OdakBackupFolder([string]$root,[string]$folder) {
+  [void][IO.Directory]::CreateDirectory($folder)
+  [IO.File]::WriteAllText((Join-Path $root '${BACKUP_FOLDER_FILE}'),$folder,(New-Object System.Text.UTF8Encoding $false))
+}
+
+# Windows' own folder picker, in front of ODAK. Gives the chosen folder, or
+# '' when it was closed.
+function Show-OdakFolderPicker([string]$current) {
+  Add-Type -AssemblyName System.Windows.Forms
+  [Windows.Forms.Application]::EnableVisualStyles()
+  $owner=New-Object Windows.Forms.Form
+  $owner.TopMost=$true
+  $owner.ShowInTaskbar=$false
+  $owner.StartPosition='CenterScreen'
+  $owner.Size=New-Object Drawing.Size 1,1
+  $owner.Opacity=0
+  $dialog=New-Object Windows.Forms.FolderBrowserDialog
+  $dialog.Description='ODAK yedeklerinin yazılacağı klasörü seç (ör. OneDrive içinde bir klasör).'
+  $dialog.ShowNewFolderButton=$true
+  if ($current -and (Test-Path -LiteralPath $current -PathType Container)) { $dialog.SelectedPath=$current }
+  try {
+    $owner.Show()
+    $owner.Activate()
+    if ($dialog.ShowDialog($owner) -eq [Windows.Forms.DialogResult]::OK) { return $dialog.SelectedPath }
+    return ''
+  } finally { $dialog.Dispose(); $owner.Dispose() }
+}
+
+# The backup folder: the path in ODAK-Yedek.txt. The first time there is
+# none, the user picks it; closed without a choice, "ODAK Yedek" in
+# OneDrive or Documents. Kept in that file either way.
+function Get-OdakBackupFolder([string]$root,[string]$fallback,[scriptblock]$pick) {
   $config=Join-Path $root '${BACKUP_FOLDER_FILE}'
   $folder=''
   if (Test-Path -LiteralPath $config -PathType Leaf) {
     $folder=([IO.File]::ReadAllText($config)).Trim()
   }
   if (!$folder) {
-    if (!$fallback) {
-      $base=$env:OneDriveCommercial
-      if (!$base) { $base=$env:OneDrive }
-      if (!$base) { $base=[Environment]::GetFolderPath('MyDocuments') }
-      $fallback=Join-Path $base 'ODAK Yedek'
-    }
-    $folder=$fallback
-    [IO.File]::WriteAllText($config,$folder,(New-Object System.Text.UTF8Encoding $false))
+    if (!$fallback) { $fallback=Get-OdakDefaultFolder }
+    if ($pick) { $folder=[string](& $pick $fallback) }
+    if (!$folder) { $folder=$fallback }
+    Set-OdakBackupFolder $root $folder
   }
   [void][IO.Directory]::CreateDirectory($folder)
   return $folder
+}
+
+# ODAK's "Değiştir" asks for another folder by downloading this small file.
+function Get-OdakFolderRequests([string]$downloads) {
+  if (!(Test-Path -LiteralPath $downloads -PathType Container)) { return ,@() }
+  return ,@([IO.Directory]::GetFiles($downloads) | Where-Object { [IO.Path]::GetFileName($_) -match $OdakFolderRequest })
 }
 
 # The ids of the pictures already in the folder (empty files do not count:
@@ -151,7 +195,14 @@ if ($MyInvocation.InvocationName -ne '.') {
       $message=''
       $changed=$false
       try {
-        $folder=Get-OdakBackupFolder $PSScriptRoot ''
+        $folder=Get-OdakBackupFolder $PSScriptRoot '' { param($start) Show-OdakFolderPicker $start }
+        $requests=Get-OdakFolderRequests $downloads
+        if ($requests.Count) {
+          foreach ($request in $requests) { try { [IO.File]::Delete($request) } catch {} }
+          $chosen=Show-OdakFolderPicker $folder
+          if ($chosen -and $chosen -ne $folder) { Set-OdakBackupFolder $PSScriptRoot $chosen; $folder=$chosen }
+          $changed=$true
+        }
         foreach ($zip in Get-OdakDownloads $downloads ([DateTime]::Now)) {
           try { [void](Import-OdakBackupZip $zip $folder); [IO.File]::Delete($zip); $changed=$true }
           catch { $message=[string]$_.Exception.Message }

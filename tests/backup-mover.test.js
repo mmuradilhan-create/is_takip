@@ -23,6 +23,8 @@ test("the backup helper only takes ODAK's downloads and files, and stops with OD
   const source = backupMoverSource();
   assert.equal(BACKUP_MOVER_FILE, "ODAK-Yedek.ps1");
   assert.match(source, /odak-gunluk-yedek-/);
+  assert.match(source, /FolderBrowserDialog/);
+  assert.match(source, /odak-yedek-klasor-sec/);
   assert.match(
     source,
     new RegExp(`Join-Path \\$PSScriptRoot '${BACKUP_STATUS_FILE}'`),
@@ -47,6 +49,7 @@ test(
     const dir = mkdtempSync(join(tmpdir(), "odak-yedek-"));
     writeFileSync(join(dir, BACKUP_MOVER_FILE), backupMoverSource());
     mkdirSync(join(dir, "dl"));
+    mkdirSync(join(dir, "secilen"));
     const zip = await zipFiles([
       { name: "kayit-yedegi-2026-12-16.json", data: '{"version":1}' },
       {
@@ -71,6 +74,9 @@ test(
 $folder=Get-OdakBackupFolder '${dir}' '${folder}'
 foreach ($d in 1..15) { [IO.File]::WriteAllText((Join-Path $folder ('kayit-yedegi-2026-11-'+$d.ToString('00')+'.json')),'{}') }
 $zips=Get-OdakDownloads '${join(dir, "dl")}' ([DateTime]::Now.AddMinutes(1))
+$picked=Get-OdakBackupFolder '${join(dir, "secilen")}' '${folder}' { param($start) '${join(dir, "Benim Yedek")}' }
+[IO.File]::WriteAllText('${join(dir, "dl", "odak-yedek-klasor-sec (2).txt")}','')
+$requests=Get-OdakFolderRequests '${join(dir, "dl")}'
 $first=Import-OdakBackupZip $zips[0] $folder
 $again=Import-OdakBackupZip $zips[0] $folder
 [ordered]@{
@@ -78,6 +84,7 @@ $again=Import-OdakBackupZip $zips[0] $folder
   files=@(Get-ChildItem -LiteralPath $folder -Recurse -File | ForEach-Object { $_.FullName.Substring($folder.Length+1).Replace('\\','/') } | Sort-Object)
   status=ConvertTo-OdakBackupScript $folder (Get-OdakFolderPictures $folder) (Get-OdakLastBackup $folder) ([DateTime]'2026-12-16T09:00:00') ''
   config=[IO.File]::ReadAllText((Join-Path '${dir}' 'ODAK-Yedek.txt'))
+  picked=$picked; requests=$requests.Count
 } | ConvertTo-Json -Depth 3`,
       ],
       { encoding: "utf8" },
@@ -97,6 +104,10 @@ $again=Import-OdakBackupZip $zips[0] $folder
     assert.ok(!files.some((name) => /disari|baska/.test(name)));
     assert.equal(existsSync(join(dir, "disari.txt")), false);
     assert.equal(result.config, folder);
+    // The first time, the folder is the one picked; "Değiştir" is a small
+    // download the helper answers with the picker.
+    assert.equal(result.picked, join(dir, "Benim Yedek"));
+    assert.equal(result.requests, 1);
     const sandbox = { window: {} };
     vm.runInNewContext(result.status, sandbox);
     assert.deepEqual([...sandbox.window.ODAK_BACKUP.pictures], [ID]);

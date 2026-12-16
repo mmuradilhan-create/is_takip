@@ -861,7 +861,7 @@ export async function startMainApp() {
         auto = storageRow(
           "Otomatik yedek",
           `${esc(helper.name)} · her gün`,
-          button("now", "Şimdi"),
+          `${button("now", "Şimdi")}${button("helper-folder", "Değiştir")}`,
           "",
           helper.folder,
         );
@@ -906,7 +906,9 @@ export async function startMainApp() {
       "",
       days === null || days > 7 ? "is-warning" : "",
     )}${
-      persisted === false
+      // Kept by the backup helper's daily backup, Kalıcı depolama (which
+      // Chrome gives no page opened from a file) is not asked about.
+      persisted === false && !backupHelper?.status()
         ? storageRow(
             "Kalıcı depolama",
             "kapalı",
@@ -1303,6 +1305,17 @@ export async function startMainApp() {
         await runDailyBackup({ force: true });
       } else if (action === "allow") await runDailyBackup({ ask: true, force: true });
       else if (action === "now") await runDailyBackup({ force: true });
+      else if (action === "helper-folder") {
+        // The helper sees this small download and opens Windows' folder
+        // picker; its answer comes with its next word.
+        downloadFile(
+          new Blob([""], { type: "text/plain" }),
+          "odak-yedek-klasor-sec.txt",
+        );
+        toast("Yedek klasörünü seçme penceresi açılıyor…");
+        for (const wait of [6000, 15000, 30000, 60000])
+          window.setTimeout(() => backupHelper?.refresh(), wait);
+      }
       else if (action === "off") {
         await forgetFolder();
         toast("Otomatik yedek kapatıldı. Klasördeki yedekler yerinde kalır.");

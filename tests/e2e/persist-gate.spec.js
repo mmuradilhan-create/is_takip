@@ -83,7 +83,7 @@ test("when Chrome asks for the folder again after a restart, one click gives it 
   await expect(gate).toHaveCount(0);
 });
 
-test("not now is asked again the next day, and Ayarlar can still turn Kalıcı depolama on", async ({
+test("not now is asked again the next day, and a browser that keeps the data is not asked", async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date("2026-12-16T09:00:00+03:00"));
@@ -95,26 +95,24 @@ test("not now is asked again the next day, and Ayarlar can still turn Kalıcı d
   await page.reload();
   await expect(page.locator("#page-title")).toBeVisible();
   await expect(gate).toHaveCount(0);
+  // Ayarlar no longer has a Kalıcı depolama row.
   await page.locator('[data-action="settings"]').click();
-  const kept = row(page, "Kalıcı depolama");
-  await expect(kept.locator(".settings-storage-value")).toHaveText("kapalı");
-  await kept.getByRole("button", { name: "Kalıcı depolamayı aç" }).click();
-  await expect(page.locator("#toast")).toHaveText(
-    "Tarayıcı kalıcı depolamaya izin vermedi. Günlük yedek klasörü kayıtları korur.",
-  );
-  await page.evaluate(() => window.__grant());
-  await kept.getByRole("button", { name: "Kalıcı depolamayı aç" }).click();
-  await expect(kept).toHaveCount(0);
+  await expect(row(page, "Otomatik yedek")).toBeVisible();
+  await expect(row(page, "Kalıcı depolama")).toHaveCount(0);
   await page
     .locator("#settings-dialog")
     .getByRole("button", { name: "Tamam" })
     .click();
-  // The next day, with Kalıcı depolama off again, it asks again.
+  // The next day it asks again.
   await page.clock.setFixedTime(new Date("2026-12-17T09:00:00+03:00"));
-  await page.addInitScript(() => {
-    navigator.storage.persisted = async () => false;
-    navigator.storage.persist = async () => false;
-  });
   await page.reload();
   await expect(gate).toBeVisible();
+  // A browser that keeps the data is not asked.
+  await page.evaluate(() => window.__grant());
+  await page.addInitScript(() => {
+    navigator.storage.persisted = async () => true;
+  });
+  await page.reload();
+  await expect(page.locator("#page-title")).toBeVisible();
+  await expect(gate).toHaveCount(0);
 });

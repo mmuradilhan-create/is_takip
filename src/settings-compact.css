@@ -351,7 +351,8 @@
   grid-template-columns: 92px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  min-height: 22px;
+  /* Every row as tall as one with buttons: the list keeps an even rhythm. */
+  min-height: 26px;
 }
 
 #settings-dialog .settings-storage-label {
@@ -411,7 +412,9 @@
 }
 
 #settings-dialog .settings-storage-actions > .btn {
+  height: 24px;
   min-height: 24px;
-  padding: 2px 8px;
+  padding: 0 9px;
   font-size: 11px;
+  line-height: 22px;
 }

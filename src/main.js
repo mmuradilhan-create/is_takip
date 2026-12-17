@@ -805,10 +805,10 @@ export async function startMainApp() {
     }
     const percent = Math.min(100, Math.round((used / LOCAL_STORE_LIMIT) * 100));
     const level = percent >= 80 ? "is-full" : percent >= 60 ? "is-high" : "";
-    const [pictures, persisted] = await Promise.all([
-      imageUsage().catch(() => null),
-      navigator.storage?.persisted?.().catch(() => null) ?? null,
-    ]);
+    // Kalıcı depolama is not shown: Chrome gives it no page opened from a
+    // file; the daily backup keeps the records (and the opening window asks
+    // for it when it cannot be written).
+    const pictures = await imageUsage().catch(() => null);
     const lastDate = (() => {
       const value = readKey(LAST_BACKUP_KEY);
       const date = value ? new Date(value) : null;
@@ -905,19 +905,7 @@ export async function startMainApp() {
       lastText,
       "",
       days === null || days > 7 ? "is-warning" : "",
-    )}${
-      // Kept by the backup helper's daily backup, Kalıcı depolama (which
-      // Chrome gives no page opened from a file) is not asked about.
-      persisted === false && !backupHelper?.status()
-        ? storageRow(
-            "Kalıcı depolama",
-            "kapalı",
-            `<button type="button" class="btn small" data-action="persist-storage" aria-label="Kalıcı depolamayı aç">Aç</button>`,
-            "is-warning",
-            "Disk dolarsa Chrome bu verileri silebilir; yedeğe güven.",
-          )
-        : ""
-    }${auto}${archiveRow}`;
+    )}${auto}${archiveRow}`;
   }
   /** One line of Yedekleme's list: a label, its value, maybe buttons. */
   function storageRow(label, value, actions = "", tone = "", hint = "") {

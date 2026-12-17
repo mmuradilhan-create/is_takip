@@ -894,8 +894,7 @@ baska Chrome profili kullanmak ya da Chrome'da site verilerini temizlemek
 onlara ulasimi keser. Yedegi indir, kayitlari ve resimleri tek JSON dosyasina
 yazar; bu dosyayi ODAK klasorunun disinda (or. OneDrive) saklamak en guvenli
 yoldur. Ayarlar > Yedekleme kayit deposunun ne kadar dolu oldugunu, resimlerin
-sayisini ve boyutunu, son yedegin tarihini ve kalici depolama kapaliysa bunu
-gosterir.
+sayisini ve boyutunu ve son yedegin tarihini gosterir.
 
 OUTLOOK TOPLANTILARI (1.19.1)
 

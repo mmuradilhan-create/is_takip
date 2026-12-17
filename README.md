@@ -1,6 +1,6 @@
 # Odak
 
-PC kullanımına odaklanan, Türkçe kişisel iş ve hedef takibi. HTML/CSS/JavaScript tabanlıdır. Güncel sürüm: **1.24.4**.
+PC kullanımına odaklanan, Türkçe kişisel iş ve hedef takibi. HTML/CSS/JavaScript tabanlıdır. Güncel sürüm: **1.24.5**.
 
 Not, bekleme bilgisi ve çalışma kaydı formlarında Enter kaydeder, Shift+Enter alt satıra geçer; bu kısayol formun altında yazı olarak gösterilmez, ekran okuyuculara açıklama olarak verilir. Bir form metin alanındayken Enter veya Escape ile kaydedilip kapatılınca odak, formu açan düğmeye (örneğin **Not ekle**) alt çizgisiz döner; alt çizgi yeniden Tab veya ok tuşlarıyla gezinince görünür. Kaydedilmemiş değişiklik sorusu da uygulamanın diğer pencereleri gibi kalın yeşil çerçeve göstermez. Bekleyen konular listesindeki durum, tarih ve bekleme kutuları Günlük işler ve hedeflerdeki gibi 96×30 pikseldir; uzun durum adı iki satıra geçer.
 
@@ -18,7 +18,7 @@ Not, bekleme bilgisi ve çalışma kaydı formlarında Enter kaydeder, Shift+Ent
 
 **1.7.0 · Dar pencere.** Uygulama hiçbir boyutta yana kaymaz ve Genel bakışta takvim hep Güncel işler’in yanında kalır. 761–1199 piksel genişlikte sol menü 64 piksellik **simge şeridine** iner: yazılar gizlenir (üzerine gelince adı görünür), açık kayıt sayıları simgenin köşesinde küçük rozettir, sıfır olanlar görünmez. **Çalışma notu** kartı şeritte tek düğmedir; çalışılırken yeşil, duraklatılmışken amber nokta taşır. Tıklayınca kart menünün yanında açılır; dışarı tıklamak veya Escape kapatır, bir işe başlanınca kendiliğinden açılır. Bu aralıkta takvim sütunu genişliğe göre 300’den 220 piksele kademesiz daralır; 1000 pikselin altında satır kutuları biraz küçülür ve alt satırda iki kart yan yana, Notlar altta durur (sayfa aşağı doğru uzar); 900 pikselin altında Güncel işler satırı öncelik kutusunu göstermez (öncelik kayıtta ve listelerde durur).
 
-**Açılışta Otomatik yedek satırı yardımcıyı bekler (sürüm numarası paketlenirken verilecek).** ODAK.cmd ile açılan ODAK yedek yardımcısını ararken Ayarlar’daki Otomatik yedek satırı “yardımcı bekleniyor…” der; Chrome’un eski klasörü ve onun **Kapat** düğmesi bu sırada gösterilmez. Satıra sığmayan değer kesilmeden alt satıra geçer.
+**1.24.5 · Açılışta Otomatik yedek satırı yardımcıyı bekler.** ODAK.cmd ile açılan ODAK yedek yardımcısını ararken Ayarlar’daki Otomatik yedek satırı “yardımcı bekleniyor…” der; Chrome’un eski klasörü ve onun **Kapat** düğmesi bu sırada gösterilmez. Satıra sığmayan değer kesilmeden alt satıra geçer.
 
 **1.24.4 · Yedeğin ilk yolu Belgeler\ODAK\Yedek.** Yedek yardımcısı ilk çalıştığında klasör seçme penceresi seçim yapılmadan kapatılırsa yedekler artık OneDrive’daki “ODAK Yedek” yerine **Belgeler\ODAK\Yedek** klasörüne yazılır. Seçilmiş ya da ODAK-Yedek.txt’ye yazılmış bir yol değişmez.
 

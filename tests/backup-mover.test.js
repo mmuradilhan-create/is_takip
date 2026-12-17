@@ -84,7 +84,7 @@ $again=Import-OdakBackupZip $zips[0] $folder
   files=@(Get-ChildItem -LiteralPath $folder -Recurse -File | ForEach-Object { $_.FullName.Substring($folder.Length+1).Replace('\\','/') } | Sort-Object)
   status=ConvertTo-OdakBackupScript $folder (Get-OdakFolderPictures $folder) (Get-OdakLastBackup $folder) ([DateTime]'2026-12-16T09:00:00') ''
   config=[IO.File]::ReadAllText((Join-Path '${dir}' 'ODAK-Yedek.txt'))
-  picked=$picked; requests=$requests.Count
+  picked=$picked; requests=$requests.Count; fallback=Get-OdakDefaultFolder
 } | ConvertTo-Json -Depth 3`,
       ],
       { encoding: "utf8" },
@@ -108,6 +108,8 @@ $again=Import-OdakBackupZip $zips[0] $folder
     // download the helper answers with the picker.
     assert.equal(result.picked, join(dir, "Benim Yedek"));
     assert.equal(result.requests, 1);
+    // Closed without a choice, it is Documents\ODAK\Yedek.
+    assert.match(result.fallback, /[\\/]ODAK[\\/]Yedek$/);
     const sandbox = { window: {} };
     vm.runInNewContext(result.status, sandbox);
     assert.deepEqual([...sandbox.window.ODAK_BACKUP.pictures], [ID]);

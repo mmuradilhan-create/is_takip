@@ -822,12 +822,11 @@ ODAK.cmd ile acilinca ODAK-Yedek.ps1 de gizli calisir. ODAK gunun yedegini
 izin istemeden Indirilenler'e odak-gunluk-yedek-YYYY-AA-GG.zip olarak indirir;
 yardimci onu birkac saniyede yedek klasorune acar (kayit-yedegi-YYYY-AA-GG.json
 ve resimler/YYYY-AA/...), son 14 gunu tutar ve zip'i siler. Yedek klasoru bu
-klasordeki ODAK-Yedek.txt'de yazan yoldur; yoksa OneDrive'daki (yoksa
-Belgeler'deki) "ODAK Yedek" secilir ve yolu oraya yazilir. Baska bir klasor
-icin ODAK-Yedek.txt'deki yolu degistir. ODAK-Yedek.ps1 TAKIP.html ile ayni
-klasorde kalmalidir. Yardimci ilk calistiginda yedek klasorunu Windows'un
-klasor secme penceresiyle sorar; Ayarlar > Yedekleme > Otomatik yedek >
-Degistir bu pencereyi yeniden acar.
+klasordeki ODAK-Yedek.txt'de yazan yoldur. Yardimci ilk calistiginda yedek
+klasorunu Windows'un klasor secme penceresiyle sorar; secmeden kapatilirsa
+Belgeler/ODAK/Yedek kullanilir. Ayarlar > Yedekleme > Otomatik yedek >
+Degistir bu pencereyi yeniden acar (ya da ODAK-Yedek.txt'deki yolu degistir).
+ODAK-Yedek.ps1 TAKIP.html ile ayni klasorde kalmalidir.
 
 KAYITLARIN KORUNMASI
 

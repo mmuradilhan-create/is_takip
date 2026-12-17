@@ -8,7 +8,7 @@
  * removed). It tells the page where the folder is and which pictures it holds
  * through ODAK-Yedek.js next to TAKIP.html. The folder is the path in
  * ODAK-Yedek.txt there: the first time, the user picks it in Windows' folder
- * picker (closed without a choice: "ODAK Yedek" in OneDrive or Documents);
+ * picker (closed without a choice: Documents\ODAK\Yedek);
  * ODAK's "Değiştir" downloads "odak-yedek-klasor-sec.txt", and the helper
  * opens the picker again.
  */
@@ -31,13 +31,12 @@ $OdakPicture='(img-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})
 
 $OdakFolderRequest='^odak-yedek-klasor-sec( \\(\\d+\\))?\\.txt$'
 
-# "ODAK Yedek" in OneDrive (work or personal), else in Documents: where the
-# folder picker starts, and the folder when it is closed without a choice.
+# Documents\\ODAK\\Yedek: where the folder picker starts, and the folder
+# when it is closed without a choice.
 function Get-OdakDefaultFolder {
-  $base=$env:OneDriveCommercial
-  if (!$base) { $base=$env:OneDrive }
-  if (!$base) { $base=[Environment]::GetFolderPath('MyDocuments') }
-  return Join-Path $base 'ODAK Yedek'
+  $documents=[Environment]::GetFolderPath('MyDocuments')
+  if (!$documents) { $documents=Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Documents' }
+  return Join-Path (Join-Path $documents 'ODAK') 'Yedek'
 }
 
 function Set-OdakBackupFolder([string]$root,[string]$folder) {
@@ -57,7 +56,7 @@ function Show-OdakFolderPicker([string]$current) {
   $owner.Size=New-Object Drawing.Size 1,1
   $owner.Opacity=0
   $dialog=New-Object Windows.Forms.FolderBrowserDialog
-  $dialog.Description='ODAK yedeklerinin yazılacağı klasörü seç (ör. OneDrive içinde bir klasör).'
+  $dialog.Description='ODAK yedeklerinin yazılacağı klasörü seç.'
   $dialog.ShowNewFolderButton=$true
   if ($current -and (Test-Path -LiteralPath $current -PathType Container)) { $dialog.SelectedPath=$current }
   try {
@@ -69,8 +68,8 @@ function Show-OdakFolderPicker([string]$current) {
 }
 
 # The backup folder: the path in ODAK-Yedek.txt. The first time there is
-# none, the user picks it; closed without a choice, "ODAK Yedek" in
-# OneDrive or Documents. Kept in that file either way.
+# none, the user picks it; closed without a choice, Documents\\ODAK\\Yedek.
+# Kept in that file either way.
 function Get-OdakBackupFolder([string]$root,[string]$fallback,[scriptblock]$pick) {
   $config=Join-Path $root '${BACKUP_FOLDER_FILE}'
   $folder=''

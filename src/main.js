@@ -868,8 +868,9 @@ export async function startMainApp() {
         ? await folderPermission(folder).catch(() => "denied")
         : null;
       const helper = backupHelper?.status();
-      // With ODAK.cmd's backup helper, no folder permission is needed.
-      if (helper && permission !== "granted")
+      // With ODAK.cmd's backup helper, no folder permission is needed and
+      // the folder Chrome once had is not used.
+      if (helper)
         auto = storageRow(
           "Otomatik yedek",
           `${esc(helper.name)} <small>her gün</small>`,
@@ -1247,18 +1248,11 @@ export async function startMainApp() {
   async function runDailyBackup({ ask = false, force = false } = {}) {
     if (autoBackupRunning || storageError) return false;
     if (!force && autoBackupDoneToday()) return false;
-    // ODAK.cmd's backup helper writes the folder unless the browser can
-    // write it without asking.
+    // ODAK.cmd's backup helper writes the folder; Chrome is not asked. Just
+    // after opening, the helper is waited for (it starts beside ODAK).
+    await backupHelper?.ready;
     const helper = backupHelper?.status();
-    if (helper && !ask) {
-      const chosen = autoBackupSupported(window)
-        ? await savedFolder().catch(() => null)
-        : null;
-      const writable =
-        chosen &&
-        (await folderPermission(chosen).catch(() => "denied")) === "granted";
-      if (!writable) return helperDailyBackup(helper, { force });
-    }
+    if (helper && !ask) return helperDailyBackup(helper, { force });
     if (!autoBackupSupported(window)) {
       if (readKey(AUTO_DOWNLOAD_KEY) !== "on") return false;
       autoBackupRunning = true;

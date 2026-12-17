@@ -51,10 +51,18 @@ export function watchBackupHelper({
   win = window,
   onChange,
   intervalMs = 60000,
+  // How long a window opened by ODAK.cmd looks for the helper, which starts
+  // beside it and writes its file a few seconds later.
+  startMs = 30000,
+  startEveryMs = 2000,
 } = {}) {
+  const params = new URLSearchParams(win.location.search);
   const enabled =
-    win.location.protocol === "file:" ||
-    new URLSearchParams(win.location.search).has("backuphelper");
+    win.location.protocol === "file:" || params.has("backuphelper");
+  // Opened by ODAK.cmd (its window helper adds this), the backup helper is
+  // expected: ODAK waits for it before deciding anything about backups.
+  const expected =
+    params.get("windowSizing") === "native" || params.has("backuphelper");
   if (!enabled)
     return {
       status: () => null,
@@ -64,9 +72,10 @@ export function watchBackupHelper({
     };
   let raw = null;
   let loading = null;
-  // Settles once the file was first looked for.
-  let firstRead;
-  const ready = new Promise((resolve) => (firstRead = resolve));
+  const started = Date.now();
+  // Settles once the helper answered, or once it is clearly not coming.
+  let settle;
+  const ready = new Promise((resolve) => (settle = resolve));
   const load = () => {
     if (loading) return;
     const script = win.document.createElement("script");
@@ -85,8 +94,11 @@ export function watchBackupHelper({
       } catch {
         win.ODAK_BACKUP = undefined;
       }
-      onChange?.(readBackupHelper(raw, new Date()));
-      firstRead();
+      const status = readBackupHelper(raw, new Date());
+      onChange?.(status);
+      if (status || !expected || Date.now() - started >= startMs) settle();
+      // Not there yet just after opening: look again soon.
+      else win.setTimeout(load, startEveryMs);
     };
     const giveUp = win.setTimeout(done, 15000);
     script.addEventListener("load", done);

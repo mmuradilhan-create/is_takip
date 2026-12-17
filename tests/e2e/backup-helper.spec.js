@@ -152,3 +152,44 @@ test("with ODAK.cmd's backup helper the day's backup is one download, with only 
     "kayit-yedegi-2026-12-16.json",
   ]);
 });
+
+test("a helper that answers a few seconds after ODAK opens is waited for: no folder permission is asked", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T09:00:00+03:00"));
+  // The first looks find no file yet, as just after ODAK.cmd starts both.
+  let looks = 0;
+  await page.route("**/ODAK-Yedek.js*", (route) => {
+    looks++;
+    return looks < 3
+      ? route.fulfill({ status: 404, body: "" })
+      : route.fulfill({
+          contentType: "text/javascript; charset=utf-8",
+          body: status(),
+        });
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "webdriver", { get: () => false });
+    navigator.storage.persisted = async () => false;
+    navigator.storage.persist = async () => false;
+    // A folder Chrome once had, whose permission is gone after a restart.
+    FileSystemDirectoryHandle.prototype.queryPermission = async () => "prompt";
+    FileSystemDirectoryHandle.prototype.requestPermission = async () => {
+      window.__asked = true;
+      return "granted";
+    };
+    window.showDirectoryPicker = async () =>
+      (await navigator.storage.getDirectory()).getDirectoryHandle("Yedek", {
+        create: true,
+      });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const download = page.waitForEvent("download");
+  await page.goto("/?backuphelper");
+  expect((await download).suggestedFilename()).toBe(
+    "odak-gunluk-yedek-2026-12-16.zip",
+  );
+  expect(looks).toBeGreaterThanOrEqual(3);
+  await expect(page.locator("#persist-gate")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__asked ?? false)).toBe(false);
+});

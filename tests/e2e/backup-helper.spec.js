@@ -186,9 +186,21 @@ test("a helper that answers a few seconds after ODAK opens is waited for: no fol
   await page.setViewportSize({ width: 1440, height: 900 });
   const download = page.waitForEvent("download");
   await page.goto("/?backuphelper");
+  // While it is looked for, Ayarlar shows no folder of Chrome's.
+  await page.locator('[data-action="settings"]').click();
+  const row = page.locator(".settings-storage-item").filter({
+    has: page.locator(".settings-storage-label", { hasText: "Otomatik yedek" }),
+  });
+  await expect(row.locator(".settings-storage-value")).toHaveText(
+    "yardımcı bekleniyor…",
+  );
   expect((await download).suggestedFilename()).toBe(
     "odak-gunluk-yedek-2026-12-16.zip",
   );
+  await expect(row.locator(".settings-storage-value")).toHaveText(
+    "ODAK Yedek her gün",
+  );
+  await expect(row.getByRole("button", { name: "Kapat" })).toHaveCount(0);
   expect(looks).toBeGreaterThanOrEqual(3);
   await expect(page.locator("#persist-gate")).toHaveCount(0);
   expect(await page.evaluate(() => window.__asked ?? false)).toBe(false);

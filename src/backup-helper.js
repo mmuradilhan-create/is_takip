@@ -67,6 +67,7 @@ export function watchBackupHelper({
     return {
       status: () => null,
       ready: Promise.resolve(),
+      pending: () => false,
       refresh() {},
       stop() {},
     };
@@ -75,7 +76,14 @@ export function watchBackupHelper({
   const started = Date.now();
   // Settles once the helper answered, or once it is clearly not coming.
   let settle;
-  const ready = new Promise((resolve) => (settle = resolve));
+  let settled = false;
+  const ready = new Promise(
+    (resolve) =>
+      (settle = () => {
+        settled = true;
+        resolve();
+      }),
+  );
   const load = () => {
     if (loading) return;
     const script = win.document.createElement("script");
@@ -95,10 +103,11 @@ export function watchBackupHelper({
         win.ODAK_BACKUP = undefined;
       }
       const status = readBackupHelper(raw, new Date());
-      onChange?.(status);
+      // Decided first, so what is drawn next knows whether to wait.
       if (status || !expected || Date.now() - started >= startMs) settle();
       // Not there yet just after opening: look again soon.
       else win.setTimeout(load, startEveryMs);
+      onChange?.(status);
     };
     const giveUp = win.setTimeout(done, 15000);
     script.addEventListener("load", done);
@@ -110,6 +119,8 @@ export function watchBackupHelper({
   return {
     status: () => readBackupHelper(raw, new Date()),
     ready,
+    // Still looking for the helper just after opening.
+    pending: () => !settled,
     refresh: load,
     stop() {
       win.clearInterval(timer);

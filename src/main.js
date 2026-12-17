@@ -868,9 +868,20 @@ export async function startMainApp() {
         ? await folderPermission(folder).catch(() => "denied")
         : null;
       const helper = backupHelper?.status();
+      // Just after opening, the helper is still being looked for: the
+      // folder Chrome once had is not shown meanwhile.
+      if (!helper && backupHelper?.pending())
+        auto = storageRow(
+          "Otomatik yedek",
+          "yardımcı bekleniyor…",
+          "",
+          "is-off",
+          "",
+          "history",
+        );
       // With ODAK.cmd's backup helper, no folder permission is needed and
       // the folder Chrome once had is not used.
-      if (helper)
+      else if (helper)
         auto = storageRow(
           "Otomatik yedek",
           `${esc(helper.name)} <small>her gün</small>`,

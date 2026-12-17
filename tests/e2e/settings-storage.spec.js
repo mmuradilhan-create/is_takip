@@ -29,7 +29,40 @@ test("settings show how full the stores are and when the last backup was taken",
     /^\d+$/,
   );
   await expect(item("Resimler").locator(".settings-storage-value")).toHaveText(
-    "0 · 0 MB",
+    "0 resim 0 MB",
+  );
+  // A picture no record uses (one only an Undo step still needs) is not
+  // counted: the row says what a backup takes.
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open("odak-images", 1);
+        open.onupgradeneeded = () =>
+          open.result.createObjectStore("images", { keyPath: "id" });
+        open.onsuccess = () => {
+          const db = open.result;
+          const transaction = db.transaction("images", "readwrite");
+          transaction.objectStore("images").put({
+            id: "img-01234567-89ab-cdef-0123-456789abcdef",
+            blob: new Blob(["x".repeat(2000)], { type: "image/png" }),
+            type: "image/png",
+            size: 2000,
+            createdAt: new Date().toISOString(),
+          });
+          transaction.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      }),
+  );
+  await page
+    .locator("#settings-dialog")
+    .getByRole("button", { name: "Tamam" })
+    .click();
+  await page.locator('[data-action="settings"]').click();
+  await expect(item("Resimler").locator(".settings-storage-value")).toHaveText(
+    "0 resim 0 MB",
   );
   const last = item("Son yedek");
   await expect(last.locator(".settings-storage-value")).toHaveText("yok");
@@ -37,6 +70,8 @@ test("settings show how full the stores are and when the last backup was taken",
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Kayıt yedeğini indir" }).click();
   await download;
-  await expect(last.locator(".settings-storage-value")).toHaveText("bugün");
+  await expect(last.locator(".settings-storage-value")).toHaveText(
+    /^bugün \d{2}:\d{2}$/,
+  );
   await expect(last).not.toHaveClass(/is-warning/);
 });

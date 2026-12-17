@@ -54,10 +54,10 @@ test("without Kalıcı depolama and a backup folder, work goes on after choosing
   await page.locator('[data-action="settings"]').click();
   await expect(
     row(page, "Otomatik yedek").locator(".settings-storage-value"),
-  ).toHaveText("ODAK Yedek · her gün");
+  ).toHaveText("ODAK Yedek her gün");
   await expect(
     row(page, "Son yedek").locator(".settings-storage-value"),
-  ).toHaveText("bugün");
+  ).toHaveText(/^bugün \d{2}:\d{2}$/);
 });
 
 test("when Chrome asks for the folder again after a restart, one click gives it back", async ({

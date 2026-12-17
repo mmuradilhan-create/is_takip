@@ -115,7 +115,7 @@ test("with ODAK.cmd's backup helper the day's backup is one download, with only 
     has: page.locator(".settings-storage-label", { hasText: "Otomatik yedek" }),
   });
   await expect(row.locator(".settings-storage-value")).toHaveText(
-    "ODAK Yedek · her gün",
+    "ODAK Yedek her gün",
   );
   await expect(row).toHaveAttribute(
     "title",

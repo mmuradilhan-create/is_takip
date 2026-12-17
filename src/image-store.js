@@ -350,8 +350,9 @@ export async function forgetUnusedImages(
 }
 
 /** How many pictures are kept, and how much room they take. */
-export function imageUsage() {
+export function imageUsage(only = null) {
   // One entry at a time: thousands of pictures are never held at once.
+  // With `only`, just those pictures (the ones the records use) count.
   return run("readonly", (store, done) => {
     let count = 0;
     let bytes = 0;
@@ -364,8 +365,11 @@ export function imageUsage() {
           resolve();
           return;
         }
-        count++;
-        bytes += Number(current.value?.size) || current.value?.blob?.size || 0;
+        if (!only || only.has(current.value?.id)) {
+          count++;
+          bytes +=
+            Number(current.value?.size) || current.value?.blob?.size || 0;
+        }
         current.continue();
       };
       cursor.onerror = () => reject(cursor.error);

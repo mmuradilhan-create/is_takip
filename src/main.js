@@ -808,7 +808,14 @@ export async function startMainApp() {
     // Kalıcı depolama is not shown: Chrome gives it no page opened from a
     // file; the daily backup keeps the records (and the opening window asks
     // for it when it cannot be written).
-    const pictures = await imageUsage().catch(() => null);
+    // The pictures the records and the archive use: what a backup takes.
+    // (The store may also hold some only an Undo step still needs.)
+    const inUse = new Set(
+      [...state.records, ...(await readArchive().catch(() => []))].flatMap(
+        (record) => recordImages(record).map((entry) => entry.id),
+      ),
+    );
+    const pictures = await imageUsage(inUse).catch(() => null);
     const lastDate = (() => {
       const value = readKey(LAST_BACKUP_KEY);
       const date = value ? new Date(value) : null;
@@ -821,13 +828,16 @@ export async function startMainApp() {
             86400000,
         )
       : null;
+    const clock = lastDate
+      ? `${String(lastDate.getHours()).padStart(2, "0")}:${String(lastDate.getMinutes()).padStart(2, "0")}`
+      : "";
     const lastText =
       days === null
         ? "yok"
         : days <= 0
-          ? "bugün"
+          ? `bugün <small>${clock}</small>`
           : days === 1
-            ? "dün"
+            ? `dün <small>${clock}</small>`
             : `${days} gün önce`;
     // The daily backup's folder, if this browser can keep one.
     let auto = "";
@@ -838,17 +848,19 @@ export async function startMainApp() {
         readKey(AUTO_DOWNLOAD_KEY) === "on"
           ? storageRow(
               "Otomatik yedek",
-              "İndirilenler · her gün",
+              "İndirilenler <small>her gün</small>",
               `${button("now", "Şimdi")}${button("downloads-off", "Kapat")}`,
-              "",
+              "is-ok",
               "Her gün ilk açılışta günün yedeği İndirilenler klasörüne iner.",
+              "history",
             )
           : storageRow(
               "Otomatik yedek",
               "kapalı",
               button("downloads-on", "Aç"),
-              "",
+              "is-off",
               "Açılınca her gün ilk açılışta günün yedeği İndirilenler klasörüne iner.",
+              "history",
             );
     else {
       const folder = await savedFolder().catch(() => null);
@@ -860,26 +872,37 @@ export async function startMainApp() {
       if (helper && permission !== "granted")
         auto = storageRow(
           "Otomatik yedek",
-          `${esc(helper.name)} · her gün`,
+          `${esc(helper.name)} <small>her gün</small>`,
           `${button("now", "Şimdi")}${button("helper-folder", "Değiştir")}`,
-          "",
+          "is-ok",
           helper.folder,
+          "history",
         );
       else auto = !folder
-        ? storageRow("Otomatik yedek", "kapalı", button("choose", "Klasör seç"))
+        ? storageRow(
+            "Otomatik yedek",
+            "kapalı",
+            button("choose", "Klasör seç"),
+            "is-off",
+            "",
+            "history",
+          )
         : permission === "granted"
           ? storageRow(
               "Otomatik yedek",
-              `${esc(folder.name)} · her gün`,
+              `${esc(folder.name)} <small>her gün</small>`,
               `${button("now", "Şimdi")}${button("choose", "Değiştir")}${button("off", "Kapat")}`,
-              "",
+              "is-ok",
               "Her gün ilk açılışta yazılır; son 14 yedek kalır.",
+              "history",
             )
           : storageRow(
               "Otomatik yedek",
-              `${esc(folder.name)} · izin gerekli`,
+              `${esc(folder.name)} <small>izin gerekli</small>`,
               `${button("allow", "İzin ver", true)}${button("off", "Kapat")}`,
               "is-warning",
+              "",
+              "history",
             );
     }
     // The archive: how many records wait there, and the way in and out.
@@ -892,24 +915,49 @@ export async function startMainApp() {
       `${archivedCount ? `<button type="button" class="btn small" data-action="archive-open">Göster</button>` : ""}<button type="button" class="btn small" data-action="archive-choose">Arşivle</button>`,
       "",
       "Eski kapanmış kayıtlar küçük kayıt deposundan çıkar; arşivde okunur, aranır ve geri getirilir. Yedeklere dahildir.",
+      "archive",
     );
     if (!box.isConnected) return;
     box.innerHTML = `${storageRow(
       "Kayıt deposu",
       `<span class="settings-storage-bar ${level}" role="meter" aria-label="Kayıt deposu yüzde ${percent} dolu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${Math.max(percent, 1)}%"></i></span><b>%${percent}</b>`,
+      "",
+      "",
+      `${sizeText(used)} / ${sizeText(LOCAL_STORE_LIMIT)}`,
+      "inbox",
     )}${storageRow(
       "Resimler",
-      pictures ? `${pictures.count} · ${sizeText(pictures.bytes)}` : "okunamadı",
+      pictures
+        ? `${pictures.count} resim <small>${sizeText(pictures.bytes)}</small>`
+        : "okunamadı",
+      "",
+      "",
+      "Kayıtlarda ve arşivde kullanılan resimler",
+      "image",
     )}${storageRow(
       "Son yedek",
       lastText,
       "",
-      days === null || days > 7 ? "is-warning" : "",
+      days === null || days > 7 ? "is-warning" : "is-ok",
+      "",
+      "shield",
     )}${auto}${archiveRow}`;
   }
-  /** One line of Yedekleme's list: a label, its value, maybe buttons. */
-  function storageRow(label, value, actions = "", tone = "", hint = "") {
-    return `<div class="settings-storage-item${tone ? ` ${tone}` : ""}"${hint ? ` title="${esc(hint)}"` : ""}><span class="settings-storage-label">${label}</span><span class="settings-storage-value">${value}</span>${actions ? `<span class="settings-storage-actions">${actions}</span>` : ""}</div>`;
+  /**
+   * One line of Yedekleme's list: a symbol, a label, its value (a dot says
+   * whether it is fine: is-ok, is-warning, is-off), maybe buttons.
+   */
+  function storageRow(
+    label,
+    value,
+    actions = "",
+    tone = "",
+    hint = "",
+    symbol = "",
+  ) {
+    // Rows without a state keep the dot's room, so every value lines up.
+    const dot = `<i class="settings-storage-dot${/\bis-(?:ok|warning|off)\b/.test(tone) ? "" : " is-blank"}" aria-hidden="true"></i>`;
+    return `<div class="settings-storage-item${tone ? ` ${tone}` : ""}"${hint ? ` title="${esc(hint)}"` : ""}><span class="settings-storage-label">${symbol ? icon(symbol) : ""}${label}</span><span class="settings-storage-value">${dot}<span class="settings-storage-text">${value}</span></span>${actions ? `<span class="settings-storage-actions">${actions}</span>` : ""}</div>`;
   }
   // The day's backup: shortly after opening, then looked at every hour (a
   // window left open overnight backs up the new day too).

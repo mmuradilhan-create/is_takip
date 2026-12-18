@@ -205,3 +205,43 @@ test("a helper that answers a few seconds after ODAK opens is waited for: no fol
   await expect(page.locator("#persist-gate")).toHaveCount(0);
   expect(await page.evaluate(() => window.__asked ?? false)).toBe(false);
 });
+
+test('two starts of the day\'s backup at once make one download, never a second "(1)" copy', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T09:00:00+03:00"));
+  await page.route("**/ODAK-Yedek.js*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: status(),
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const names = [];
+  page.on("download", (download) => names.push(download.suggestedFilename()));
+  const first = page.waitForEvent("download");
+  await page.goto("/?backuphelper");
+  await first;
+  await page.locator('[data-action="settings"]').click();
+  const now = page
+    .locator(".settings-storage-item")
+    .filter({
+      has: page.locator(".settings-storage-label", {
+        hasText: "Otomatik yedek",
+      }),
+    })
+    .getByRole("button", { name: "Şimdi" });
+  await expect(now).toBeVisible();
+  // Two starts in the same moment, as the opening timer and the helper's
+  // first word can meet.
+  await page.evaluate(() => {
+    const button = document.querySelector('[data-auto-backup="now"]');
+    button.click();
+    button.click();
+  });
+  await page.waitForTimeout(2500);
+  expect(names).toEqual([
+    "odak-gunluk-yedek-2026-12-16.zip",
+    "odak-gunluk-yedek-2026-12-16.zip",
+  ]);
+});

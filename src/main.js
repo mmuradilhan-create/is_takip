@@ -882,12 +882,15 @@ export async function startMainApp() {
       // With ODAK.cmd's backup helper, no folder permission is needed and
       // the folder Chrome once had is not used.
       else if (helper)
+        // A backup the helper could not open says so here.
         auto = storageRow(
           "Otomatik yedek",
-          `${esc(helper.name)} <small>her gün</small>`,
+          helper.message
+            ? `${esc(helper.name)} <small>yazılamadı</small>`
+            : `${esc(helper.name)} <small>her gün</small>`,
           `${button("now", "Şimdi")}${button("helper-folder", "Değiştir")}`,
-          "is-ok",
-          helper.folder,
+          helper.message ? "is-warning" : "is-ok",
+          helper.message ? `${helper.folder}\n${helper.message}` : helper.folder,
           "history",
         );
       else auto = !folder
@@ -1256,7 +1259,18 @@ export async function startMainApp() {
       void renderStorageUsage();
     }
   }
-  async function runDailyBackup({ ask = false, force = false } = {}) {
+  // One daily backup at a time: a second start while one runs (the opening
+  // timer and the helper's first word can meet) waits for it instead of
+  // downloading the day's file again as "(1)", which Chrome may block.
+  let dailyBackupRun = null;
+  function runDailyBackup(options = {}) {
+    if (dailyBackupRun) return dailyBackupRun;
+    dailyBackupRun = runDailyBackupOnce(options).finally(() => {
+      dailyBackupRun = null;
+    });
+    return dailyBackupRun;
+  }
+  async function runDailyBackupOnce({ ask = false, force = false } = {}) {
     if (autoBackupRunning || storageError) return false;
     if (!force && autoBackupDoneToday()) return false;
     // ODAK.cmd's backup helper writes the folder; Chrome is not asked. Just

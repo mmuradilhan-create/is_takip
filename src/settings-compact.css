@@ -413,6 +413,24 @@
   font-weight: 500;
 }
 
+/* The backup's state, then its folder on the same line: shown whole or,
+   when it does not fit beside the buttons, not at all (it would wrap onto a
+   second line that is kept hidden; the whole path is on hover). */
+#settings-dialog .settings-storage-text:has(.settings-storage-place) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  overflow: hidden;
+  min-width: 0;
+  max-height: 1.3em;
+  padding: 0;
+  white-space: nowrap;
+}
+
+#settings-dialog .settings-storage-value small.settings-storage-place {
+  margin-left: 6px;
+}
+
 /* The percentage reads like the other values; the bar takes the rest. */
 #settings-dialog .settings-storage-percent {
   flex: none;

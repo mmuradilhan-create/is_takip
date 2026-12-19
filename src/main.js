@@ -859,6 +859,10 @@ export async function startMainApp() {
             : `${days} gün önce`;
     // The daily backup's folder, if this browser can keep one.
     let auto = "";
+    // The state first; the folder's name after it, small, cut short when
+    // long (the whole path is on hover).
+    const backupState = (stateText, place) =>
+      `<span class="settings-storage-state">${stateText}</span> <small class="settings-storage-place">${esc(place)}</small>`;
     const button = (action, label, primary = false) =>
       `<button type="button" class="btn small${primary ? " primary" : ""}" data-action="auto-backup" data-auto-backup="${action}">${label}</button>`;
     // ODAK.cmd's backup helper comes first, whatever the browser can do.
@@ -878,7 +882,16 @@ export async function startMainApp() {
           : "");
       auto = storageRow(
         "Otomatik yedek",
-        `${esc(helper.name)} <small>${helper.unreachable ? "ulaşılamıyor" : helper.message ? "yazılamadı" : late ? "gelmedi" : "her gün"}</small>`,
+        backupState(
+          helper.unreachable
+            ? "ulaşılamıyor"
+            : helper.message
+              ? "yazılamadı"
+              : late
+                ? "gelmedi"
+                : "her gün",
+          helper.name,
+        ),
         `${button("now", "Şimdi")}${button("helper-folder", "Değiştir")}`,
         problem ? "is-warning" : "is-ok",
         problem ? `${helper.folder}\n${problem}` : helper.folder,
@@ -911,7 +924,7 @@ export async function startMainApp() {
         readKey(AUTO_DOWNLOAD_KEY) === "on"
           ? storageRow(
               "Otomatik yedek",
-              "İndirilenler <small>her gün</small>",
+              backupState("her gün", "İndirilenler"),
               `${button("now", "Şimdi")}${button("downloads-off", "Kapat")}`,
               "is-ok",
               "Her gün ilk açılışta günün yedeği İndirilenler klasörüne iner.",
@@ -942,7 +955,7 @@ export async function startMainApp() {
         : permission === "granted"
           ? storageRow(
               "Otomatik yedek",
-              `${esc(folder.name)} <small>her gün</small>`,
+              backupState("her gün", folder.name),
               `${button("now", "Şimdi")}${button("choose", "Değiştir")}${button("off", "Kapat")}`,
               "is-ok",
               "Her gün ilk açılışta yazılır; son 14 yedek kalır.",
@@ -950,7 +963,7 @@ export async function startMainApp() {
             )
           : storageRow(
               "Otomatik yedek",
-              `${esc(folder.name)} <small>izin gerekli</small>`,
+              backupState("izin gerekli", folder.name),
               `${button("allow", "İzin ver", true)}${button("off", "Kapat")}`,
               "is-warning",
               "",

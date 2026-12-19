@@ -73,7 +73,7 @@ test("a folder chosen once gets the day's backup and keeps the newest fourteen",
       .locator(".settings-storage-value");
   await expect(value("Otomatik yedek")).toHaveText("kapalı");
   await box.getByRole("button", { name: "Klasör seç" }).click();
-  await expect(value("Otomatik yedek")).toHaveText("ODAK Yedek her gün");
+  await expect(value("Otomatik yedek")).toHaveText("her gün ODAK Yedek");
   await expect(value("Son yedek")).toHaveText(/^bugün \d{2}:\d{2}$/);
   const files = await page.evaluate(() =>
     Object.fromEntries(window.__folder.files),
@@ -98,9 +98,9 @@ test("a folder chosen once gets the day's backup and keeps the newest fourteen",
     .getByRole("button", { name: "Tamam" })
     .click();
   await page.locator('[data-action="settings"]').click();
-  await expect(value("Otomatik yedek")).toHaveText("ODAK Yedek izin gerekli");
+  await expect(value("Otomatik yedek")).toHaveText("izin gerekli ODAK Yedek");
   await box.getByRole("button", { name: "İzin ver" }).click();
-  await expect(value("Otomatik yedek")).toHaveText("ODAK Yedek her gün");
+  await expect(value("Otomatik yedek")).toHaveText("her gün ODAK Yedek");
   // Turned off: the folder is forgotten, the backups stay.
   await box.getByRole("button", { name: "Kapat" }).click();
   await expect(value("Otomatik yedek")).toHaveText("kapalı");
@@ -154,7 +154,7 @@ test("where no folder can be chosen, the day's backup goes to the downloads", as
   expect((await download).suggestedFilename()).toBe(
     "kayit-yedegi-2026-12-07.json",
   );
-  await expect(value("Otomatik yedek")).toHaveText("İndirilenler her gün");
+  await expect(value("Otomatik yedek")).toHaveText("her gün İndirilenler");
   await expect(value("Son yedek")).toHaveText(/^bugün \d{2}:\d{2}$/);
   await box.getByRole("button", { name: "Kapat" }).click();
   await expect(value("Otomatik yedek")).toHaveText("kapalı");

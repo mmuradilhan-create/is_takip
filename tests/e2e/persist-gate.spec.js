@@ -54,7 +54,7 @@ test("without Kalıcı depolama and a backup folder, work goes on after choosing
   await page.locator('[data-action="settings"]').click();
   await expect(
     row(page, "Otomatik yedek").locator(".settings-storage-value"),
-  ).toHaveText("ODAK Yedek her gün");
+  ).toHaveText("her gün ODAK Yedek");
   await expect(
     row(page, "Son yedek").locator(".settings-storage-value"),
   ).toHaveText(/^bugün \d{2}:\d{2}$/);
@@ -189,7 +189,7 @@ test("with the Windows package's helper silent, Ayarlar says so instead of offer
   answering = true;
   await auto.getByRole("button", { name: "Yeniden dene" }).click();
   await expect(auto.locator(".settings-storage-value")).toHaveText(
-    "Yedek her gün",
+    "her gün Yedek",
     { timeout: 10000 },
   );
 });

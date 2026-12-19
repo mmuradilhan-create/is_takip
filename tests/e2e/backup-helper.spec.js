@@ -115,7 +115,7 @@ test("with ODAK.cmd's backup helper the day's backup is one download, with only 
     has: page.locator(".settings-storage-label", { hasText: "Otomatik yedek" }),
   });
   await expect(row.locator(".settings-storage-value")).toHaveText(
-    "ODAK Yedek her gün",
+    "her gün ODAK Yedek",
   );
   await expect(row).toHaveAttribute(
     "title",
@@ -198,7 +198,7 @@ test("a helper that answers a few seconds after ODAK opens is waited for: no fol
     "odak-gunluk-yedek-2026-12-16.zip",
   );
   await expect(row.locator(".settings-storage-value")).toHaveText(
-    "ODAK Yedek her gün",
+    "her gün ODAK Yedek",
   );
   await expect(row.getByRole("button", { name: "Kapat" })).toHaveCount(0);
   expect(looks).toBeGreaterThanOrEqual(3);
@@ -323,7 +323,7 @@ test("while the helper cannot reach its folder nothing is sent, not even by Şim
     has: page.locator(".settings-storage-label", { hasText: "Otomatik yedek" }),
   });
   await expect(row.locator(".settings-storage-value")).toHaveText(
-    "Yedek ulaşılamıyor",
+    "ulaşılamıyor Yedek",
   );
   await row.getByRole("button", { name: "Şimdi" }).click();
   await expect(page.locator("#toast")).toContainText(

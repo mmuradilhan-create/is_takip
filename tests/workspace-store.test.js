@@ -101,6 +101,11 @@ test("legacy data opens without writes and the first change atomically stores re
   assert.deepEqual(envelope.odak.preferences, { density: "compact" });
   assert.equal(envelope.odak.version, 1);
   assert.equal(envelope.odak.history.length, 1);
+  // Stored without repeating the record order (read back from the records).
+  assert.equal(envelope.odak.history[0].version, 2);
+  assert.equal(Object.hasOwn(envelope.odak.history[0], "afterOrder"), false);
+  assert.equal(Object.hasOwn(envelope.odak.history[0], "beforeOrder"), false);
+  assert.equal(store.history[0].afterOrder.length, edited.length);
   assert.equal(store.undoLabel, "Kayıt düzenleme");
   assert.equal(store.canUndo, true);
   assert.deepEqual(validateStore(envelope), { version: 1, records: edited });

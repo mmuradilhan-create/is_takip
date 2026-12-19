@@ -10,6 +10,7 @@ import {
   workspaceSignature,
   makeHistoryEntry,
   pushHistory,
+  storedHistoryEntry,
   undoEntry,
   readHistory,
 } from "./workspace-history.js";
@@ -218,7 +219,7 @@ export function createWorkspaceStore({
           : {}),
         version: 1,
         preferences: snapshot.preferences,
-        history: retained,
+        history: retained.map(storedHistoryEntry),
       };
       if (Object.hasOwn(snapshot, "notes")) metadata.notes = snapshot.notes;
       else delete metadata.notes;

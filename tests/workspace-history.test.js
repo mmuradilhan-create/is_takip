@@ -5,6 +5,7 @@ import {
   workspaceSignature,
   makeHistoryEntry,
   pushHistory,
+  storedHistoryEntry,
   undoEntry,
   readHistory,
 } from "../src/workspace-history.js";
@@ -304,7 +305,7 @@ test("malformed entry structures, forged patch snapshots and broken chains are d
   const entry = makeHistoryEntry(before, after, "Öncelik");
   const next = makeHistoryEntry(after, later, "Tamamla");
   const invalidEntries = [
-    { ...entry, version: 2 },
+    { ...entry, version: 3 },
     { ...entry, beforeOrder: ["one", "one"] },
     { ...entry, afterOrder: [] },
     { ...entry, changes: [] },
@@ -492,4 +493,89 @@ test("a remembered history chain gives the same answer as a full check when unch
   // The remembered chain never vouches for a different current state.
   assert.deepEqual(readHistory(raw(entries), states[0]), []);
   assert.deepEqual(readHistory(raw(entries), states[top]), entries);
+});
+
+function note(id, text) {
+  return { id, text, createdAt: originalTime, updatedAt: originalTime };
+}
+
+test("steps are stored without repeating the record order, yet read back and undo exactly", () => {
+  const ids = Array.from({ length: 40 }, (_, index) => `kayit-${index}`);
+  const base = ids.map((id) => record(id));
+  const s0 = { ...state(base), notes: [note("n1", "Birinci")] };
+  // Edit one record: order, preferences and notes unchanged.
+  const s1 = {
+    ...s0,
+    records: base.map((item, index) =>
+      index === 3 ? { ...item, priority: "urgent" } : item,
+    ),
+  };
+  // Add a record at the end.
+  const s2 = { ...s1, records: [...s1.records, record("yeni")] };
+  // Delete one from the middle (its place must come back on undo).
+  const s3 = { ...s2, records: s2.records.filter((item) => item.id !== "kayit-7") };
+  // Reorder.
+  const s4 = { ...s3, records: [s3.records[1], s3.records[0], ...s3.records.slice(2)] };
+  // Notes and preferences change.
+  const s5 = { ...state(s4.records, "compact"), notes: [note("n1", "Değişti")] };
+  const states = [s0, s1, s2, s3, s4, s5];
+  const entries = states
+    .slice(1)
+    .map((after, index) => makeHistoryEntry(states[index], after, `Adım ${index + 1}`));
+  const stored = copy(entries.map(storedHistoryEntry));
+  assert.deepEqual(stored.map((entry) => entry.version), [2, 2, 2, 2, 2]);
+  // Plain edits and additions keep no order at all; a deletion or a reorder
+  // keeps only the order before it.
+  assert.deepEqual(
+    stored.map((entry) => Object.hasOwn(entry, "beforeOrder")),
+    [false, false, true, true, false],
+  );
+  for (const entry of stored) {
+    assert.equal(Object.hasOwn(entry, "afterOrder"), false);
+    assert.equal(Object.hasOwn(entry, "afterNotes"), false);
+  }
+  assert.equal(Object.hasOwn(stored[0], "beforeNotes"), false);
+  assert.deepEqual(stored[4].beforeNotes, s0.notes);
+  assert.deepEqual(stored[4].beforePreferences, { density: "comfortable" });
+  assert.ok(
+    JSON.stringify(stored[0]).length <
+      JSON.stringify(entries[0]).length - 2 * JSON.stringify(ids).length,
+  );
+  // Read back from the stored form: the same full steps as made.
+  assert.deepEqual(readHistory(stored, s5), copy(entries));
+  // Older full steps mixed with stored ones still form one chain.
+  const mixed = [copy(entries[0]), stored[1], copy(entries[2]), stored[3], stored[4]];
+  assert.deepEqual(readHistory(mixed, s5), copy(entries));
+  // Undo walks all the way back, the deleted record returning in its place.
+  let cursor = s5;
+  for (let index = stored.length - 1; index >= 0; index--) {
+    cursor = undoEntry(cursor, stored[index]);
+    assert.deepEqual(cursor, copy(states[index]));
+  }
+  // A stored step does not fit another state.
+  assert.throws(() => undoEntry(s4, stored[4]));
+  assert.deepEqual(readHistory(stored, s4), []);
+});
+
+test("the byte budget counts steps as stored", () => {
+  const ids = Array.from({ length: 200 }, (_, index) => `kayit-${index}`);
+  let current = state(ids.map((id) => record(id)));
+  let history = [];
+  for (let index = 0; index < 30; index++) {
+    const next = {
+      ...current,
+      records: current.records.map((item, at) =>
+        at === index ? { ...item, owner: `Kişi ${index}` } : item,
+      ),
+    };
+    history = pushHistory(history, makeHistoryEntry(current, next, `Adım ${index}`), {
+      maxBytes: 120_000,
+    });
+    current = next;
+  }
+  // In full form each step repeats 200 ids twice (~10 KB): only about a
+  // dozen would fit. Stored, all 30 do.
+  assert.equal(history.length, 30);
+  assert.ok(JSON.stringify(history.map(storedHistoryEntry)).length < 120_000);
+  assert.equal(readHistory(copy(history.map(storedHistoryEntry)), current).length, 30);
 });

@@ -4,7 +4,7 @@ import { normalizeNotes } from "./workspace-notes.js";
 import { readWorkSessionSnapshot } from "./work-session-store.js";
 
 const DEFAULT_MAX_ENTRIES = 30;
-const DEFAULT_MAX_BYTES = 1_500_000;
+const DEFAULT_MAX_BYTES = 1_000_000;
 const SIGNATURE_PATTERN = /^w1:\d+:[0-9a-f]{8}:[0-9a-f]{8}$/;
 const staleMessage =
   "Çalışma alanı başka bir işlemde veya pencerede değişti. Eski işlem güvenle geri alınamıyor.";
@@ -197,7 +197,85 @@ function ids(input) {
   return [...input];
 }
 
-function parseEntry(input) {
+/**
+ * Storage form of a step. A step's after-state is always the state the next
+ * step (or the workspace itself) starts from, and its before-state mostly
+ * repeats it, so storing both in full kept every record id twice per step:
+ * with 300 records, 25 KB a step and 15% of the browser store for 30 steps.
+ * Version 2 keeps only what differs and is completed again on reading.
+ */
+export function storedHistoryEntry(entry) {
+  if (
+    !plainObject(entry) ||
+    entry.version !== 1 ||
+    !Array.isArray(entry.changes) ||
+    !Array.isArray(entry.afterOrder) ||
+    Object.hasOwn(entry, "beforeNotes") !== Object.hasOwn(entry, "afterNotes")
+  )
+    return entry;
+  const added = new Set(
+    entry.changes
+      .filter((change) => change?.before === null)
+      .map((change) => change.id),
+  );
+  const derivedOrder = entry.afterOrder.filter((id) => !added.has(id));
+  return {
+    version: 2,
+    label: entry.label,
+    beforeSignature: entry.beforeSignature,
+    afterSignature: entry.afterSignature,
+    ...(same(entry.beforeOrder, derivedOrder)
+      ? {}
+      : { beforeOrder: entry.beforeOrder }),
+    ...(same(entry.beforePreferences, entry.afterPreferences)
+      ? {}
+      : { beforePreferences: entry.beforePreferences }),
+    ...(Object.hasOwn(entry, "beforeNotes") &&
+    !same(entry.beforeNotes, entry.afterNotes)
+      ? { beforeNotes: entry.beforeNotes }
+      : {}),
+    ...(entry.sessionChange ? { sessionChange: entry.sessionChange } : {}),
+    changes: entry.changes,
+  };
+}
+
+/** A stored version 2 step completed from the state it led to. */
+function expandEntry(input, current) {
+  if (!plainObject(input) || input.version !== 2) return input;
+  if (!plainObject(current) || !Array.isArray(current.records))
+    throw new Error("Geri alma kaydı geçersiz.");
+  const afterOrder = current.records.map((record) => record?.id);
+  const changes = Array.isArray(input.changes) ? input.changes : [];
+  const added = new Set(
+    changes
+      .filter((change) => plainObject(change) && change.before === null)
+      .map((change) => change.id),
+  );
+  const hasNotes = Object.hasOwn(current, "notes");
+  return {
+    ...input,
+    version: 1,
+    beforeOrder: Object.hasOwn(input, "beforeOrder")
+      ? input.beforeOrder
+      : afterOrder.filter((id) => !added.has(id)),
+    afterOrder,
+    beforePreferences: Object.hasOwn(input, "beforePreferences")
+      ? input.beforePreferences
+      : current.preferences,
+    afterPreferences: current.preferences,
+    ...(hasNotes
+      ? {
+          beforeNotes: Object.hasOwn(input, "beforeNotes")
+            ? input.beforeNotes
+            : current.notes,
+          afterNotes: current.notes,
+        }
+      : {}),
+  };
+}
+
+function parseEntry(raw, current = null) {
+  const input = expandEntry(raw, current);
   if (
     !plainObject(input) ||
     input.version !== 1 ||
@@ -288,7 +366,7 @@ function parseEntry(input) {
 
 function restoreEntry(currentInput, rawEntry, checkSession) {
   const current = snapshot(currentInput);
-  const entry = parseEntry(rawEntry);
+  const entry = parseEntry(rawEntry, current);
   if (
     checkSession &&
     entry.sessionChange &&
@@ -357,6 +435,19 @@ function jsonByteLength(value) {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
 }
 
+/** The newest items whose stored JSON fits in `maxBytes` (at least one). */
+function newestWithin(items, sizeOf, maxBytes) {
+  const retained = [...items];
+  const sizes = retained.map(sizeOf);
+  let bytes =
+    2 + sizes.reduce((total, size) => total + size, 0) + retained.length - 1;
+  while (retained.length > 1 && bytes > maxBytes) {
+    bytes -= sizes.shift() + 1;
+    retained.shift();
+  }
+  return retained;
+}
+
 export function pushHistory(
   history,
   entry,
@@ -372,15 +463,12 @@ export function pushHistory(
   ) {
     throw new Error("Geçmiş sınırları geçersiz.");
   }
-  const retained = [...history, entry].slice(-maxEntries);
-  const sizes = retained.map(jsonByteLength);
-  let bytes =
-    2 + sizes.reduce((total, size) => total + size, 0) + retained.length - 1;
-  while (retained.length > 1 && bytes > maxBytes) {
-    bytes -= sizes.shift() + 1;
-    retained.shift();
-  }
-  return retained;
+  // Measured as stored, so the limit is what the browser store holds.
+  return newestWithin(
+    [...history, entry].slice(-maxEntries),
+    (item) => jsonByteLength(storedHistoryEntry(item)),
+    maxBytes,
+  );
 }
 
 // Undo steps never change once written, yet every read of the workspace (each
@@ -436,7 +524,7 @@ export function readHistory(raw, current) {
       const kept = serialized.slice(0, -1);
       const start = offset(known, kept.length);
       if (kept.length && start >= 0 && sameList(kept, known.slice(start))) {
-        const entry = parseEntry(raw.at(-1));
+        const entry = parseEntry(raw.at(-1), current);
         if (entry.beforeSignature === last.afterSignature) {
           restoreEntry(current, entry, false);
           const retained = pushHistory(verified.result.slice(start), entry);
@@ -468,13 +556,20 @@ export function readHistory(raw, current) {
 function readFullHistory(raw, current) {
   try {
     if (!Array.isArray(raw) || !raw.length) return [];
-    const limited = raw.slice(-DEFAULT_MAX_ENTRIES).map(parseEntry);
-    const retained = pushHistory(limited.slice(0, -1), limited.at(-1));
+    const kept = newestWithin(
+      raw.slice(-DEFAULT_MAX_ENTRIES),
+      jsonByteLength,
+      DEFAULT_MAX_BYTES,
+    );
+    // Read newest first: a stored step is completed from the state after it.
+    const retained = [];
     let cursor = snapshot(current);
-    for (let index = retained.length - 1; index >= 0; index--) {
+    for (let index = kept.length - 1; index >= 0; index--) {
+      const entry = parseEntry(kept[index], cursor);
       // Live typing intentionally does not invalidate ordinary record history.
       // The session comparison belongs to the actual Undo action, not loading.
-      cursor = restoreEntry(cursor, retained[index], false);
+      cursor = restoreEntry(cursor, entry, false);
+      retained.unshift(entry);
     }
     return retained;
   } catch {

@@ -251,6 +251,7 @@ test("the day counts as backed up only once the helper's folder has today's file
 }) => {
   await page.clock.setFixedTime(new Date("2026-12-16T09:00:00+03:00"));
   let last = "2026-12-15";
+  let lastAt = "2026-12-15T18:00:00";
   await page.route("**/ODAK-Yedek.js*", (route) =>
     route.fulfill({
       contentType: "text/javascript; charset=utf-8",
@@ -259,6 +260,7 @@ test("the day counts as backed up only once the helper's folder has today's file
         folder: "C:\\Users\\ben\\Documents\\ODAK\\Yedek",
         pictures: [],
         last,
+        lastAt,
         message: "",
       })};`,
     }),
@@ -275,10 +277,12 @@ test("the day counts as backed up only once the helper's folder has today's file
         has: page.locator(".settings-storage-label", { hasText: label }),
       })
       .locator(".settings-storage-value");
-  // Sent, not yet in the folder: not counted.
-  await expect(value("Son yedek")).toHaveText("yok");
-  // The helper says the folder has today's file.
+  // Sent, not yet in the folder: today is not counted (the last backup is
+  // yesterday's file).
+  await expect(value("Son yedek")).not.toHaveText(/^bugün/);
+  // The helper says the folder has today's file, written at 08:55.
   last = "2026-12-16";
+  lastAt = "2026-12-16T08:55:00";
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page
     .locator("#settings-dialog")
@@ -286,7 +290,47 @@ test("the day counts as backed up only once the helper's folder has today's file
     .click();
   await page.reload();
   await page.locator('[data-action="settings"]').click();
-  await expect(value("Son yedek")).toHaveText(/^bugün \d{2}:\d{2}$/);
+  await expect(value("Son yedek")).toHaveText("bugün 08:55");
+  // Sent again later the same day ("Şimdi"): its own time shows.
+  lastAt = "2026-12-16T08:58:00";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(value("Son yedek")).toHaveText("bugün 08:58");
+});
+
+test("while the helper cannot reach its folder nothing is sent, not even by Şimdi", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T09:00:00+03:00"));
+  await page.route("**/ODAK-Yedek.js*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: `window.ODAK_BACKUP=${JSON.stringify({
+        readAt: "2026-12-16T08:59:00",
+        folder: "D:\\Yedek",
+        pictures: [],
+        last: "",
+        lastAt: "",
+        message: "Yedek klasörüne ulaşılamıyor: D:\\Yedek",
+      })};`,
+    }),
+  );
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?backuphelper");
+  await page.locator('[data-action="settings"]').click();
+  const row = page.locator(".settings-storage-item").filter({
+    has: page.locator(".settings-storage-label", { hasText: "Otomatik yedek" }),
+  });
+  await expect(row.locator(".settings-storage-value")).toHaveText(
+    "Yedek ulaşılamıyor",
+  );
+  await row.getByRole("button", { name: "Şimdi" }).click();
+  await expect(page.locator("#toast")).toContainText(
+    "Yedek klasörüne ulaşılamıyor",
+  );
+  await page.waitForTimeout(3000);
+  expect(downloads).toBe(0);
 });
 
 test("once the helper answers, the folder Chrome once had is forgotten and never asks again", async ({

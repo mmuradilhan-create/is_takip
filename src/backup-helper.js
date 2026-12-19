@@ -42,7 +42,14 @@ export function readBackupHelper(raw, now = new Date()) {
       ),
     ),
     last: /^\d{4}-\d{2}-\d{2}$/.test(raw.last || "") ? raw.last : "",
+    // When that day file was written: "Son yedek" in Ayarlar.
+    lastAt: stamp(raw.lastAt),
     message: typeof raw.message === "string" ? raw.message : "",
+    // The folder is not there (OneDrive offline, a drive gone): nothing is
+    // sent until it is, or the zip would carry every picture each time.
+    unreachable: /^Yedek klasörüne ulaşılamıyor/.test(
+      typeof raw.message === "string" ? raw.message : "",
+    ),
   };
 }
 

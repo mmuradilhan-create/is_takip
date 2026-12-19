@@ -831,8 +831,14 @@ ODAK-Yedek.ps1 TAKIP.html ile ayni klasorde kalmalidir.
 Gun, yardimci yedegi klasore yazdiginda alinmis sayilir; Indirilenler'deki
 zip klasore gelmezse ODAK bir saat icinde yeniden dener ve Ayarlar'da
 Otomatik yedek satiri "gelmedi" ya da "yazilamadi" der (nedeni farenin
-ustunde gorunur). Uc kez acilamayan zip Indirilenler'de ".hatali" olarak
-birakilir.
+ustunde gorunur). 15 dakika boyunca acilamayan zip Indirilenler'de
+".hatali" olarak birakilir. Yedek klasorune ulasilamazken (OneDrive
+cevrimdisi, surucu takili degil) ODAK yeni yedek gondermez; klasor gelince
+devam eder.
+
+Yeni bir surumu ayri bir klasore acarsaniz yedek klasoru yeniden sorulmaz:
+secim %LOCALAPPDATA%/ODAK icinde de tutulur. Ayni anda yalniz en son
+baslatilan surumun yardimcisi calisir.
 
 Yardimci ODAK.cmd ile her acilista baslar ve bir ODAK penceresi acik
 kaldikca calisir. Ayarlar "yardimci calismiyor" derse Yeniden dene'ye basin;

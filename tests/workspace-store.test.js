@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRecord, validateStore } from "../src/model.js";
 import { createWorkspaceStore } from "../src/workspace-store.js";
+import { makeHistoryEntry } from "../src/workspace-history.js";
 import { addChoice, removeChoice } from "../src/choice-catalogs.js";
 import {
   createWorkSessionStore,
@@ -1009,4 +1010,46 @@ test("catalog changes synchronize with Undo and stale combined restores cannot o
   store.synchronize(storage.getItem(KEY));
   assert.deepEqual(store.preferences, { density: "comfortable" });
   assert.equal(store.canUndo, false);
+});
+
+test("undo steps stored in the older full form are shortened once on opening", () => {
+  const original = linkedRecords();
+  const edited = original.map((item) =>
+    item.id === "daily-one" ? { ...item, description: "Yeni not" } : item,
+  );
+  const preferences = { density: "comfortable" };
+  const full = makeHistoryEntry(
+    { records: original, preferences },
+    { records: edited, preferences },
+    "Kayıt düzenleme",
+  );
+  const raw = JSON.stringify({
+    version: 1,
+    records: edited,
+    odak: { version: 1, preferences, history: [full] },
+  });
+  // Read-only opens write nothing.
+  const readOnlyStorage = new MemoryStorage({ [KEY]: raw });
+  const readOnly = createWorkspaceStore({
+    storage: readOnlyStorage,
+    key: KEY,
+    readOnly: true,
+  });
+  assert.equal(readOnly.compactHistory(), false);
+  assert.equal(readOnlyStorage.writes.length, 0);
+
+  const storage = new MemoryStorage({ [KEY]: raw });
+  const store = createWorkspaceStore({ storage, key: KEY });
+  assert.equal(store.compactHistory(), true);
+  const after = stored(storage);
+  assert.deepEqual(after.records, edited);
+  assert.equal(after.odak.history[0].version, 2);
+  assert.ok(storage.getItem(KEY).length < raw.length);
+  // Only once.
+  assert.equal(store.compactHistory(), false);
+  assert.equal(storage.writes.filter((item) => item.key === KEY).length, 1);
+  // The step still undoes, also from a fresh opening.
+  const reopened = createWorkspaceStore({ storage, key: KEY });
+  assert.equal(reopened.undo(), "Kayıt düzenleme");
+  assert.deepEqual(reopened.records, original);
 });

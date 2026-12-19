@@ -392,6 +392,28 @@ export function createWorkspaceStore({
     get undoLabel() {
       return !blocked && !readOnly ? (entries.at(-1)?.label ?? null) : null;
     },
+    /**
+     * Undo steps still stored in the older full form are written again in
+     * the short one, so the store shrinks on opening rather than at the
+     * next change. Nothing else changes; a conflicting write is left alone.
+     */
+    compactHistory() {
+      if (blocked || readOnly || !entries.length) return false;
+      let stored;
+      try {
+        stored = JSON.parse(lastRaw)?.odak?.history;
+      } catch {
+        return false;
+      }
+      const compact = entries.map(storedHistoryEntry);
+      if (JSON.stringify(stored) === JSON.stringify(compact)) return false;
+      try {
+        persist(current, entries);
+        return true;
+      } catch {
+        return false;
+      }
+    },
     get readOnly() {
       return blocked || readOnly;
     },

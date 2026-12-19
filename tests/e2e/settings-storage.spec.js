@@ -28,6 +28,15 @@ test("settings show how full the stores are and when the last backup was taken",
     "aria-valuenow",
     /^\d+$/,
   );
+  // The percentage reads like the other values; what fills the store is on
+  // hover.
+  await expect(item("Kayıt deposu").locator(".settings-storage-value")).toHaveText(
+    /^%\d+$/,
+  );
+  await expect(item("Kayıt deposu")).toHaveAttribute(
+    "title",
+    /^[\d,]+ MB \/ 5 MB · Kayıtlar \d+ KB · Geri alma \d+ KB · Diğer \d+ KB$/,
+  );
   await expect(item("Resimler").locator(".settings-storage-value")).toHaveText(
     "0 resim 0 MB",
   );

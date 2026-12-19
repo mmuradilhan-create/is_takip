@@ -413,7 +413,10 @@
   font-weight: 500;
 }
 
-#settings-dialog .settings-storage-value b {
+/* The percentage reads like the other values; the bar takes the rest. */
+#settings-dialog .settings-storage-percent {
+  flex: none;
+  min-width: 2.6em;
   font-variant-numeric: tabular-nums;
 }
 

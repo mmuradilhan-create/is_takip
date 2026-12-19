@@ -786,6 +786,23 @@ export async function startMainApp() {
     bytes >= 1073741824
       ? `${(bytes / 1073741824).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} GB`
       : `${(bytes / 1048576).toLocaleString("tr-TR", { maximumFractionDigits: 1 })} MB`;
+  // Small parts in KB, so they do not all read "0 MB".
+  const partSize = (chars) =>
+    chars < 1048576
+      ? `${Math.round(chars / 1024).toLocaleString("tr-TR")} KB`
+      : sizeText(chars);
+  /** How much of the store the records and the undo steps take. */
+  function localStoreParts() {
+    try {
+      const envelope = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      return {
+        records: JSON.stringify(envelope?.records ?? []).length,
+        history: JSON.stringify(envelope?.odak?.history ?? []).length,
+      };
+    } catch {
+      return null;
+    }
+  }
   function localStoreChars() {
     let total = 0;
     for (let index = 0; index < localStorage.length; index++) {
@@ -804,6 +821,7 @@ export async function startMainApp() {
       /* Unreadable storage shows as empty. */
     }
     const percent = Math.min(100, Math.round((used / LOCAL_STORE_LIMIT) * 100));
+    const parts = localStoreParts();
     const level = percent >= 80 ? "is-full" : percent >= 60 ? "is-high" : "";
     // Kalıcı depolama is not shown: Chrome gives it no page opened from a
     // file; the daily backup keeps the records (and the opening window asks
@@ -860,7 +878,7 @@ export async function startMainApp() {
           : "");
       auto = storageRow(
         "Otomatik yedek",
-        `${esc(helper.name)} <small>${helper.message ? "yazılamadı" : late ? "gelmedi" : "her gün"}</small>`,
+        `${esc(helper.name)} <small>${helper.unreachable ? "ulaşılamıyor" : helper.message ? "yazılamadı" : late ? "gelmedi" : "her gün"}</small>`,
         `${button("now", "Şimdi")}${button("helper-folder", "Değiştir")}`,
         problem ? "is-warning" : "is-ok",
         problem ? `${helper.folder}\n${problem}` : helper.folder,
@@ -954,10 +972,19 @@ export async function startMainApp() {
     if (!box.isConnected) return;
     box.innerHTML = `${storageRow(
       "Kayıt deposu",
-      `<span class="settings-storage-bar ${level}" role="meter" aria-label="Kayıt deposu yüzde ${percent} dolu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${Math.max(percent, 1)}%"></i></span><b>%${percent}</b>`,
+      `<span class="settings-storage-percent">%${percent}</span><span class="settings-storage-bar ${level}" role="meter" aria-label="Kayıt deposu yüzde ${percent} dolu" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${Math.max(percent, 1)}%"></i></span>`,
       "",
       "",
-      `${sizeText(used)} / ${sizeText(LOCAL_STORE_LIMIT)}`,
+      [
+        `${sizeText(used)} / ${sizeText(LOCAL_STORE_LIMIT)}`,
+        ...(parts
+          ? [
+              `Kayıtlar ${partSize(parts.records)}`,
+              `Geri alma ${partSize(parts.history)}`,
+              `Diğer ${partSize(Math.max(0, used - parts.records - parts.history))}`,
+            ]
+          : []),
+      ].join(" · "),
       "inbox",
     )}${storageRow(
       "Resimler",
@@ -1242,7 +1269,15 @@ export async function startMainApp() {
    * the helper opens into the backup folder (see backup-helper.js).
    */
   async function helperDailyBackup(helper, { force = false } = {}) {
+    if (helper.unreachable) {
+      if (force) toast(helper.message, true);
+      return false;
+    }
     autoBackupRunning = true;
+    // Marked before the (slow) building, so a second ODAK window opening at
+    // the same moment waits for this one instead of sending its own.
+    const sentBefore = readKey(HELPER_SENT_KEY);
+    writeKey(HELPER_SENT_KEY, new Date().toISOString());
     try {
       const built = await buildBackup({ withImages: false });
       const zip = await helperBackupZip({
@@ -1255,7 +1290,6 @@ export async function startMainApp() {
       downloadFile(zip.blob, zip.name);
       // Not done yet: the day counts once the helper says its folder has
       // today's file (helperConfirms); until then it is only sent.
-      writeKey(HELPER_SENT_KEY, new Date().toISOString());
       if (zip.missing)
         toast(
           `Otomatik yedek gönderildi; ${zip.missing} resim bu tarayıcıda bulunamadığı için yedekte yok.`,
@@ -1269,6 +1303,13 @@ export async function startMainApp() {
       window.setTimeout(() => backupHelper?.refresh(), 12000);
       return true;
     } catch (error) {
+      if (sentBefore) writeKey(HELPER_SENT_KEY, sentBefore);
+      else
+        try {
+          localStorage.removeItem(HELPER_SENT_KEY);
+        } catch {
+          /* Then the next try only waits a little longer. */
+        }
       toast(
         `Otomatik yedek hazırlanamadı: ${error?.message || "yeniden dene."}`,
         true,
@@ -1287,14 +1328,28 @@ export async function startMainApp() {
     const sent = Date.parse(readKey(HELPER_SENT_KEY) || "");
     return Number.isFinite(sent) ? Date.now() - sent : Infinity;
   }
-  /** The helper's folder has today's file: the day's backup is done. */
+  /**
+   * The helper's folder has today's file: the day's backup is done. "Son
+   * yedek" is when the folder's newest day file was written, so a backup
+   * sent again later in the day ("Şimdi") shows its own time.
+   */
   function helperConfirms(helper) {
+    const at = helper?.lastAt?.getTime();
+    if (Number.isFinite(at)) {
+      const noted = Date.parse(readKey(LAST_BACKUP_KEY) || "");
+      if (!(noted >= at)) writeKey(LAST_BACKUP_KEY, new Date(at).toISOString());
+    }
     if (helper?.last !== today()) return false;
     if (!autoBackupDoneToday()) {
       writeKey(AUTO_BACKUP_KEY, new Date().toISOString());
-      noteBackupTaken();
+      if (!Number.isFinite(at)) noteBackupTaken();
     }
     return true;
+  }
+  /** Sent today already (the helper's folder said a problem since). */
+  function helperSentToday() {
+    const sent = new Date(readKey(HELPER_SENT_KEY) || "");
+    return !Number.isNaN(sent.getTime()) && localDate(sent) === today();
   }
   // One daily backup at a time: a second start while one runs (the opening
   // timer and the helper's first word can meet) waits for it instead of
@@ -1330,6 +1385,9 @@ export async function startMainApp() {
         if (helperConfirms(helper)) return false;
         // Sent a moment ago and not in the folder yet: wait for it.
         if (helperSentAgo() < HELPER_WAIT_MS) return false;
+        // The helper could not write today's: it keeps trying that same
+        // download; another each hour would only pile up in Downloads.
+        if (helper.message && helperSentToday()) return false;
       }
       return helperDailyBackup(helper, { force });
     }
@@ -1362,7 +1420,9 @@ export async function startMainApp() {
       // The opening window already says so while it is open.
       if (
         readKey(AUTO_BACKUP_ASKED_KEY) !== today() &&
-        !document.querySelector("#persist-gate")
+        !document.querySelector("#persist-gate") &&
+        // The Windows package says "yardımcı çalışmıyor" in Ayarlar instead.
+        !backupHelper?.expected
       ) {
         writeKey(AUTO_BACKUP_ASKED_KEY, today());
         toast(
@@ -4702,6 +4762,9 @@ export async function startMainApp() {
       }
     },
   });
+  // Coming back to the window (after "Şimdi", or from Explorer) reads the
+  // helper's word at once instead of within the minute.
+  window.addEventListener("focus", () => backupHelper?.refresh());
   let outlookShown = "";
   outlookFeed = watchOutlookFeed({
     win: window,
@@ -6559,6 +6622,7 @@ export async function startMainApp() {
   });
   state.records = workspaceStore.records;
   preferences = workspaceStore.preferences;
+  workspaceStore.compactHistory();
   initWorkSessions();
   // Reminders read the notes only once the workspace store exists.
   reminderBell?.refresh();

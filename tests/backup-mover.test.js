@@ -184,7 +184,7 @@ $old=Import-OdakBackupZip '${join(dir, "eski.zip")}' '${folder}'
 );
 
 test(
-  "several downloads at once are each moved, and a broken one is set aside after three tries",
+  "several downloads at once are each moved, and a broken one is set aside after failing for 15 minutes",
   { skip: !pwsh || !existsSync(pwsh) ? "PowerShell yok (PWSH)" : false },
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "odak-yedek-"));
@@ -213,11 +213,12 @@ test(
 $failed=@{}
 $now=[DateTime]::Now.AddMinutes(1)
 $first=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now
-$second=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now
-$third=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now
-$fourth=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now
+$second=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now.AddMinutes(5)
+$kept=@(Get-ChildItem -LiteralPath '${dl}' -File | ForEach-Object { $_.Name })
+$third=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now.AddMinutes(16)
+$fourth=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now.AddMinutes(17)
 [ordered]@{
-  changed=$first.changed; problem=$first.problem; quiet=$fourth.changed
+  changed=$first.changed; problem=$first.problem; quiet=$fourth.changed; kept=$kept
   downloads=@(Get-ChildItem -LiteralPath '${dl}' -File | ForEach-Object { $_.Name } | Sort-Object)
   folder=@(Get-ChildItem -LiteralPath '${folder}' -File | ForEach-Object { $_.Name } | Sort-Object)
   failed=$failed.Count
@@ -232,8 +233,78 @@ $fourth=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now
       "kayit-yedegi-2026-12-17.json",
       "kayit-yedegi-2026-12-18.json",
     ]);
+    // Still tried after five minutes (a file held by OneDrive for a while);
+    // set aside once it has failed for 15.
+    assert.deepEqual(result.kept, ["odak-gunluk-yedek-2026-12-19.zip"]);
     assert.deepEqual(result.downloads, ["odak-gunluk-yedek-2026-12-19.zip.hatali"]);
     assert.equal(result.failed, 0);
     assert.equal(result.quiet, false);
   },
 );
+
+test(
+  "the folder choice carries over to a new package folder, the last backup is today's at the latest and has its time",
+  { skip: !pwsh || !existsSync(pwsh) ? "PowerShell yok (PWSH)" : false },
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), "odak-yedek-"));
+    writeFileSync(join(dir, BACKUP_MOVER_FILE), backupMoverSource());
+    const user = join(dir, "AppData");
+    const oldPackage = join(dir, "ODAK-1.24.10");
+    const newPackage = join(dir, "ODAK-1.24.11");
+    const quoted = join(dir, "Tırnaklı");
+    const folder = join(dir, "Yedek Klasörü");
+    for (const path of [user, oldPackage, newPackage, quoted, folder])
+      mkdirSync(path);
+    writeFileSync(join(quoted, "ODAK-Yedek.txt"), `"${folder}"\r\n`);
+    for (const day of ["2026-12-18", "2026-12-19", "2027-01-05"])
+      writeFileSync(join(folder, `kayit-yedegi-${day}.json`), "{}");
+    const out = execFileSync(
+      pwsh,
+      [
+        "-NoProfile",
+        "-Command",
+        `$env:LOCALAPPDATA='${user}'
+. '${join(dir, BACKUP_MOVER_FILE)}'
+$picked=Get-OdakBackupFolder '${oldPackage}' '' { param($start) '${folder}' }
+$script:OdakChosenFolder=''
+$asked=$false
+$carried=Get-OdakBackupFolder '${newPackage}' '' { param($start) $script:asked=$true; 'baska' }
+$script:OdakChosenFolder=''
+$fromQuotes=Get-OdakBackupFolder '${quoted}' '' $null
+$last=Get-OdakLastBackup '${folder}' '2026-12-19'
+[IO.File]::SetLastWriteTime('${join(folder, "kayit-yedegi-2026-12-19.json")}',[DateTime]'2026-12-19T14:26:07')
+[ordered]@{
+  picked=$picked; carried=$carried; asked=$asked; fromQuotes=$fromQuotes
+  kept=[IO.File]::ReadAllText('${join(newPackage, "ODAK-Yedek.txt")}')
+  last=$last; any=Get-OdakLastBackup '${folder}'
+  lastAt=Get-OdakLastBackupTime '${folder}' $last
+  status=ConvertTo-OdakBackupScript '${folder}' @() $last ([DateTime]'2026-12-19T15:00:00') '' (Get-OdakLastBackupTime '${folder}' $last)
+} | ConvertTo-Json -Depth 3`,
+      ],
+      { encoding: "utf8" },
+    );
+    const result = JSON.parse(out);
+    assert.equal(result.picked, folder);
+    // A new package folder takes the earlier choice without asking.
+    assert.equal(result.carried, folder);
+    assert.equal(result.asked, false);
+    assert.equal(result.kept, folder);
+    assert.equal(result.fromQuotes, folder);
+    // A file dated in the future is not taken for today's.
+    assert.equal(result.last, "2026-12-19");
+    assert.equal(result.any, "2027-01-05");
+    assert.equal(result.lastAt, "2026-12-19T14:26:07");
+    const sandbox = { window: {} };
+    vm.runInNewContext(result.status, sandbox);
+    assert.equal(sandbox.window.ODAK_BACKUP.lastAt, "2026-12-19T14:26:07");
+  },
+);
+
+test("only the newest started backup helper keeps running", () => {
+  const source = backupMoverSource();
+  assert.match(source, /'ODAK-Yedek\.aktif\.txt'/);
+  assert.match(
+    source,
+    /if \(\$newest -and \$newest -ne \$PSScriptRoot\) \{ break \}/,
+  );
+});

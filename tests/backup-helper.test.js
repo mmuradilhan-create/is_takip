@@ -29,6 +29,18 @@ test("only a fresh word from the backup helper counts", () => {
   );
   assert.equal(readBackupHelper({ ...raw, folder: " " }, now), null);
   assert.equal(readBackupHelper(null, now), null);
+  // When the newest day file was written, and a folder that is not there.
+  assert.equal(fresh.lastAt, null);
+  assert.equal(fresh.unreachable, false);
+  const written = readBackupHelper({ ...raw, lastAt: "2026-12-16T08:55:12" }, now);
+  assert.equal(written.lastAt.getTime(), new Date(2026, 11, 16, 8, 55, 12).getTime());
+  assert.equal(
+    readBackupHelper(
+      { ...raw, message: "Yedek klasörüne ulaşılamıyor: D:\\Yedek" },
+      now,
+    ).unreachable,
+    true,
+  );
 });
 
 test("the Windows package always waits for its backup helper", async () => {

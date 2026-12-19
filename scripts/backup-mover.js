@@ -201,6 +201,38 @@ function Test-OdakHelper([string]$prefix) {
   try { return $ready.WaitOne(0) } finally { $ready.Dispose() }
 }
 
+# Whether an ODAK window is open: the main window ("Genel bakış · Odak"…)
+# or the widget ("ODAK · Özet"…). The helper lives as long as one is, so it
+# does not depend on the window helper having started in time.
+function Test-OdakWindowOpen {
+  if (-not ('OdakBackupWindows' -as [type])) {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class OdakBackupWindows {
+  delegate bool EnumProc(IntPtr h, IntPtr p);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr p);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  public static bool AnyOpen() {
+    bool found = false;
+    EnumWindows(delegate (IntPtr h, IntPtr p) {
+      if (!IsWindowVisible(h)) return true;
+      var t = new StringBuilder(512);
+      GetWindowText(h, t, t.Capacity);
+      string title = t.ToString();
+      if (title.EndsWith(" \u00b7 Odak") || title.StartsWith("ODAK \u00b7 \u00d6zet")) { found = true; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+}
+"@
+  }
+  return [OdakBackupWindows]::AnyOpen()
+}
+
 if ($MyInvocation.InvocationName -ne '.') {
   $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
   $prefix='Local\\ODAK.WindowSizing.'+$sid
@@ -220,6 +252,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     # download failed (after three it is set aside as ".hatali").
     $problem=''
     $failed=@{}
+    $gone=0
     while ($running) {
       $changed=$false
       try {
@@ -270,7 +303,15 @@ if ($MyInvocation.InvocationName -ne '.') {
       }
       $pass++
       Start-Sleep -Seconds 5
-      if (!(Test-OdakHelper $prefix)) { $running=$false }
+      # The first minute ODAK's window may still be opening; after that the
+      # helper stops once neither the window helper nor an ODAK window is
+      # there (asked twice, so a window being redrawn is not taken for none).
+      if ($pass -ge 12 -and !(Test-OdakHelper $prefix)) {
+        $open=$true
+        try { $open=Test-OdakWindowOpen } catch { $open=$true }
+        if (!$open) { $gone++ } else { $gone=0 }
+        if ($gone -ge 2) { $running=$false }
+      }
     }
   } finally {
     try { [IO.File]::Delete($target) } catch {}

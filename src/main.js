@@ -866,7 +866,18 @@ export async function startMainApp() {
         problem ? `${helper.folder}\n${problem}` : helper.folder,
         "history",
       );
-    } else if (backupHelper?.pending())
+    } else if (backupHelper?.expected && !backupHelper.pending())
+      // The Windows package whose helper does not answer: said plainly,
+      // instead of the folder Chrome once had and its permission.
+      auto = storageRow(
+        "Otomatik yedek",
+        "yardımcı çalışmıyor",
+        button("retry", "Yeniden dene"),
+        "is-warning",
+        "ODAK-Yedek.ps1 cevap vermiyor. ODAK’ı kapatıp ODAK.cmd ile yeniden aç; dosya TAKIP.html ile aynı klasörde olmalı.",
+        "history",
+      );
+    else if (backupHelper?.pending())
       // Just after opening, the helper is still being looked for: no folder
       // of Chrome's is shown meanwhile.
       auto = storageRow(

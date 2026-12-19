@@ -153,3 +153,43 @@ test("opened by ODAK.cmd with no backup helper answering, it says the helper is 
   await gate.getByRole("button", { name: "Yeniden dene" }).click();
   await expect(gate).toHaveCount(0, { timeout: 10000 });
 });
+
+test("with the Windows package's helper silent, Ayarlar says so instead of offering Chrome's folder", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.clock.setFixedTime(new Date("2026-12-16T09:00:00+03:00"));
+  let answering = false;
+  await page.route("**/ODAK-Yedek.js*", (route) =>
+    answering
+      ? route.fulfill({
+          contentType: "text/javascript; charset=utf-8",
+          body: `window.ODAK_BACKUP=${JSON.stringify({
+            readAt: "2026-12-16T08:59:00",
+            folder: "C:\\Yedek",
+            pictures: [],
+            last: "2026-12-16",
+            message: "",
+          })};`,
+        })
+      : route.fulfill({ status: 404, body: "" }),
+  );
+  await page.addInitScript(setup);
+  await page.goto("/?backuphelper");
+  const gate = page.locator("#persist-gate");
+  await gate
+    .getByRole("button", { name: "Şimdilik devam et" })
+    .click({ timeout: 45000 });
+  await page.locator('[data-action="settings"]').click();
+  const auto = row(page, "Otomatik yedek");
+  await expect(auto.locator(".settings-storage-value")).toHaveText(
+    "yardımcı çalışmıyor",
+  );
+  await expect(auto.getByRole("button", { name: "İzin ver" })).toHaveCount(0);
+  answering = true;
+  await auto.getByRole("button", { name: "Yeniden dene" }).click();
+  await expect(auto.locator(".settings-storage-value")).toHaveText(
+    "Yedek her gün",
+    { timeout: 10000 },
+  );
+});

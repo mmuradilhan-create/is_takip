@@ -834,6 +834,11 @@ Otomatik yedek satiri "gelmedi" ya da "yazilamadi" der (nedeni farenin
 ustunde gorunur). Uc kez acilamayan zip Indirilenler'de ".hatali" olarak
 birakilir.
 
+Yardimci ODAK.cmd ile her acilista baslar ve bir ODAK penceresi acik
+kaldikca calisir. Ayarlar "yardimci calismiyor" derse Yeniden dene'ye basin;
+duzelmezse ODAK'i kapatip ODAK.cmd ile yeniden acin. Hata olursa nedeni
+%TEMP% klasorunde ODAK-Yedek.<kimlik>.error.txt dosyasina yazilir.
+
 KAYITLARIN KORUNMASI
 
 ODAK.cmd ile acilan ODAK'a Chrome kalici depolama izni pratikte vermez; bu

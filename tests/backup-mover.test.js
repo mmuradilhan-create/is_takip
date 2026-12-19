@@ -38,8 +38,19 @@ test("the backup helper only takes ODAK's downloads and files, and stops with OD
 
 test("both launchers and the window helper also start the backup helper", () => {
   assert.match(windowHelperSource(), /'ODAK-Yedek\.ps1'/);
-  for (const mode of ["desktop", "widget"])
-    assert.match(createWindowsLauncher(mode), /'ODAK-Yedek\.ps1'/);
+  for (const mode of ["desktop", "widget"]) {
+    const launcher = createWindowsLauncher(mode);
+    assert.match(launcher, /'ODAK-Yedek\.ps1'/);
+    // Started even when the window helper is late: the start comes after
+    // the sizing-only Outlook block has closed.
+    const outlook = launcher.indexOf("if ($sizingReady) { $outlook=");
+    const backup = launcher.indexOf("$backup=Join-Path");
+    assert.ok(outlook > 0 && backup > outlook);
+    assert.match(launcher.slice(outlook, backup), /catch \{\} \} \}; $/);
+  }
+  // It lives as long as an ODAK window is open, not on the window helper.
+  assert.match(backupMoverSource(), /function Test-OdakWindowOpen/);
+  assert.match(backupMoverSource(), / \u00b7 Odak/);
 });
 
 test(

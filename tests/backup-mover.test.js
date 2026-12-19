@@ -182,3 +182,58 @@ $old=Import-OdakBackupZip '${join(dir, "eski.zip")}' '${folder}'
     assert.equal(result.utf8, true);
   },
 );
+
+test(
+  "several downloads at once are each moved, and a broken one is set aside after three tries",
+  { skip: !pwsh || !existsSync(pwsh) ? "PowerShell yok (PWSH)" : false },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "odak-yedek-"));
+    writeFileSync(join(dir, BACKUP_MOVER_FILE), backupMoverSource());
+    const dl = join(dir, "dl");
+    const folder = join(dir, "Yedek");
+    mkdirSync(dl);
+    mkdirSync(folder);
+    for (const name of ["2026-12-17", "2026-12-18 (1)"]) {
+      const day = name.slice(0, 10);
+      const zip = await zipFiles([
+        { name: `kayit-yedegi-${day}.json`, data: '{"version":1}' },
+      ]);
+      writeFileSync(
+        join(dl, `odak-gunluk-yedek-${name}.zip`),
+        Buffer.from(await zip.arrayBuffer()),
+      );
+    }
+    writeFileSync(join(dl, "odak-gunluk-yedek-2026-12-19.zip"), "bozuk");
+    const out = execFileSync(
+      pwsh,
+      [
+        "-NoProfile",
+        "-Command",
+        `. '${join(dir, BACKUP_MOVER_FILE)}'
+$failed=@{}
+$now=[DateTime]::Now.AddMinutes(1)
+$first=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now
+$second=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now
+$third=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now
+$fourth=Invoke-OdakDownloads '${dl}' '${folder}' $failed $now
+[ordered]@{
+  changed=$first.changed; problem=$first.problem; quiet=$fourth.changed
+  downloads=@(Get-ChildItem -LiteralPath '${dl}' -File | ForEach-Object { $_.Name } | Sort-Object)
+  folder=@(Get-ChildItem -LiteralPath '${folder}' -File | ForEach-Object { $_.Name } | Sort-Object)
+  failed=$failed.Count
+} | ConvertTo-Json -Depth 3`,
+      ],
+      { encoding: "utf8" },
+    );
+    const result = JSON.parse(out);
+    assert.equal(result.changed, true);
+    assert.match(result.problem, /^odak-gunluk-yedek-2026-12-19\.zip açılamadı: /);
+    assert.deepEqual(result.folder, [
+      "kayit-yedegi-2026-12-17.json",
+      "kayit-yedegi-2026-12-18.json",
+    ]);
+    assert.deepEqual(result.downloads, ["odak-gunluk-yedek-2026-12-19.zip.hatali"]);
+    assert.equal(result.failed, 0);
+    assert.equal(result.quiet, false);
+  },
+);

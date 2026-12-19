@@ -196,6 +196,38 @@ function Get-OdakDownloadsFolder {
   return Join-Path $env:USERPROFILE 'Downloads'
 }
 
+# Moves each finished download into the folder. Returns whether anything
+# happened and what to tell the page. A download that fails three times is
+# set aside as ".hatali". (The list is stored first: a foreach straight over
+# the function would see the whole list as one item.)
+function Invoke-OdakDownloads([string]$downloads,[string]$folder,[hashtable]$failed,[DateTime]$now) {
+  $result=@{ changed=$false; problem='' }
+  $zips=Get-OdakDownloads $downloads $now
+  # A failure is what is said, even if another download then went well.
+  $broken=$false
+  foreach ($item in $zips) {
+    $zip=[string]$item
+    $result.changed=$true
+    try {
+      $done=Import-OdakBackupZip $zip $folder
+      [IO.File]::Delete($zip)
+      $failed.Remove($zip)
+      if (!$broken) { $result.problem=$(if ($done.skipped) { [string]$done.skipped+' resim yazılamadı; sonraki yedekte yeniden denenecek.' } else { '' }) }
+    } catch {
+      $broken=$true
+      $count=1
+      if ($failed.ContainsKey($zip)) { $count+=[int]$failed[$zip] }
+      $failed[$zip]=$count
+      $result.problem=[IO.Path]::GetFileName($zip)+' açılamadı: '+[string]$_.Exception.Message
+      if ($count -ge 3) {
+        try { [IO.File]::Move($zip,$zip+'.hatali') } catch {}
+        $failed.Remove($zip)
+      }
+    }
+  }
+  return $result
+}
+
 function Test-OdakHelper([string]$prefix) {
   try { $ready=[Threading.EventWaitHandle]::OpenExisting($prefix+'.Ready') } catch { return $false }
   try { return $ready.WaitOne(0) } finally { $ready.Dispose() }
@@ -271,24 +303,8 @@ if ($MyInvocation.InvocationName -ne '.') {
           if ($problem -ne $text) { $problem=$text; $changed=$true }
         } else {
           if ($problem -like 'Yedek klasörüne ulaşılamıyor:*') { $problem=''; $changed=$true }
-          foreach ($zip in Get-OdakDownloads $downloads ([DateTime]::Now)) {
-            try {
-              $done=Import-OdakBackupZip $zip $folder
-              [IO.File]::Delete($zip)
-              $failed.Remove($zip)
-              $problem=$(if ($done.skipped) { [string]$done.skipped+' resim yazılamadı; sonraki yedekte yeniden denenecek.' } else { '' })
-              $changed=$true
-            } catch {
-              $count=1+[int]$failed[$zip]
-              $failed[$zip]=$count
-              $problem=[IO.Path]::GetFileName($zip)+' açılamadı: '+[string]$_.Exception.Message
-              if ($count -ge 3) {
-                try { [IO.File]::Move($zip,$zip+'.hatali') } catch {}
-                $failed.Remove($zip)
-              }
-              $changed=$true
-            }
-          }
+          $moved=Invoke-OdakDownloads $downloads $folder $failed ([DateTime]::Now)
+          if ($moved.changed) { $problem=$moved.problem; $changed=$true }
         }
         # Told at once after a change, else once a minute (so the page can
         # tell a running helper from a file left behind).

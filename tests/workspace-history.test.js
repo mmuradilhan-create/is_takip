@@ -579,3 +579,38 @@ test("the byte budget counts steps as stored", () => {
   assert.ok(JSON.stringify(history.map(storedHistoryEntry)).length < 120_000);
   assert.equal(readHistory(copy(history.map(storedHistoryEntry)), current).length, 30);
 });
+
+test("an edit stores only the fields it changed, however long the record", () => {
+  const long = record("toplanti", {
+    description: "Uzun toplantı notu. ".repeat(400),
+  });
+  const before = state([long, record("diger")]);
+  const after = state([{ ...long, status: "completed" }, before.records[1]]);
+  const removedAfter = state([after.records[0]]);
+  const addedAfter = state([...removedAfter.records, record("yeni")]);
+  const steps = [
+    makeHistoryEntry(before, after, "Tamamla"),
+    makeHistoryEntry(after, removedAfter, "Sil"),
+    makeHistoryEntry(removedAfter, addedAfter, "Ekle"),
+  ];
+  const stored = copy(steps.map(storedHistoryEntry));
+  assert.deepEqual(stored[0].changes, [
+    { id: "toplanti", patch: { status: before.records[0].status } },
+  ]);
+  assert.ok(JSON.stringify(stored[0]).length < 400);
+  assert.ok(JSON.stringify(steps[0]).length > 16000);
+  assert.deepEqual(stored[1].changes, [
+    { id: "diger", removed: before.records[1] },
+  ]);
+  assert.deepEqual(stored[2].changes, [{ id: "yeni", added: true }]);
+  assert.deepEqual(readHistory(stored, addedAfter), copy(steps));
+  let cursor = addedAfter;
+  cursor = undoEntry(cursor, stored[2]);
+  assert.deepEqual(cursor, copy(removedAfter));
+  cursor = undoEntry(cursor, stored[1]);
+  assert.deepEqual(cursor, copy(after));
+  cursor = undoEntry(cursor, stored[0]);
+  assert.deepEqual(cursor, copy(before));
+  // A patch for a record the state does not have is not a step.
+  assert.deepEqual(readHistory([stored[0]], removedAfter), []);
+});

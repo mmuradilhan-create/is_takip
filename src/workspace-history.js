@@ -198,6 +198,50 @@ function ids(input) {
 }
 
 /**
+ * A changed record as stored: its after-state is the state that follows
+ * (completed on reading), so an edit keeps only the fields it changed, an
+ * addition only its id, and a deletion the deleted record.
+ */
+function storedChange(change) {
+  if (!plainObject(change)) return change;
+  if (change.before === null && change.after !== null)
+    return { id: change.id, added: true };
+  if (change.after === null || !plainObject(change.before) || !plainObject(change.after))
+    return change.after === null && change.before !== null
+      ? { id: change.id, removed: change.before }
+      : change;
+  const patch = {};
+  for (const key of Object.keys(change.before))
+    if (
+      !Object.hasOwn(change.after, key) ||
+      !same(change.before[key], change.after[key])
+    )
+      patch[key] = change.before[key];
+  const unset = Object.keys(change.after).filter(
+    (key) => !Object.hasOwn(change.before, key),
+  );
+  return { id: change.id, patch, ...(unset.length ? { unset } : {}) };
+}
+
+/** A stored change completed from the record as it is after the step. */
+function expandChange(change, byId) {
+  if (!plainObject(change)) return change;
+  if (change.added === true)
+    return { id: change.id, before: null, after: byId.get(change.id) ?? null };
+  if (Object.hasOwn(change, "removed"))
+    return { id: change.id, before: change.removed, after: null };
+  if (plainObject(change.patch)) {
+    const after = byId.get(change.id);
+    if (!after) throw new Error("Geri alma değişiklikleri kayıtlarla eşleşmiyor.");
+    const before = { ...after, ...change.patch };
+    for (const key of Array.isArray(change.unset) ? change.unset : [])
+      delete before[key];
+    return { id: change.id, before, after };
+  }
+  return change;
+}
+
+/**
  * Storage form of a step. A step's after-state is always the state the next
  * step (or the workspace itself) starts from, and its before-state mostly
  * repeats it, so storing both in full kept every record id twice per step:
@@ -235,7 +279,7 @@ export function storedHistoryEntry(entry) {
       ? { beforeNotes: entry.beforeNotes }
       : {}),
     ...(entry.sessionChange ? { sessionChange: entry.sessionChange } : {}),
-    changes: entry.changes,
+    changes: entry.changes.map(storedChange),
   };
 }
 
@@ -245,9 +289,12 @@ function expandEntry(input, current) {
   if (!plainObject(current) || !Array.isArray(current.records))
     throw new Error("Geri alma kaydı geçersiz.");
   const afterOrder = current.records.map((record) => record?.id);
-  const changes = Array.isArray(input.changes) ? input.changes : [];
+  const byId = new Map(current.records.map((record) => [record?.id, record]));
+  const changes = Array.isArray(input.changes)
+    ? input.changes.map((change) => expandChange(change, byId))
+    : input.changes;
   const added = new Set(
-    changes
+    (Array.isArray(changes) ? changes : [])
       .filter((change) => plainObject(change) && change.before === null)
       .map((change) => change.id),
   );
@@ -255,6 +302,7 @@ function expandEntry(input, current) {
   return {
     ...input,
     version: 1,
+    changes,
     beforeOrder: Object.hasOwn(input, "beforeOrder")
       ? input.beforeOrder
       : afterOrder.filter((id) => !added.has(id)),

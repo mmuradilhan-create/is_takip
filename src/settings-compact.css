@@ -508,16 +508,23 @@
   line-height: 22px;
 }
 
-/* On a narrow screen the buttons go under the value instead of squeezing
-   it into a letter-wide column. */
+/* On a narrow screen a row with three buttons puts them under the value
+   instead of squeezing it into a letter-wide column. */
 @media (max-width: 520px) {
   #settings-dialog .settings-storage-item {
+    grid-template-columns: 104px minmax(0, 1fr) auto;
+  }
+
+  #settings-dialog
+    .settings-storage-item:has(.settings-storage-actions > .btn:nth-child(3)) {
     grid-template-columns: 104px minmax(0, 1fr);
     row-gap: 2px;
     padding: 4px 0;
   }
 
-  #settings-dialog .settings-storage-actions {
+  #settings-dialog
+    .settings-storage-item:has(.settings-storage-actions > .btn:nth-child(3))
+    .settings-storage-actions {
     grid-column: 1 / -1;
     justify-self: end;
   }

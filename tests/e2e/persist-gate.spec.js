@@ -116,3 +116,40 @@ test("not now is asked again the next day, and a browser that keeps the data is 
   await expect(page.locator("#page-title")).toBeVisible();
   await expect(gate).toHaveCount(0);
 });
+
+test("opened by ODAK.cmd with no backup helper answering, it says the helper is not running and closes once it answers", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.clock.setFixedTime(new Date("2026-12-16T09:00:00+03:00"));
+  let answering = false;
+  await page.route("**/ODAK-Yedek.js*", (route) =>
+    answering
+      ? route.fulfill({
+          contentType: "text/javascript; charset=utf-8",
+          body: `window.ODAK_BACKUP=${JSON.stringify({
+            readAt: "2026-12-16T08:59:00",
+            folder: "C:\\\\Yedek",
+            pictures: [],
+            last: "2026-12-16",
+            message: "",
+          })};`,
+        })
+      : route.fulfill({ status: 404, body: "" }),
+  );
+  await page.addInitScript(setup);
+  await page.goto("/?backuphelper");
+  const gate = page.locator("#persist-gate");
+  await expect(gate.locator("#persist-gate-message")).toContainText(
+    "Yedek yardımcısı (ODAK-Yedek.ps1) çalışmıyor",
+    { timeout: 45000 },
+  );
+  // Chrome's own folder is not offered in its place.
+  await expect(
+    gate.getByRole("button", { name: "Yedek klasörü seç" }),
+  ).toHaveCount(0);
+  // The helper answers late: the window closes by itself.
+  answering = true;
+  await gate.getByRole("button", { name: "Yeniden dene" }).click();
+  await expect(gate).toHaveCount(0, { timeout: 10000 });
+});

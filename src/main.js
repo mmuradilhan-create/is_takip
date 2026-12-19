@@ -843,7 +843,41 @@ export async function startMainApp() {
     let auto = "";
     const button = (action, label, primary = false) =>
       `<button type="button" class="btn small${primary ? " primary" : ""}" data-action="auto-backup" data-auto-backup="${action}">${label}</button>`;
-    if (!autoBackupSupported(window))
+    // ODAK.cmd's backup helper comes first, whatever the browser can do.
+    const helper = backupHelper?.status();
+    if (helper) {
+      // Sent today, not in the folder after a while: said, like a failure.
+      const sent = readKey(HELPER_SENT_KEY);
+      const late =
+        sent &&
+        localDate(new Date(sent)) === today() &&
+        helper.last !== today() &&
+        helperSentAgo() >= HELPER_WAIT_MS;
+      const problem =
+        helper.message ||
+        (late
+          ? "Bugünün yedeği İndirilenler’den klasöre gelmedi. Chrome indirmeyi engellemiş ya da başka bir klasöre kaydetmiş olabilir."
+          : "");
+      auto = storageRow(
+        "Otomatik yedek",
+        `${esc(helper.name)} <small>${helper.message ? "yazılamadı" : late ? "gelmedi" : "her gün"}</small>`,
+        `${button("now", "Şimdi")}${button("helper-folder", "Değiştir")}`,
+        problem ? "is-warning" : "is-ok",
+        problem ? `${helper.folder}\n${problem}` : helper.folder,
+        "history",
+      );
+    } else if (backupHelper?.pending())
+      // Just after opening, the helper is still being looked for: no folder
+      // of Chrome's is shown meanwhile.
+      auto = storageRow(
+        "Otomatik yedek",
+        "yardımcı bekleniyor…",
+        "",
+        "is-off",
+        "",
+        "history",
+      );
+    else if (!autoBackupSupported(window))
       auto =
         readKey(AUTO_DOWNLOAD_KEY) === "on"
           ? storageRow(
@@ -867,33 +901,7 @@ export async function startMainApp() {
       const permission = folder
         ? await folderPermission(folder).catch(() => "denied")
         : null;
-      const helper = backupHelper?.status();
-      // Just after opening, the helper is still being looked for: the
-      // folder Chrome once had is not shown meanwhile.
-      if (!helper && backupHelper?.pending())
-        auto = storageRow(
-          "Otomatik yedek",
-          "yardımcı bekleniyor…",
-          "",
-          "is-off",
-          "",
-          "history",
-        );
-      // With ODAK.cmd's backup helper, no folder permission is needed and
-      // the folder Chrome once had is not used.
-      else if (helper)
-        // A backup the helper could not open says so here.
-        auto = storageRow(
-          "Otomatik yedek",
-          helper.message
-            ? `${esc(helper.name)} <small>yazılamadı</small>`
-            : `${esc(helper.name)} <small>her gün</small>`,
-          `${button("now", "Şimdi")}${button("helper-folder", "Değiştir")}`,
-          helper.message ? "is-warning" : "is-ok",
-          helper.message ? `${helper.folder}\n${helper.message}` : helper.folder,
-          "history",
-        );
-      else auto = !folder
+      auto = !folder
         ? storageRow(
             "Otomatik yedek",
             "kapalı",
@@ -1234,8 +1242,9 @@ export async function startMainApp() {
         read: readImage,
       });
       downloadFile(zip.blob, zip.name);
-      writeKey(AUTO_BACKUP_KEY, new Date().toISOString());
-      noteBackupTaken();
+      // Not done yet: the day counts once the helper says its folder has
+      // today's file (helperConfirms); until then it is only sent.
+      writeKey(HELPER_SENT_KEY, new Date().toISOString());
       if (zip.missing)
         toast(
           `Otomatik yedek gönderildi; ${zip.missing} resim bu tarayıcıda bulunamadığı için yedekte yok.`,
@@ -1259,14 +1268,42 @@ export async function startMainApp() {
       void renderStorageUsage();
     }
   }
+  // When the day's file was last handed to the helper; a backup sent within
+  // HELPER_WAIT_MS is waited for rather than sent again.
+  const HELPER_SENT_KEY = `${STORAGE_KEY}-helper-sent`;
+  const HELPER_WAIT_MS = 10 * 60000;
+  function helperSentAgo() {
+    const sent = Date.parse(readKey(HELPER_SENT_KEY) || "");
+    return Number.isFinite(sent) ? Date.now() - sent : Infinity;
+  }
+  /** The helper's folder has today's file: the day's backup is done. */
+  function helperConfirms(helper) {
+    if (helper?.last !== today()) return false;
+    if (!autoBackupDoneToday()) {
+      writeKey(AUTO_BACKUP_KEY, new Date().toISOString());
+      noteBackupTaken();
+    }
+    return true;
+  }
   // One daily backup at a time: a second start while one runs (the opening
   // timer and the helper's first word can meet) waits for it instead of
-  // downloading the day's file again as "(1)", which Chrome may block.
+  // downloading the day's file again as "(1)", which Chrome may block. A
+  // click (force or ask) runs once that one is over.
   let dailyBackupRun = null;
+  let dailyBackupClicked = false;
   function runDailyBackup(options = {}) {
-    if (dailyBackupRun) return dailyBackupRun;
+    const clicked = Boolean(options.force || options.ask);
+    if (dailyBackupRun) {
+      // A click during a run started by itself is done after it; a second
+      // click during a clicked run is that same run (no second download).
+      if (clicked && !dailyBackupClicked)
+        return dailyBackupRun.then(() => runDailyBackup(options));
+      return dailyBackupRun;
+    }
+    dailyBackupClicked = clicked;
     dailyBackupRun = runDailyBackupOnce(options).finally(() => {
       dailyBackupRun = null;
+      dailyBackupClicked = false;
     });
     return dailyBackupRun;
   }
@@ -1277,7 +1314,14 @@ export async function startMainApp() {
     // after opening, the helper is waited for (it starts beside ODAK).
     await backupHelper?.ready;
     const helper = backupHelper?.status();
-    if (helper && !ask) return helperDailyBackup(helper, { force });
+    if (helper && !ask) {
+      if (!force) {
+        if (helperConfirms(helper)) return false;
+        // Sent a moment ago and not in the folder yet: wait for it.
+        if (helperSentAgo() < HELPER_WAIT_MS) return false;
+      }
+      return helperDailyBackup(helper, { force });
+    }
     if (!autoBackupSupported(window)) {
       if (readKey(AUTO_DOWNLOAD_KEY) !== "on") return false;
       autoBackupRunning = true;
@@ -1304,7 +1348,11 @@ export async function startMainApp() {
       () => "denied",
     );
     if (permission !== "granted") {
-      if (readKey(AUTO_BACKUP_ASKED_KEY) !== today()) {
+      // The opening window already says so while it is open.
+      if (
+        readKey(AUTO_BACKUP_ASKED_KEY) !== today() &&
+        !document.querySelector("#persist-gate")
+      ) {
         writeKey(AUTO_BACKUP_ASKED_KEY, today());
         toast(
           "Otomatik yedek için Chrome klasör iznini yeniden istiyor: Ayarlar → Yedekleme → İzin ver.",
@@ -1360,6 +1408,10 @@ export async function startMainApp() {
         await runDailyBackup({ force: true });
       } else if (action === "allow") await runDailyBackup({ ask: true, force: true });
       else if (action === "now") await runDailyBackup({ force: true });
+      else if (action === "retry") {
+        backupHelper?.refresh();
+        await new Promise((resolve) => window.setTimeout(resolve, 2500));
+      }
       else if (action === "helper-folder") {
         // The helper sees this small download and opens Windows' folder
         // picker; its answer comes with its next word.
@@ -4627,6 +4679,7 @@ export async function startMainApp() {
   backupHelper = watchBackupHelper({
     win: window,
     onChange: (status) => {
+      if (status) helperConfirms(status);
       void renderStorageUsage();
       if (status && !helperSeen) {
         helperSeen = true;
@@ -5033,6 +5086,9 @@ export async function startMainApp() {
     checkBackup: async () => {
       await backupHelper?.ready;
       if (backupHelper?.status()) return { state: "ok" };
+      // ODAK.cmd opened it, so its helper should be there: Chrome's own
+      // folder is not offered in its place.
+      if (backupHelper?.expected) return { state: "helper-missing" };
       if (!autoBackupSupported(window))
         return {
           state: readKey(AUTO_DOWNLOAD_KEY) === "on" ? "ok" : "unsupported",

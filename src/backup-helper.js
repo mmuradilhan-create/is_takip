@@ -68,12 +68,14 @@ export function watchBackupHelper({
       status: () => null,
       ready: Promise.resolve(),
       pending: () => false,
+      expected: false,
       refresh() {},
       stop() {},
     };
   let raw = null;
   let loading = null;
-  const started = Date.now();
+  // Counted in looks, not by the clock (which can jump, or stand still).
+  let looks = 0;
   // Settles once the helper answered, or once it is clearly not coming.
   let settle;
   let settled = false;
@@ -104,7 +106,8 @@ export function watchBackupHelper({
       }
       const status = readBackupHelper(raw, new Date());
       // Decided first, so what is drawn next knows whether to wait.
-      if (status || !expected || Date.now() - started >= startMs) settle();
+      looks++;
+      if (status || !expected || looks * startEveryMs >= startMs) settle();
       // Not there yet just after opening: look again soon.
       else win.setTimeout(load, startEveryMs);
       onChange?.(status);
@@ -121,6 +124,8 @@ export function watchBackupHelper({
     ready,
     // Still looking for the helper just after opening.
     pending: () => !settled,
+    // Opened by ODAK.cmd: a helper should be there.
+    expected,
     refresh: load,
     stop() {
       win.clearInterval(timer);

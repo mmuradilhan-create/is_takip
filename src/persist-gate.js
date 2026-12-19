@@ -41,6 +41,13 @@ const OFFERS = {
     action: "allow",
     label: "İzin ver",
   },
+  // Opened by ODAK.cmd, but its backup helper does not answer.
+  "helper-missing": {
+    message:
+      "Yedek yardımcısı (ODAK-Yedek.ps1) çalışmıyor, günlük yedek alınamıyor. ODAK’ı kapatıp ODAK.cmd ile yeniden aç; dosya TAKIP.html ile aynı klasörde olmalı.",
+    action: "retry",
+    label: "Yeniden dene",
+  },
   unsupported: {
     message:
       "Tarayıcı kalıcı depolamaya izin vermiyor; disk dolarsa kayıtlar silinebilir. Günün yedeği her gün İndirilenler’e insin.",
@@ -113,6 +120,7 @@ export function createPersistGate({
       let settled = false;
       const finish = (choice) => {
         settled = true;
+        clearInterval(watch);
         if (dialog.open) dialog.close();
         dialog.remove();
         resolve(choice);
@@ -121,6 +129,13 @@ export function createPersistGate({
       // Where the browser closes it anyway (an Escape before any click),
       // it opens again.
       dialog.addEventListener("cancel", (event) => event.preventDefault());
+      // While it is open the backup may start working by itself (the helper
+      // answers late, after its first-run folder picker): it then closes.
+      const watch = setInterval(async () => {
+        if (settled || act.disabled) return;
+        const now = await checkBackup().catch(() => null);
+        if (!settled && now && !OFFERS[now.state]) finish("backup");
+      }, 3000);
       dialog.addEventListener("close", () => {
         if (settled || !dialog.isConnected) return;
         dialog.showModal();

@@ -245,3 +245,46 @@ test('two starts of the day\'s backup at once make one download, never a second 
     "odak-gunluk-yedek-2026-12-16.zip",
   ]);
 });
+
+test("the day counts as backed up only once the helper's folder has today's file", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T09:00:00+03:00"));
+  let last = "2026-12-15";
+  await page.route("**/ODAK-Yedek.js*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: `window.ODAK_BACKUP=${JSON.stringify({
+        readAt: "2026-12-16T08:59:00",
+        folder: "C:\\Users\\ben\\Documents\\ODAK\\Yedek",
+        pictures: [],
+        last,
+        message: "",
+      })};`,
+    }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const download = page.waitForEvent("download");
+  await page.goto("/?backuphelper");
+  await download;
+  await page.locator('[data-action="settings"]').click();
+  const value = (label) =>
+    page
+      .locator(".settings-storage-item")
+      .filter({
+        has: page.locator(".settings-storage-label", { hasText: label }),
+      })
+      .locator(".settings-storage-value");
+  // Sent, not yet in the folder: not counted.
+  await expect(value("Son yedek")).toHaveText("yok");
+  // The helper says the folder has today's file.
+  last = "2026-12-16";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page
+    .locator("#settings-dialog")
+    .getByRole("button", { name: "Tamam" })
+    .click();
+  await page.reload();
+  await page.locator('[data-action="settings"]').click();
+  await expect(value("Son yedek")).toHaveText(/^bugün \d{2}:\d{2}$/);
+});

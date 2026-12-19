@@ -828,6 +828,12 @@ Belgeler/ODAK/Yedek kullanilir. Ayarlar > Yedekleme > Otomatik yedek >
 Degistir bu pencereyi yeniden acar (ya da ODAK-Yedek.txt'deki yolu degistir).
 ODAK-Yedek.ps1 TAKIP.html ile ayni klasorde kalmalidir.
 
+Gun, yardimci yedegi klasore yazdiginda alinmis sayilir; Indirilenler'deki
+zip klasore gelmezse ODAK bir saat icinde yeniden dener ve Ayarlar'da
+Otomatik yedek satiri "gelmedi" ya da "yazilamadi" der (nedeni farenin
+ustunde gorunur). Uc kez acilamayan zip Indirilenler'de ".hatali" olarak
+birakilir.
+
 KAYITLARIN KORUNMASI
 
 ODAK.cmd ile acilan ODAK'a Chrome kalici depolama izni pratikte vermez; bu
@@ -836,7 +842,9 @@ yedek yazilamiyorsa ODAK acilirken "Kayitlarin korunmasi" penceresi cikar:
 klasor hic secilmemisse Yedek klasoru sec, Chrome klasor iznini yeniden
 istiyorsa Izin ver. Chrome "Her ziyarette izin ver" secenegi sunarsa onu sec;
 izin bir daha sorulmaz. Klasore yazilabiliyorsa pencere cikmaz. Simdilik devam
-et o gun bir daha sormaz.
+et o gun bir daha sormaz. Yedek yardimcisi calisirken bu pencere cikmaz; ODAK.cmd
+ile acildigi halde yardimci cevap vermezse pencere bunu soyler (ODAK'i kapatip
+ODAK.cmd ile yeniden ac).
 
 GIRMEYECEGIM TOPLANTILAR
 
@@ -870,8 +878,11 @@ baska tarayiciya ya da bilgisayara tasimak icin Yedegi indir / Yedegi yukle.
 
 OTOMATIK GUNLUK YEDEK (1.21.1)
 
-Ayarlar > Yedekleme > Klasor sec ile bir kez bir klasor (or. OneDrive'da
-"ODAK Yedek") sec. ODAK her gun o gunun ilk acilisinda kayitlarin yedegini
+ODAK.cmd ile acildiginda gunluk yedegi Windows yardimcisi yazar (yukaridaki
+YEDEGI WINDOWS YARDIMCISI YAZAR bolumu); bu bolum ODAK baska yoldan, yardimci
+olmadan acildiginda gecerlidir.
+Ayarlar > Yedekleme > Klasor sec ile bir kez bir klasor sec. ODAK her gun o
+gunun ilk acilisinda kayitlarin yedegini
 kayit-yedegi-YYYY-AA-GG.json adiyla bu klasore yazar; ODAK'in son 14
 yedegi kalir, daha eskileri silinir, baska dosyalara dokunulmaz. Chrome klasor
 iznini yeniden sorarsa Ayarlar'da Izin ver cikar. Simdi, Degistir ve Kapat

@@ -74,6 +74,7 @@ test(
 $folder=Get-OdakBackupFolder '${dir}' '${folder}'
 foreach ($d in 1..15) { [IO.File]::WriteAllText((Join-Path $folder ('kayit-yedegi-2026-11-'+$d.ToString('00')+'.json')),'{}') }
 $zips=Get-OdakDownloads '${join(dir, "dl")}' ([DateTime]::Now.AddMinutes(1))
+$script:OdakChosenFolder=''
 $picked=Get-OdakBackupFolder '${join(dir, "secilen")}' '${folder}' { param($start) '${join(dir, "Benim Yedek")}' }
 [IO.File]::WriteAllText('${join(dir, "dl", "odak-yedek-klasor-sec (2).txt")}','')
 $requests=Get-OdakFolderRequests '${join(dir, "dl")}'
@@ -115,5 +116,58 @@ $again=Import-OdakBackupZip $zips[0] $folder
     assert.deepEqual([...sandbox.window.ODAK_BACKUP.pictures], [ID]);
     assert.equal(sandbox.window.ODAK_BACKUP.last, "2026-12-16");
     assert.equal(sandbox.window.ODAK_BACKUP.folder, folder);
+  },
+);
+
+test(
+  "an older download never replaces the day's newer file, a picture that cannot be written does not stop the backup, and ODAK-Yedek.txt is read as UTF-8",
+  { skip: !pwsh || !existsSync(pwsh) ? "PowerShell yok (PWSH)" : false },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "odak-yedek-2-"));
+    writeFileSync(join(dir, BACKUP_MOVER_FILE), backupMoverSource());
+    const older = await zipFiles(
+      [{ name: "kayit-yedegi-2026-12-16.json", data: '{"eski":true}' }],
+      { now: new Date(2026, 11, 16, 9, 0) },
+    );
+    const newer = await zipFiles(
+      [
+        { name: "kayit-yedegi-2026-12-16.json", data: '{"yeni":true}' },
+        // Its month folder is taken by a file: the picture cannot be written.
+        { name: `resimler/2026-12/2026-12-16 - Not - ${ID}.png`, data: "x" },
+      ],
+      { now: new Date(2026, 11, 16, 15, 0) },
+    );
+    writeFileSync(
+      join(dir, "eski.zip"),
+      Buffer.from(await older.arrayBuffer()),
+    );
+    writeFileSync(
+      join(dir, "yeni.zip"),
+      Buffer.from(await newer.arrayBuffer()),
+    );
+    const folder = join(dir, "Yedek");
+    const out = execFileSync(
+      pwsh,
+      [
+        "-NoProfile",
+        "-Command",
+        `. '${join(dir, BACKUP_MOVER_FILE)}'
+[void][IO.Directory]::CreateDirectory('${folder}')
+[IO.File]::WriteAllText('${join(folder, "resimler")}','engel')
+$new=Import-OdakBackupZip '${join(dir, "yeni.zip")}' '${folder}'
+$old=Import-OdakBackupZip '${join(dir, "eski.zip")}' '${folder}'
+[ordered]@{
+  skipped=$new.skipped; pictures=$new.pictures
+  day=[IO.File]::ReadAllText('${join(folder, "kayit-yedegi-2026-12-16.json")}')
+  utf8=(Read-OdakText '${join(dir, BACKUP_MOVER_FILE)}').Length -gt 0
+} | ConvertTo-Json`,
+      ],
+      { encoding: "utf8" },
+    );
+    const result = JSON.parse(out);
+    assert.equal(result.skipped, 1);
+    assert.equal(result.pictures, 0);
+    assert.equal(result.day, '{"yeni":true}');
+    assert.equal(result.utf8, true);
   },
 );

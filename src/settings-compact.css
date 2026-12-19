@@ -507,3 +507,18 @@
   font-size: 11px;
   line-height: 22px;
 }
+
+/* On a narrow screen the buttons go under the value instead of squeezing
+   it into a letter-wide column. */
+@media (max-width: 520px) {
+  #settings-dialog .settings-storage-item {
+    grid-template-columns: 104px minmax(0, 1fr);
+    row-gap: 2px;
+    padding: 4px 0;
+  }
+
+  #settings-dialog .settings-storage-actions {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+}

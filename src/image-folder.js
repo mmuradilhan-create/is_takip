@@ -33,7 +33,7 @@ function safeTitle(title) {
     .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 60)
+    .slice(0, 40)
     .replace(/[\s.]+$/, "");
   return cleaned || "Kayıt";
 }

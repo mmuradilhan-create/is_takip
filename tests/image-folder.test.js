@@ -31,7 +31,7 @@ test("a picture's file is named by its day, its record and its id", () => {
       title: "x".repeat(90),
       date: "2026-01-02",
     }).name,
-    `2026-01-02 - ${"x".repeat(60)} - ${ID}.png`,
+    `2026-01-02 - ${"x".repeat(40)} - ${ID}.png`,
   );
   assert.deepEqual(
     imageFilePlace({ id: ID, type: "image/webp", title: "", date: "" }),

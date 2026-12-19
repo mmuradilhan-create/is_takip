@@ -39,9 +39,21 @@ function Get-OdakDefaultFolder {
   return Join-Path (Join-Path $documents 'ODAK') 'Yedek'
 }
 
+# The folder is remembered in ODAK-Yedek.txt; where that file cannot be
+# written (a read-only ODAK folder), for as long as the helper runs.
+$script:OdakChosenFolder=''
 function Set-OdakBackupFolder([string]$root,[string]$folder) {
-  [void][IO.Directory]::CreateDirectory($folder)
-  [IO.File]::WriteAllText((Join-Path $root '${BACKUP_FOLDER_FILE}'),$folder,(New-Object System.Text.UTF8Encoding $false))
+  $script:OdakChosenFolder=$folder
+  try { [void][IO.Directory]::CreateDirectory($folder) } catch {}
+  try { [IO.File]::WriteAllText((Join-Path $root '${BACKUP_FOLDER_FILE}'),$folder,(New-Object System.Text.UTF8Encoding $false)) } catch {}
+}
+
+# ODAK-Yedek.txt as UTF-8, or as Windows' own code page when Notepad saved
+# it as ANSI (so ü, ş, ı in the path stay as they are).
+function Read-OdakText([string]$path) {
+  $bytes=[IO.File]::ReadAllBytes($path)
+  try { return (New-Object System.Text.UTF8Encoding($false,$true)).GetString($bytes).TrimStart([char]0xFEFF) }
+  catch { return [Text.Encoding]::Default.GetString($bytes) }
 }
 
 # Windows' own folder picker, in front of ODAK. Gives the chosen folder, or
@@ -74,15 +86,17 @@ function Get-OdakBackupFolder([string]$root,[string]$fallback,[scriptblock]$pick
   $config=Join-Path $root '${BACKUP_FOLDER_FILE}'
   $folder=''
   if (Test-Path -LiteralPath $config -PathType Leaf) {
-    $folder=([IO.File]::ReadAllText($config)).Trim()
+    $folder=(Read-OdakText $config).Trim()
   }
+  if (!$folder) { $folder=$script:OdakChosenFolder }
   if (!$folder) {
     if (!$fallback) { $fallback=Get-OdakDefaultFolder }
     if ($pick) { $folder=[string](& $pick $fallback) }
     if (!$folder) { $folder=$fallback }
     Set-OdakBackupFolder $root $folder
   }
-  [void][IO.Directory]::CreateDirectory($folder)
+  # One that cannot be made now (a drive not there) is said by the caller.
+  try { [void][IO.Directory]::CreateDirectory($folder) } catch {}
   return $folder
 }
 
@@ -108,26 +122,38 @@ function Get-OdakFolderPictures([string]$folder) {
 # Opens one downloaded backup into the folder. Only ODAK's own names are
 # taken: the day's file at the top, pictures under resimler/YYYY-MM/.
 function Import-OdakBackupZip([string]$zip,[string]$folder) {
-  $result=[ordered]@{ daily=''; pictures=0 }
+  $result=[ordered]@{ daily=''; pictures=0; skipped=0 }
   $archive=[IO.Compression.ZipFile]::OpenRead($zip)
   try {
     foreach ($entry in $archive.Entries) {
       $name=$entry.FullName.Replace('\\','/')
+      $picture=$false
       if ($name -match $OdakDaily) {
         $target=Join-Path $folder $name
         $result.daily=$name
+        # An older download of the same day never replaces a newer one.
+        if ((Test-Path -LiteralPath $target -PathType Leaf) -and (New-Object IO.FileInfo $target).LastWriteTime -gt $entry.LastWriteTime.DateTime) { continue }
       } elseif ($name -match '^resimler/(\\d{4}-\\d{2}|tarihsiz)/([^/]+)$' -and $Matches[2] -match $OdakPicture) {
+        $picture=$true
         $month=$name.Split('/')[1]
         $directory=Join-Path (Join-Path $folder 'resimler') $month
-        [void][IO.Directory]::CreateDirectory($directory)
         $target=Join-Path $directory $name.Split('/')[2]
         if ((Test-Path -LiteralPath $target -PathType Leaf) -and (New-Object IO.FileInfo $target).Length -gt 0) { continue }
-        $result.pictures++
       } else { continue }
       $temp=$target+'.tmp'
-      [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$temp,$true)
-      if (Test-Path -LiteralPath $target -PathType Leaf) { [IO.File]::Delete($target) }
-      [IO.File]::Move($temp,$target)
+      try {
+        if ($picture) { [void][IO.Directory]::CreateDirectory($directory) }
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$temp,$true)
+        if (Test-Path -LiteralPath $target -PathType Leaf) { [IO.File]::Delete($target) }
+        [IO.File]::Move($temp,$target)
+        if ($picture) { $result.pictures++ }
+      } catch {
+        try { [IO.File]::Delete($temp) } catch {}
+        # A picture that cannot be written is sent again with the next
+        # backup; the day's file itself must be written.
+        if (!$picture) { throw }
+        $result.skipped++
+      }
     }
   } finally { $archive.Dispose() }
   # Only ODAK's own day files are ever removed, the oldest past fourteen.
@@ -190,26 +216,53 @@ if ($MyInvocation.InvocationName -ne '.') {
     $downloads=Get-OdakDownloadsFolder
     $running=$true
     $pass=0
+    # What went wrong last, said until a backup succeeds; and how often each
+    # download failed (after three it is set aside as ".hatali").
+    $problem=''
+    $failed=@{}
     while ($running) {
-      $message=''
       $changed=$false
       try {
         $folder=Get-OdakBackupFolder $PSScriptRoot '' { param($start) Show-OdakFolderPicker $start }
+        # "Değiştir" works even while the folder cannot be reached.
         $requests=Get-OdakFolderRequests $downloads
         if ($requests.Count) {
           foreach ($request in $requests) { try { [IO.File]::Delete($request) } catch {} }
           $chosen=Show-OdakFolderPicker $folder
-          if ($chosen -and $chosen -ne $folder) { Set-OdakBackupFolder $PSScriptRoot $chosen; $folder=$chosen }
+          if ($chosen -and $chosen -ne $folder) { Set-OdakBackupFolder $PSScriptRoot $chosen; $folder=$chosen; $problem='' }
           $changed=$true
         }
-        foreach ($zip in Get-OdakDownloads $downloads ([DateTime]::Now)) {
-          try { [void](Import-OdakBackupZip $zip $folder); [IO.File]::Delete($zip); $changed=$true }
-          catch { $message=[string]$_.Exception.Message }
+        $reachable=Test-Path -LiteralPath $folder -PathType Container
+        if (!$reachable) {
+          $text='Yedek klasörüne ulaşılamıyor: '+$folder
+          if ($problem -ne $text) { $problem=$text; $changed=$true }
+        } else {
+          if ($problem -like 'Yedek klasörüne ulaşılamıyor:*') { $problem=''; $changed=$true }
+          foreach ($zip in Get-OdakDownloads $downloads ([DateTime]::Now)) {
+            try {
+              $done=Import-OdakBackupZip $zip $folder
+              [IO.File]::Delete($zip)
+              $failed.Remove($zip)
+              $problem=$(if ($done.skipped) { [string]$done.skipped+' resim yazılamadı; sonraki yedekte yeniden denenecek.' } else { '' })
+              $changed=$true
+            } catch {
+              $count=1+[int]$failed[$zip]
+              $failed[$zip]=$count
+              $problem=[IO.Path]::GetFileName($zip)+' açılamadı: '+[string]$_.Exception.Message
+              if ($count -ge 3) {
+                try { [IO.File]::Move($zip,$zip+'.hatali') } catch {}
+                $failed.Remove($zip)
+              }
+              $changed=$true
+            }
+          }
         }
-        # Told at once after a backup, else once a minute (so the page can
+        # Told at once after a change, else once a minute (so the page can
         # tell a running helper from a file left behind).
-        if ($changed -or $message -or $pass % 12 -eq 0) {
-          Write-OdakBackupStatus $target (ConvertTo-OdakBackupScript $folder (Get-OdakFolderPictures $folder) (Get-OdakLastBackup $folder) ([DateTime]::Now) $message)
+        if ($changed -or $pass % 12 -eq 0) {
+          $pictures=$(if ($reachable) { Get-OdakFolderPictures $folder } else { @() })
+          $last=$(if ($reachable) { Get-OdakLastBackup $folder } else { '' })
+          Write-OdakBackupStatus $target (ConvertTo-OdakBackupScript $folder $pictures $last ([DateTime]::Now) $problem)
         }
         [IO.File]::Delete($failure)
       } catch {

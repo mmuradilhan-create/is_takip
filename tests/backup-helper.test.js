@@ -30,3 +30,32 @@ test("only a fresh word from the backup helper counts", () => {
   assert.equal(readBackupHelper({ ...raw, folder: " " }, now), null);
   assert.equal(readBackupHelper(null, now), null);
 });
+
+test("the Windows package always waits for its backup helper", async () => {
+  const { helperExpected } = await import("../src/backup-helper.js");
+  const win = (href, userAgent) => {
+    const url = new URL(href);
+    return {
+      location: { search: url.search, protocol: url.protocol },
+      navigator: { userAgent },
+    };
+  };
+  const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131";
+  // Opened from the folder on Windows, even without ODAK.cmd's sizing mark.
+  assert.equal(
+    helperExpected(win("file:///C:/ODAK/TAKIP.html", windows)),
+    true,
+  );
+  assert.equal(
+    helperExpected(
+      win("file:///C:/ODAK/TAKIP.html?windowSizing=native", "Mac"),
+    ),
+    true,
+  );
+  // A Mac opening the file, or a page on the web, has no helper.
+  assert.equal(
+    helperExpected(win("file:///Users/ben/TAKIP.html", "Macintosh")),
+    false,
+  );
+  assert.equal(helperExpected(win("https://example.com/", windows)), false);
+});

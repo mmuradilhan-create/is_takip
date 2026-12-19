@@ -288,3 +288,57 @@ test("the day counts as backed up only once the helper's folder has today's file
   await page.locator('[data-action="settings"]').click();
   await expect(value("Son yedek")).toHaveText(/^bugün \d{2}:\d{2}$/);
 });
+
+test("once the helper answers, the folder Chrome once had is forgotten and never asks again", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-16T09:00:00+03:00"));
+  await page.addInitScript(() => {
+    FileSystemDirectoryHandle.prototype.queryPermission = async () => "granted";
+    window.showDirectoryPicker = async () =>
+      (await navigator.storage.getDirectory()).getDirectoryHandle("Yedek", {
+        create: true,
+      });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // A folder chosen in Chrome before the helper came.
+  await page.goto("/");
+  await page.locator('[data-action="settings"]').click();
+  await page
+    .locator("#settings-storage")
+    .getByRole("button", { name: "Klasör seç" })
+    .click();
+  const saved = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const open = indexedDB.open("odak-backup");
+          open.onsuccess = () => {
+            const db = open.result;
+            if (!db.objectStoreNames.contains("folders")) {
+              db.close();
+              resolve(false);
+              return;
+            }
+            const read = db
+              .transaction("folders")
+              .objectStore("folders")
+              .get("daily");
+            read.onsuccess = () => {
+              db.close();
+              resolve(Boolean(read.result));
+            };
+          };
+        }),
+    );
+  await expect.poll(saved).toBe(true);
+  // Now opened with the helper answering.
+  await page.route("**/ODAK-Yedek.js*", (route) =>
+    route.fulfill({
+      contentType: "text/javascript; charset=utf-8",
+      body: status(),
+    }),
+  );
+  await page.goto("/?backuphelper");
+  await expect.poll(saved).toBe(false);
+});

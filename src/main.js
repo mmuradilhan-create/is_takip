@@ -4683,6 +4683,10 @@ export async function startMainApp() {
       void renderStorageUsage();
       if (status && !helperSeen) {
         helperSeen = true;
+        // The folder Chrome once had is not needed any more: forgotten, it
+        // can never ask for its permission again.
+        if (autoBackupSupported(window))
+          void forgetFolder().catch(() => {});
         void runDailyBackup();
       }
     },

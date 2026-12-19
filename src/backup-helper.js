@@ -46,6 +46,21 @@ export function readBackupHelper(raw, now = new Date()) {
   };
 }
 
+/**
+ * Whether the backup helper should be there: the Windows package opened from
+ * its folder (file:// on Windows), whatever ODAK.cmd could add to the
+ * address (its sizing mark is missing when the window helper was slow).
+ */
+export function helperExpected(win = globalThis.window) {
+  const params = new URLSearchParams(win.location.search);
+  return (
+    params.get("windowSizing") === "native" ||
+    params.has("backuphelper") ||
+    (win.location.protocol === "file:" &&
+      /Windows/i.test(win.navigator?.userAgent || ""))
+  );
+}
+
 /** Loads ODAK-Yedek.js now and every minute (Windows package only). */
 export function watchBackupHelper({
   win = window,
@@ -59,10 +74,9 @@ export function watchBackupHelper({
   const params = new URLSearchParams(win.location.search);
   const enabled =
     win.location.protocol === "file:" || params.has("backuphelper");
-  // Opened by ODAK.cmd (its window helper adds this), the backup helper is
-  // expected: ODAK waits for it before deciding anything about backups.
-  const expected =
-    params.get("windowSizing") === "native" || params.has("backuphelper");
+  // The Windows package: ODAK waits for its backup helper before deciding
+  // anything about backups.
+  const expected = helperExpected(win);
   if (!enabled)
     return {
       status: () => null,
